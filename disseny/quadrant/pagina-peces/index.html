@@ -1,0 +1,583 @@
+<title>Quadrant: peça 1</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+:root { --bg: #e9ecef; --fg: #1d2329; --muted: #5b6670; --frame: #c9d0d6; --accent: #2f6fb0; --hnd: #ff7a1a; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #14181c; --fg: #e6eaee; --muted: #8d98a2; --frame: #2a3138; --accent: #6fa8e0; color-scheme: dark } }
+:root[data-theme="dark"] { --bg: #14181c; --fg: #e6eaee; --muted: #8d98a2; --frame: #2a3138; --accent: #6fa8e0; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font-family: system-ui, sans-serif;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 20px; margin: 0; }
+main { max-width: 1100px; margin: 0 auto; display: grid; gap: 12px; }
+h1 { font-size: 1.25rem; margin: 0; }
+p { margin: 0; color: var(--muted); font-size: 0.9rem; }
+.tabs, .tools { display: flex; gap: 8px 14px; flex-wrap: wrap; align-items: center; }
+button { font: inherit; padding: 8px 14px; border-radius: 6px; border: 1px solid var(--frame); background: var(--bg); color: var(--fg); cursor: pointer; }
+.tabs button[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button:disabled { opacity: .45; cursor: default; }
+label { font-size: .9rem; display: flex; gap: 6px; align-items: center; }
+#rot { width: min(420px, 60vw); }
+#rotv { font-variant-numeric: tabular-nums; min-width: 4.5em; font-size: .9rem; }
+#st { font-size: .85rem; color: var(--muted); }
+.view { overflow: auto; border: 1px solid var(--frame); border-radius: 6px; }
+.stage { position: relative; width: 100%; margin: 0 auto; }
+.stage img { display: block; width: 100%; height: auto; }
+.stage canvas, .stage svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.stage canvas { pointer-events: none; }
+.stage svg { touch-action: none; }
+.mk { fill: rgba(255,122,26,.06); stroke: var(--hnd); stroke-dasharray: 3 2; }
+.h { fill: var(--hnd); stroke: #fff; cursor: grab; }
+.h:hover { fill: #ffb070; }
+</style>
+<main>
+  <h1>Quadrant de gasos: peces</h1>
+  <p>Mou el lliscant «Trim» (4 DN a 13,5 UP): la part cònica amb l'escala del trim, l'escala CG i la banda verda gira i la fletxa ► marca el valor; el lliscant «Rodes» fa girar les rodes de trim a part (la sincronització es farà a l'app amb el Fenix). Per retocar les taques, marca «Editar taques» (torna les rodes a 0).</p>
+  <div class="tabs" role="group" aria-label="Versió">
+    <button type="button" data-v="peca2" aria-pressed="true">Peces 1 + 2 + 3 (rodes i serigrafies)</button>
+    <button type="button" data-v="peca1" aria-pressed="false">Peça 1</button>
+    <button type="button" data-v="actual" aria-pressed="false">Com és ara a l'app</button>
+  </div>
+  <div class="tools">
+    <label>Trim <input id="rot" type="range" min="-4" max="13.5" step="0.1" value="0"></label>
+    <span id="rotv">0</span>
+    <button type="button" id="rot0">Trim 0</button>
+    <label>Rodes <input id="whl" type="range" min="-180" max="180" step="0.5" value="0"></label>
+    <span id="whlv">0°</span>
+    <button type="button" id="whl0">Rodes 0</button>
+    <label>Palanques <input id="lev" type="range" min="22" max="95" step="0.5" value="22"></label>
+    <span id="levv">TO GA</span>
+    <label>Amplada palanques <input id="levw" type="range" min="40" max="170" step="1" value="110"></label>
+    <span id="levwv">110 %</span>
+    <label>Base ↔ pom <input id="levb" type="range" min="-60" max="60" step="0.5" value="26.5"></label>
+    <span id="levbv">0 px</span>
+    <label>Ajuntar palanques <input id="levj" type="range" min="0" max="80" step="0.5" value="0"></label>
+    <span id="levjv">0 px</span>
+    <label>Zoom <input id="zoom" type="range" min="1" max="5" step="0.25" value="1"></label>
+    <label><input id="show" type="checkbox"> Editar taques</label>
+    <button type="button" id="undo" disabled>Desfés</button>
+    <span id="st" aria-live="polite"></span>
+  </div>
+  <div class="view" id="view">
+    <div class="stage" id="stage">
+      <img id="img" src="peca4base.png" alt="Cos del quadrant de gasos amb les rodes de trim" width="1880" height="2120">
+      <canvas id="cv" width="1880" height="2120" aria-hidden="true"></canvas>
+      <svg id="svg" viewBox="0 0 1880 2120" aria-label="Taques editables"></svg>
+    </div>
+  </div>
+</main>
+<script>
+// ── dades (píxels del calc 934×1105, roda dreta; l'esquerra = 932 − x) ──
+const INIT = [[[787.2,180.6],[841.7,168.5],[858.3,243.4],[802.3,257.6]],[[788.7,315],[805,306],[814,410.9],[796.5,422.6]],[[862.3,302.6],[875.3,306.9],[887.6,408.9],[874.4,405.5]],[[822,529],[879,529],[879,672],[822,672]],[[796.5,778.4],[814,790.1],[805,895],[788.7,886]],[[874.4,795.5],[889.9,790.1],[884.1,885],[868.5,897.7]],[[802.3,943.4],[858.3,957.6],[841.7,1032.5],[787.2,1020.4]]];
+const PER = [[760.5,289],[773.5,282],[785.5,267],[783.5,246],[771.5,217],[767.5,191],[776.5,160],[805,145],[826.5,147],[845.5,158],[862.5,194],[872,250],[886.5,354],[891.5,452],[894.5,562],[895.5,664],[891,760],[883.5,881],[877.5,934],[870,980],[858,1022],[835,1046],[810,1048],[788,1036],[774,1012],[769.5,978],[782.5,950],[781.5,927],[774.5,914],[758.5,905],[768.5,805],[775.5,643],[774.5,483],[769.5,385],[764,331],[756.5,286]];
+const SEP = [[784.5,262],[789.5,331],[796.5,436],[799.5,566],[799.5,691],[795.5,777],[787.5,878],[779.5,953]];
+// calc → imatge (escala uniforme)
+const SA = 0.9286 * 0.625 * 3.072, SBX = ((992.5 - 466 * 0.9286) * 0.625 - 27.625) * 3.072 - 960, SBY = (895 - 235 * 0.9286) * 1.92 - 1240;
+const toImg = (x, y) => [SA * x + SBX, SA * y + SBY];
+const toCalc = (ix, iy) => [(ix - SBX) / SA, (iy - SBY) / SA];
+const r1 = v => Math.round(v * 10) / 10;
+
+// ── geometria de la roda ──
+let cw = PER.filter(p => !(p[0] < 760 && p[1] < 300));
+for (let it = 0; it < 4; it++) {
+  const nx = [];
+  for (let i = 0; i < cw.length; i++) {
+    const a = cw[i], b = cw[(i + 1) % cw.length];
+    nx.push([a[0] * .75 + b[0] * .25, a[1] * .75 + b[1] * .25], [a[0] * .25 + b[0] * .75, a[1] * .25 + b[1] * .75]);
+  }
+  cw = nx;
+}
+const yMin = Math.min(...cw.map(p => p[1])), yMax = Math.max(...cw.map(p => p[1]));
+function xAt(y, max) {
+  y = Math.min(yMax - 0.5, Math.max(yMin + 0.5, y));
+  let best = max ? -Infinity : Infinity;
+  for (let i = 0; i < cw.length; i++) {
+    const a = cw[i], b = cw[(i + 1) % cw.length];
+    if ((a[1] - y) * (b[1] - y) > 0 || Math.abs(b[1] - a[1]) < 1e-4) continue;
+    const x = a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]);
+    best = max ? Math.max(best, x) : Math.min(best, x);
+  }
+  return best;
+}
+function sepX(y) {
+  for (let i = 0; i < SEP.length - 1; i++)
+    if ((SEP[i][1] - y) * (SEP[i + 1][1] - y) <= 0) return SEP[i][0] + (SEP[i + 1][0] - SEP[i][0]) * (y - SEP[i][1]) / (SEP[i + 1][1] - SEP[i][1]);
+  return y < SEP[0][1] ? SEP[0][0] : SEP.at(-1)[0];
+}
+const xIn = y => (y >= SEP[0][1] && y <= SEP.at(-1)[1]) ? sepX(y) : xAt(y, false);
+const xOut = y => xAt(y, true);
+const CYL = [...SEP, [SEP.at(-1)[0] - 103.4, SEP.at(-1)[1] + 34.5], [SEP[0][0] - 103.4, SEP[0][1] - 34.5]];
+
+// cilindre: y = YC + (R + h(u))·sin θ ; h(u) = bombat de la banda de rodolament (dona la U dels costats curts)
+// Transport en girar: banda de rodolament amb vores suaus (separació i vora exterior, allargades en línia recta
+// pels extrems), sense les corbes dels caps: les taques no s'estrenyen; el contorn de la roda les retalla quan
+// passen per darrere. Radi més gran que la meitat visible: als caps (~65°) ja queden tapades pel contorn.
+const YC = 600.5, RW = 498, LIM = 89.5 * Math.PI / 180;
+const OUTE = [[862.5,194],[872,250],[886.5,354],[891.5,452],[894.5,562],[895.5,664],[891,760],[883.5,881],[877.5,934],[870,980],[858,1022]];
+function lineX(pl, y) {
+  if (y <= pl[0][1]) { const [a, b] = [pl[0], pl[1]]; return a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]); }
+  for (let i = 0; i < pl.length - 1; i++) if (y <= pl[i + 1][1]) { const a = pl[i], b = pl[i + 1]; return a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]); }
+  const a = pl.at(-2), b = pl.at(-1); return a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]);
+}
+const xInT = y => lineX(SEP, y), xOutT = y => lineX(OUTE, y);
+function toTU([x, y]) {
+  const th = Math.asin(Math.max(-1, Math.min(1, (y - YC) / RW)));
+  return [th, (x - xInT(y)) / (xOutT(y) - xInT(y))];
+}
+function proj(th, u) {
+  th = Math.max(-LIM, Math.min(LIM, th));
+  const y = YC + RW * Math.sin(th);
+  const a = xInT(y), b = xOutT(y);
+  return [a + u * (b - a), y];
+}
+
+// ── estat ──
+let marks = JSON.parse(JSON.stringify(INIT));
+let phi = 0;
+const hist = [];
+const svg = document.getElementById('svg'), NS = 'http://www.w3.org/2000/svg';
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const st = document.getElementById('st'), undoB = document.getElementById('undo');
+const img = document.getElementById('img'), stage = document.getElementById('stage'), view = document.getElementById('view');
+const rot = document.getElementById('rot'), rotv = document.getElementById('rotv'), showE = document.getElementById('show');
+
+// ── dibuix de les taques ──
+function trim(pl, r) {
+  const L = []; let tot = 0;
+  for (let i = 1; i < pl.length; i++) { const d = Math.hypot(pl[i][0] - pl[i - 1][0], pl[i][1] - pl[i - 1][1]); L.push(d); tot += d; }
+  r = Math.min(r, tot / 2.2);
+  const at = s => { let acc = 0; for (let i = 0; i < L.length; i++) { if (acc + L[i] >= s) { const t = (s - acc) / (L[i] || 1); return [i, [pl[i][0] + (pl[i + 1][0] - pl[i][0]) * t, pl[i][1] + (pl[i + 1][1] - pl[i][1]) * t]]; } acc += L[i]; } return [L.length - 1, pl.at(-1)]; };
+  const [i0, p0] = at(r), [i1, p1] = at(tot - r);
+  return [p0, ...pl.slice(i0 + 1, i1 + 1), p1];
+}
+// Forma idèntica a la del render (C#): costats curts en U (0,13·llargada, sinus entre t 0,22 i 0,78) i cantonades
+// arrodonides amb el mateix mètode. En girar només es mouen els vèrtexs; la U canvia de sentit suaument a prop del centre.
+function bow(q) {
+  const n = q.length, o = [];
+  const len = i => { const a = q[i], b = q[(i + 1) % n]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+  const pair0 = n === 4 && len(0) + len(2) <= len(1) + len(3);
+  for (let i = 0; i < n; i++) {
+    o.push(q[i]);
+    if (!(n === 4 && ((i % 2 === 0) === pair0))) continue;
+    const a = q[i], b = q[(i + 1) % n], my = (a[1] + b[1]) / 2;
+    const bw = Math.max(-1, Math.min(1, (my - YC) / 60)) * len(i) * 0.13;
+    for (let k = 0; k <= 6; k++) { const t = 0.22 + 0.56 * k / 6; o.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t + bw * Math.sin(Math.PI * t)]); }
+  }
+  return o;
+}
+function roundPoly(src, R) {
+  const pts = [];
+  for (const q of src) if (!pts.length || Math.abs(pts.at(-1)[0] - q[0]) + Math.abs(pts.at(-1)[1] - q[1]) > 0.05) pts.push(q);
+  if (pts.length > 2 && Math.abs(pts[0][0] - pts.at(-1)[0]) + Math.abs(pts[0][1] - pts.at(-1)[1]) < 0.05) pts.pop();
+  const n = pts.length, p = new Path2D();
+  const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  const D = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  for (let i = 0; i < n; i++) {
+    const p0 = pts[(i - 1 + n) % n], p1 = pts[i], p2 = pts[(i + 1) % n];
+    const d1 = D(p0, p1), d2 = D(p1, p2), r = Math.min(R, Math.min(d1, d2) * 0.5);
+    const a = lerp(p1, p0, r / d1), b = lerp(p1, p2, r / d2), c1 = lerp(a, p1, 2 / 3), c2 = lerp(b, p1, 2 / 3);
+    if (i === 0) p.moveTo(a[0], a[1]); else p.lineTo(a[0], a[1]);
+    p.bezierCurveTo(c1[0], c1[1], c2[0], c2[1], b[0], b[1]);
+  }
+  p.closePath();
+  return p;
+}
+function markPath(corners) {
+  const shp = bow(corners), xs = shp.map(p => p[0]), ys = shp.map(p => p[1]);
+  const bb = { l: Math.min(...xs), r: Math.max(...xs), t: Math.min(...ys), b: Math.max(...ys) };
+  if (bb.b - bb.t < 0.3) return null;
+  const R = Math.max(2.07, Math.min(5.52, Math.min(bb.r - bb.l, bb.b - bb.t) * 0.28));
+  return { p: roundPoly(shp, R), bb };
+}
+// vèrtexs al gir: repòs exacte (els punts de Pere), si no es projecten pel cilindre
+function cornersAt(tu, raw, d) {
+  if (Math.abs(d) < 1e-9) return raw;
+  const C = tu.map(([t, u]) => [t + d, u]);
+  if (C.every(([t]) => Math.abs(t) > Math.PI / 2)) return null;
+  return C.map(([t, u]) => proj(t, u));
+}
+const outline = new Path2D(); cw.forEach((q, i) => i ? outline.lineTo(q[0], q[1]) : outline.moveTo(q[0], q[1])); outline.closePath();
+function sideTransform(left) {
+  // calc → imatge; l'esquerra: x → 932 − x
+  if (left) ctx.setTransform(-SA, 0, 0, SA, SA * 932 + SBX, SBY); else ctx.setTransform(SA, 0, 0, SA, SBX, SBY);
+}
+function drawCanvas() {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  if (cv.hidden) return;
+  const tu = marks.map(m => m.map(toTU));
+  const cen = tu.map(m => m.reduce((s, q) => s + q[0], 0) / m.length);
+  const P = cen[6] - cen[0];               // període del patró (del cap de dalt al de baix)
+  const pat = tu.slice(0, 6);              // patró que es repeteix: cap, 2 tires, gran, 2 tires (el cap de baix = cap de dalt + període)
+  const ph = phi * Math.PI / 180;
+  for (const left of [false, true]) {
+    ctx.save();
+    sideTransform(left);
+    ctx.clip(outline);
+    const ex = new Path2D(); ex.rect(-2000, -2000, 6000, 6000); ex.moveTo(...CYL[0]); CYL.slice(1).forEach(q => ex.lineTo(q[0], q[1])); ex.closePath();
+    ctx.clip(ex, 'evenodd');
+    for (let nn = -4; nn <= 4; nn++) {
+      for (let k = 0; k < pat.length; k++) {
+        const d = ph + nn * P;
+        let cs;
+        if (k === 0) {
+          // cap: de la forma de dalt (taca 0) a la de baix (taca 6) segons on és
+          if (Math.abs(d) < 1e-9) cs = marks[0];
+          else if (Math.abs(d - P) < 1e-9) cs = marks[6];
+          else {
+            const a = tu[0], b = tu[6].map(([t, u]) => [t - P, u]);
+            let w = Math.max(0, Math.min(1, d / P)); w = w * w * (3 - 2 * w);
+            if (a.length !== b.length) w = w < 0.5 ? 0 : 1;
+            const m = (w === 0 ? a : w === 1 ? b : a.map((q, i) => [q[0] + (b[i][0] - q[0]) * w, q[1] + (b[i][1] - q[1]) * w]));
+            cs = cornersAt(m, null, d);
+          }
+        } else cs = cornersAt(pat[k], marks[k], d);
+        if (!cs) continue;
+        const mp = markPath(cs);
+        if (!mp) continue;
+        const yc = (mp.bb.t + mp.bb.b) / 2;
+        let xi = xIn(yc), xo = xOut(yc);
+        if (Math.abs(xo - xi) < 1) { xi = mp.bb.l; xo = mp.bb.r; }
+        const g = ctx.createLinearGradient(xi, yc, xo, yc);
+        for (let i = 0; i < 16; i++) {
+          const u = i / 15, f = 0.56 + 0.44 * Math.exp(-Math.pow((u - 0.4) / 0.34, 2));
+          g.addColorStop(u, `rgb(${Math.round(214 * f + 22)},${Math.round(218 * f + 22)},${Math.round(224 * f + 22)})`);
+        }
+        ctx.fillStyle = g; ctx.fill(mp.p);
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = 'rgba(30,32,36,0.27)'; ctx.lineWidth = 0.78; ctx.stroke(mp.p);
+        ctx.save(); ctx.translate(0, 0.43); ctx.strokeStyle = 'rgba(255,255,255,0.16)'; ctx.lineWidth = 0.43; ctx.stroke(mp.p); ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
+  // volum de dalt a baix i contorn negre, només sobre les taques
+  ctx.globalCompositeOperation = 'source-atop';
+  for (const left of [false, true]) {
+    sideTransform(left);
+    const vg = ctx.createLinearGradient(0, yMin, 0, yMax);
+    vg.addColorStop(0, 'rgba(0,0,0,0.235)'); vg.addColorStop(0.15, 'rgba(0,0,0,0)'); vg.addColorStop(0.85, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.314)');
+    ctx.fillStyle = vg; ctx.fill(outline);
+    ctx.strokeStyle = 'rgba(0,0,0,0.9)'; ctx.lineWidth = 1.03; ctx.lineJoin = 'round'; ctx.stroke(outline);
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  drawCone();
+  drawLevers();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+}
+
+// ═════ part cònica: escala del trim, escala CG i banda verda giren amb el trim; la fletxa ► (fixa) marca el valor ═════
+// Cilindre ajustat a les marques de la captura: y = 596 + 360·sin θ, 18° per unitat de trim, θ = 0 a k = 0,65 (error mitjà 2 px).
+const CY = 596, CR = 360, CD = 18 * Math.PI / 180, CK0 = 0.65, CLIM = 88 * Math.PI / 180;
+const XA = [[672,240],[679,300],[683,400],[685,560],[684,720],[680,850],[670,955]];
+const XP = [[754.5,285],[759.5,320],[763.5,379],[768,450],[771,560],[770,680],[765.5,793],[756.5,880],[750.5,907]];
+const CCLIP = [[672,240],[675.5,236],[706.5,253],[754.5,285],[759.5,320],[763.5,379],[768,450],[771,560],[770,680],[765.5,793],[756.5,880],[750.5,907],[701.5,938],[674.5,958],[670,955],[680,850],[684,720],[685,560],[683,400],[679,300]];
+const cxa = y => lineX(XA, y), cxp = y => lineX(XP, y);
+const cTU = ([x, y]) => { const th = Math.asin(Math.max(-1, Math.min(1, (y - CY) / CR))); return [th, (x - cxa(y)) / (cxp(y) - cxa(y))]; };
+const cP = (th, u) => { th = Math.max(-CLIM, Math.min(CLIM, th)); const y = CY + CR * Math.sin(th); const a = cxa(y), b = cxp(y); return [a + u * (b - a), y]; };
+const thOf = k => (CK0 - k) * CD;
+function interp(tab, th) {   // tab: [[θ, v]] ordenat per θ; fora dels extrems, el valor de l'extrem
+  if (th <= tab[0][0]) return tab[0][1];
+  for (let i = 0; i < tab.length - 1; i++) if (th <= tab[i + 1][0]) { const [a, va] = tab[i], [b, vb] = tab[i + 1]; return va + (vb - va) * (th - a) / (b - a); }
+  return tab.at(-1)[1];
+}
+let CONE = null, trimV = 0;
+const WR = 40;   // graus de roda per unitat de trim: PROVISIONAL (es calibrarà a l'app llegint el Fenix)
+function buildCone(layers) {
+  const trim = layers.find(l => l.name.includes('trim')), cg = layers.find(l => l.name.includes('CG')), gr = layers.find(l => l.name.includes('verda'));
+  const ticks = trim.lines.slice(1).map((pl, i) => {
+    const [s, e] = pl, [th, u] = cTU(s);
+    return { k: 4 - i, th, u, L: Math.hypot(e[0] - s[0], e[1] - s[1]), ang: Math.atan2(e[1] - s[1], e[0] - s[0]) };
+  });
+  const TT = ticks.map(t => [t.th, t.ang]).sort((a, b) => a[0] - b[0]);
+  const texts = trim.texts.map(t => { const [th, u] = cTU([t.x, t.y]); return { t: t.t, th, u, s: t.s, a: t.a, th0: th }; });
+  const TA = texts.map(t => [t.th, t.a]).sort((a, b) => a[0] - b[0]);
+  // mida segons la posició (mesurada a la captura), igual per a tots els números i per a totes les etiquetes
+  const isNum = t => /^\d/.test(t.t);
+  const SN = texts.filter(isNum).map(t => [t.th, t.s]).sort((a, b) => a[0] - b[0]);
+  const SL = texts.filter(t => !isNum(t)).map(t => [t.th, t.s]).sort((a, b) => a[0] - b[0]);
+  texts.forEach(t => t.tab = isNum(t) ? SN : SL);
+  // números + etiquetes per k (ordre del calc: 4 UP, 3 UP, 2 UP, 1 UP, 0, 1 DN, 2 DN, 3 DN)
+  const byK = {}; let ki = 4;
+  texts.forEach(t => { if (/^\d/.test(t.t)) { byK[ki] = { num: t }; ki--; } else byK[ki + 1].lab = t; });
+  const tick = k => ticks.find(t => t.k === k);
+  // allargament: de 5 a 13 UP i 13,5 (plantilla: 1 UP), i 4 DN (plantilla: 1 DN)
+  const extra = [];
+  const addK = (k, tk, txt) => {
+    const t0 = tick(tk), d = thOf(k) - t0.th, tpl = byK[tk];
+    extra.push({ tick: { k, th: t0.th + d, u: t0.u, L: t0.L } });
+    for (const which of ['num', 'lab']) if (tpl[which]) {
+      const o = tpl[which];
+      extra.push({ text: { t: which === 'num' ? txt : o.t, th: o.th + d, u: o.u, s: o.s, a: o.a, th0: o.th, tab: o.tab } });
+    }
+  };
+  for (let k = 5; k <= 13; k++) addK(k, 1, String(k));
+  addK(13.5, 1, '13.5');
+  addK(-4, -1, '4');
+  // línia principal en (θ, u), allargada per dalt i per baix
+  const ml = trim.lines[0].map(cTU);
+  const thTop = thOf(13.9), thBot = thOf(-4.4);
+  const main = [[thTop, ml[0][1]], ...ml, [thBot, ml.at(-1)[1]]];
+  const conv = pl => pl.map(cTU);
+  return {
+    TT, TA, main, ticks, texts, extra,
+    cgLines: cg.lines.map(conv), cgTexts: cg.texts.map(t => { const [th, u] = cTU([t.x, t.y]); return { t: t.t, th, u, s: t.s, a: t.a, th0: th }; }),
+    green: gr.lines.map(conv)
+  };
+}
+function dens(pl, step = 0.6 * Math.PI / 180) {   // densifica en θ perquè les línies segueixin la corba
+  const o = [];
+  for (let i = 0; i < pl.length - 1; i++) {
+    const [a, b] = [pl[i], pl[i + 1]], n = Math.max(1, Math.ceil(Math.abs(b[0] - a[0]) / step));
+    for (let j = 0; j < n; j++) o.push([a[0] + (b[0] - a[0]) * j / n, a[1] + (b[1] - a[1]) * j / n]);
+  }
+  o.push(pl.at(-1)); return o;
+}
+function drawCone() {
+  if (!CONE) return;
+  const d = trimV * CD;
+  const WH = 'rgba(226,232,238,0.925)', GR = 'rgba(38,148,72,0.88)';
+  for (const left of [false, true]) {
+    const MX = x => left ? 932 - x : x;
+    const P = (th, u) => { const [x, y] = cP(th + d, u); return [MX(x), y]; };
+    const vis = th => Math.abs(th + d) < CLIM;
+    ctx.save();
+    ctx.setTransform(SA, 0, 0, SA, SBX, SBY);
+    const cp = new Path2D(); CCLIP.forEach(([x, y], i) => i ? cp.lineTo(MX(x), y) : cp.moveTo(MX(x), y)); cp.closePath();
+    ctx.clip(cp);
+    ctx.lineJoin = 'round';
+    const poly = (pl, w, col) => {
+      const pts = dens(pl).filter(q => vis(q[0]));
+      if (pts.length < 2) return;
+      ctx.beginPath(); pts.forEach((q, i) => { const p = P(q[0], q[1]); i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); });
+      ctx.strokeStyle = col; ctx.lineWidth = w; ctx.stroke();
+    };
+    // banda verda
+    for (const pl of CONE.green) {
+      const pts = dens(pl); ctx.beginPath(); pts.forEach((q, i) => { const p = P(q[0], q[1]); i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); });
+      ctx.closePath(); ctx.fillStyle = GR; ctx.fill();
+    }
+    // línia principal i marques del trim
+    poly(CONE.main, 1.5, WH);
+    const tickAt = t => {
+      const th = t.th + d; if (!vis(t.th)) return;
+      const [x, y] = P(t.th, t.u); let ang = interp(CONE.TT, th); if (left) ang = Math.PI - ang;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + t.L * Math.cos(ang), y + t.L * Math.sin(ang));
+      ctx.strokeStyle = WH; ctx.lineWidth = 3; ctx.lineCap = 'butt'; ctx.stroke();
+    };
+    CONE.ticks.forEach(tickAt);
+    // escala CG
+    CONE.cgLines.forEach(pl => poly(pl, pl.length === 2 ? 2.2 : 1.5, WH));
+    // textos: posició pel cilindre, mida segons l'escurçament (cos θ), biaix segons la posició
+    const textAt = t => {
+      const th = t.th + d; if (!vis(t.th)) return;
+      let f;
+      if (t.tab) {
+        const sz = q => { const lo = t.tab[0][0], hi = t.tab.at(-1)[0], v = interp(t.tab, q);
+          return q < lo ? v * Math.cos(q) / Math.cos(lo) : q > hi ? v * Math.cos(q) / Math.cos(hi) : v; };
+        f = sz(th) / sz(t.th0);
+      } else f = Math.cos(th) / Math.cos(t.th0);
+      if (f <= 0.05) return;
+      let a = t.a + (interp(CONE.TA, th) - interp(CONE.TA, t.th0)); if (left) a = -a;
+      const [x, y] = P(t.th, t.u);
+      ctx.save(); ctx.translate(x, y); ctx.transform(1, Math.tan(a * Math.PI / 180), 0, 1, 0, 0); ctx.scale(f, f);
+      ctx.font = `600 ${t.s}px Bahnschrift, "DIN Alternate", "Arial Narrow", Arial, sans-serif`;
+      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+      const m = ctx.measureText(t.t);
+      ctx.fillStyle = WH; ctx.fillText(t.t, (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2, (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
+      ctx.restore();
+    };
+    CONE.texts.forEach(textAt); CONE.cgTexts.forEach(textAt);
+    CONE.extra.forEach(e => e.tick ? tickAt(e.tick) : textAt(e.text));
+    ctx.restore();
+  }
+}
+fetch('seri.json').then(r => r.json()).then(j => { CONE = buildCone(j); drawCanvas(); }).catch(() => { st.textContent = 'No s\'ha pogut carregar la serigrafia.'; });
+
+// ═════ palanques: les del TH de l'app (OhThrottle), mida ajustada a l'amplada del pom de la captura (193 px del calc) ═════
+// 1 unitat interna = 1,122 px del calc; imatges a 2 px per unitat interna. Es mouen juntes amunt i avall.
+const LK = 1.122, LPX = LK / 2;
+const LEV = [
+  { plate: new Image(), knob: new Image(), c: 353.5, x: 353.5 + (28 - 136) * LK, w: 412 * LPX, dir: 1 },
+  { plate: new Image(), knob: new Image(), c: 578.5, x: 578.5 + (217 - 317) * LK, w: 418 * LPX, dir: -1 }
+];
+let levW = 1, levJ = 0, levB = 0;   // amplada (al voltant del centre del pom), apropament simètric cap a l'eix 466, base respecte el pom (+ = cap al centre)
+LEV[0].plate.src = 'levL_plate.png'; LEV[0].knob.src = 'levL_knob.png';
+LEV[1].plate.src = 'levR_plate.png'; LEV[1].knob.src = 'levR_knob.png';
+LEV.forEach(l => { l.plate.onload = () => drawCanvas(); l.knob.onload = () => drawCanvas(); });
+const LY0 = 210.7, LY1 = 860;   // centre de la base (mosca): de la posició de la captura fins a baix de tot de la regata
+let levT = 0.22;   // recorregut (Pere): TO GA = 22 %, REV FULL = 95 %
+function drawLevers() {
+  const yc = LY0 + (LY1 - LY0) * levT;
+  ctx.save(); ctx.setTransform(SA, 0, 0, SA, SBX, SBY);
+  const ok = im => im.complete && im.naturalWidth;
+  for (const l of LEV) {
+    const c = l.c + l.dir * levJ, x = c + (l.x - l.c) * levW, y = yc + (240 - 433) * LK, w = l.w * levW, h = 544 * LPX;
+    if (ok(l.plate)) ctx.drawImage(l.plate, x + l.dir * levB, y, w, h);
+    if (ok(l.knob)) ctx.drawImage(l.knob, x, y, w, h);
+  }
+  ctx.restore();
+}
+const levR = document.getElementById('lev'), levV = document.getElementById('levv');
+levR.addEventListener('input', () => {
+  levT = levR.value / 100;
+  levV.textContent = +levR.value <= 22 ? 'TO GA' : +levR.value >= 95 ? 'REV FULL' : String(levR.value).replace('.', ',') + ' %';
+  drawCanvas();
+});
+// amplada i ajuntar: es desen (navegador + base de dades) perquè després els pugui llegir
+const levWR = document.getElementById('levw'), levJR = document.getElementById('levj'), levBR = document.getElementById('levb');
+let levDoc = null, levTmr = null;
+function levShow() {
+  document.getElementById('levwv').textContent = levWR.value + ' %';
+  document.getElementById('levjv').textContent = String(levJR.value).replace('.', ',') + ' px';
+  document.getElementById('levbv').textContent = String(levBR.value).replace('.', ',') + ' px';
+}
+function levSave() {
+  const v = { amplada: +levWR.value, ajuntar: +levJR.value, base: +levBR.value };
+  try { localStorage.setItem('palanques', JSON.stringify(v)); } catch {}
+  if (!levDoc) return;
+  clearTimeout(levTmr); levTmr = setTimeout(() => levDoc.set({ ...v, t: Date.now() }).catch(() => {}), 500);
+}
+function levApply() { levW = levWR.value / 100; levJ = +levJR.value; levB = +levBR.value; levShow(); drawCanvas(); }
+for (const r of [levWR, levJR, levBR]) r.addEventListener('input', () => { levApply(); levSave(); });
+try { const s = JSON.parse(localStorage.getItem('palanques') || 'null'); if (s) { levWR.value = s.amplada; levJR.value = s.ajuntar; if (s.base != null) levBR.value = s.base; } } catch {}
+levApply();
+(async () => {
+  try {
+    const db = await claude.use('db'); if (!db) return;
+    levDoc = db.doc('ajustos/palanques');
+    const s = await levDoc.get();
+    if (s.exists) { const d = s.data(); levWR.value = d.amplada; levJR.value = d.ajuntar; if (d.base != null) levBR.value = d.base; levApply(); }
+  } catch {}
+})();
+
+// ── edició (gir 0) ──
+function pts(poly, mirror) { return poly.map(([x, y]) => toImg(mirror ? 932 - x : x, y).join(',')).join(' '); }
+function scale() { return svg.getBoundingClientRect().width / 1880 || 1; }
+function render() {
+  drawCanvas();
+  svg.textContent = '';
+  if (!showE.checked || cv.hidden) return;
+  const k = scale(), sw = 1 / k;
+  marks.forEach((poly, mi) => {
+    const p = document.createElementNS(NS, 'polygon');
+    p.setAttribute('points', pts(poly, false));
+    p.setAttribute('class', 'mk'); p.setAttribute('stroke-width', sw);
+    p.dataset.mi = mi; p.addEventListener('dblclick', addPoint);
+    svg.appendChild(p);
+  });
+  const rr = 5.5 / k;
+  marks.forEach((poly, mi) => poly.forEach(([x, y], pi) => {
+    const [ix, iy] = toImg(x, y);
+    const c = document.createElementNS(NS, 'circle');
+    c.setAttribute('cx', ix); c.setAttribute('cy', iy); c.setAttribute('r', rr);
+    c.setAttribute('class', 'h'); c.setAttribute('stroke-width', 1.2 / k);
+    c.dataset.mi = mi; c.dataset.pi = pi;
+    c.addEventListener('pointerdown', startDrag);
+    c.addEventListener('contextmenu', delPoint);
+    svg.appendChild(c);
+  }));
+}
+function svgPt(e) { const m = svg.getScreenCTM().inverse(); const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m); return [p.x, p.y]; }
+function snap() { hist.push(JSON.stringify(marks)); if (hist.length > 200) hist.shift(); undoB.disabled = false; }
+let drag = null;
+function startDrag(e) {
+  if (e.button !== 0) return;
+  e.preventDefault(); snap();
+  drag = { mi: +e.target.dataset.mi, pi: +e.target.dataset.pi };
+  svg.setPointerCapture(e.pointerId);
+}
+svg.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const [x, y] = toCalc(...svgPt(e));
+  marks[drag.mi][drag.pi] = [r1(x), r1(y)];
+  render();
+});
+function endDrag() { if (!drag) return; drag = null; save(); }
+svg.addEventListener('pointerup', endDrag);
+svg.addEventListener('pointercancel', endDrag);
+function addPoint(e) {
+  const mi = +e.target.dataset.mi, poly = marks[mi];
+  const [ix, iy] = svgPt(e);
+  let best = 0, bd = Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    const a = toImg(...poly[i]), b = toImg(...poly[(i + 1) % poly.length]);
+    const dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((ix - a[0]) * dx + (iy - a[1]) * dy) / L));
+    const d = Math.hypot(a[0] + dx * t - ix, a[1] + dy * t - iy);
+    if (d < bd) { bd = d; best = i; }
+  }
+  snap();
+  const [x, y] = toCalc(ix, iy);
+  poly.splice(best + 1, 0, [r1(x), r1(y)]);
+  render(); save();
+}
+function delPoint(e) {
+  e.preventDefault();
+  const mi = +e.target.dataset.mi, pi = +e.target.dataset.pi;
+  if (marks[mi].length <= 3) { st.textContent = 'Una taca necessita com a mínim 3 punts.'; return; }
+  snap(); marks[mi].splice(pi, 1); render(); save();
+}
+undoB.addEventListener('click', () => { if (!hist.length) return; marks = JSON.parse(hist.pop()); undoB.disabled = !hist.length; render(); save(); });
+document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); undoB.click(); } });
+
+// ── gir ──
+// lliscant Trim: mou només el con (valor sota la fletxa); les rodes van amb el seu lliscant (se sincronitzaran a l'app amb el Fenix)
+const whl = document.getElementById('whl'), whlv = document.getElementById('whlv');
+function setWheel(v) { phi = +v; whl.value = v; whlv.textContent = (Math.round(phi * 10) / 10).toString().replace('.', ',') + '°'; drawCanvas(); }
+whl.addEventListener('input', () => { if (showE.checked) { showE.checked = false; render(); } setWheel(whl.value); });
+document.getElementById('whl0').addEventListener('click', () => setWheel(0));
+function setPhi(v) {
+  trimV = +v; rot.value = v;
+  const a = Math.abs(trimV), txt = (Math.round(a * 10) / 10).toString().replace('.', ',');
+  rotv.textContent = trimV === 0 ? '0' : txt + (trimV > 0 ? ' UP' : ' DN');
+  drawCanvas();
+}
+rot.addEventListener('input', () => setPhi(rot.value));
+document.getElementById('rot0').addEventListener('click', () => setPhi(0));
+showE.addEventListener('change', () => { if (showE.checked) setWheel(0); render(); });
+
+// ── zoom: 1 = el conjunt sencer a la pantalla ──
+const zoom = document.getElementById('zoom');
+function applyZoom() {
+  const top = view.getBoundingClientRect().top + window.scrollY;
+  const fitH = Math.max(320, window.innerHeight - Math.min(top, window.innerHeight * 0.4) - 24);
+  const base = Math.min(view.clientWidth || 1000, fitH * 1880 / 2120);
+  stage.style.width = Math.round(base * zoom.value) + 'px';
+  view.style.maxHeight = Math.round(fitH + 2) + 'px';
+  requestAnimationFrame(render);
+}
+zoom.addEventListener('input', applyZoom);
+window.addEventListener('resize', applyZoom);
+
+// ── pestanyes ──
+document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.tabs button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  const w = b.dataset.v === 'peca2';
+  img.src = (w ? 'peca4base' : b.dataset.v) + '.png';
+  cv.hidden = !w; render();
+}));
+
+// ── desar (db) + còpia local ──
+let doc = null, tmr = null;
+function save() {
+  try { localStorage.setItem('taques', JSON.stringify(marks)); } catch {}
+  if (!doc) { st.textContent = 'Desat en aquest navegador.'; return; }
+  clearTimeout(tmr); st.textContent = 'Desant…';
+  tmr = setTimeout(async () => {
+    try { await doc.set({ json: JSON.stringify(marks), t: Date.now() }); st.textContent = 'Desat.'; }
+    catch (err) { st.textContent = 'No s\'ha pogut desar al servidor (queda en aquest navegador).'; }
+  }, 400);
+}
+applyZoom();
+{ const m = /rot=(-?[\d.]+)/.exec(location.hash); if (m) setPhi(m[1]); }
+(async () => {
+  try {
+    const db = await claude.use('db');
+    if (!db) return;
+    doc = db.doc('taques/roda');
+    const s = await doc.get();
+    const d = s.exists ? s.data() : null;
+    if (d && d.json) { marks = JSON.parse(d.json); render(); }
+  } catch (err) { /* es queda amb les taques per defecte */ }
+})();
+</script>

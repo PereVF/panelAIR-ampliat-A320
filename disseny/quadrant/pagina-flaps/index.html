@@ -1,0 +1,214 @@
+<title>Palanca FLAPS</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+:root { --bg: #e9ecef; --fg: #1d2329; --muted: #5b6670; --frame: #c9d0d6; --accent: #2f6fb0; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #14181c; --fg: #e6eaee; --muted: #8d98a2; --frame: #2a3138; --accent: #6fa8e0; color-scheme: dark } }
+:root[data-theme="dark"] { --bg: #14181c; --fg: #e6eaee; --muted: #8d98a2; --frame: #2a3138; --accent: #6fa8e0; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font-family: system-ui, sans-serif;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 20px; }
+main { max-width: 1088px; margin: 0 auto; display: grid; gap: 12px; }
+h1 { font-size: 1.25rem; margin: 0; }
+.ctl { display: grid; grid-template-columns: 12em minmax(0, 1fr) 5.5em; align-items: center; gap: 12px; }
+@media (max-width: 600px) { .ctl { grid-template-columns: minmax(0, 1fr) 5.5em; } .ctl label { grid-column: 1 / -1; } }
+.ctl label { font-weight: 600; }
+.ctl input { width: 100%; accent-color: var(--accent); }
+output { font-size: 1.05rem; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+.ticks { display: flex; justify-content: space-between; color: var(--muted); font-size: 0.75rem; padding-inline: 2px; }
+figure { margin: 0; display: grid; gap: 6px; }
+figcaption { color: var(--muted); font-size: 0.85rem; }
+canvas { display: block; width: 100%; height: auto; border: 1px solid var(--frame); border-radius: 6px; }
+</style>
+<main>
+  <h1>Palanca FLAPS (prova)</h1>
+  <div class="ctl">
+    <label for="pos">Posició</label>
+    <div>
+      <input id="pos" type="range" min="0" max="4" step="1" value="0">
+      <div class="ticks" aria-hidden="true"><span>0</span><span>1</span><span>2</span><span>3</span><span>FULL</span></div>
+    </div>
+    <output id="posv" for="pos">0</output>
+  </div>
+  <div class="ctl">
+    <label for="py">Pom respecte el coll (Y)</label>
+    <input id="py" type="range" min="-60" max="60" step="1" value="0">
+    <output id="pyv" for="py"></output>
+  </div>
+  <div class="ctl">
+    <label for="pr">Retall pom des de dalt</label>
+    <input id="pr" type="range" min="50" max="130" step="1" value="100">
+    <output id="prv" for="pr"></output>
+  </div>
+  <div class="ctl">
+    <label for="sz">Mida subpom</label>
+    <input id="sz" type="range" min="50" max="150" step="1" value="100">
+    <output id="szv" for="sz"></output>
+  </div>
+  <div class="ctl">
+    <label for="dy">Subpom eix Y</label>
+    <input id="dy" type="range" min="-30" max="30" step="1" value="0">
+    <output id="dyv" for="dy"></output>
+  </div>
+  <div class="ctl">
+    <label for="sr">Arrodonit subpom</label>
+    <input id="sr" type="range" min="0" max="100" step="1" value="34">
+    <output id="srv" for="sr"></output>
+  </div>
+  <div class="ctl">
+    <label for="sh">Ombra del voltant</label>
+    <input id="sh" type="range" min="0" max="100" step="1" value="30">
+    <output id="shv" for="sh"></output>
+  </div>
+  <p id="saved" role="status" style="margin:0;color:var(--muted);font-size:0.85rem"></p>
+  <figure>
+    <canvas id="cv" width="1088" height="1171" aria-label="Palanca FLAPS"></canvas>
+    <figcaption>Eix Y: negatiu = amunt a la pantalla, positiu = avall (píxels de pantalla 4K). Retall pom: 100 % = alçada original; menys = la vora de dalt baixa. Arrodonit: 0 = cantonada viva, 100 = mig costat.</figcaption>
+  </figure>
+</main>
+<script>
+const names = ['0', '1', '2', '3', 'FULL'];
+const S = 3.072, GW = 70 * S, GH0 = 80 * S, CX = 414.41602;
+// centre del pom (px) a cada posició, del render de l'app (el coll dins la hucha queda a la ratlla)
+const gripCy = [329.84644, 443.5691, 549.95435, 667.3457, 781.0674];
+const base = [], mod = [];
+for (let i = 0; i < 5; i++) {
+  const a = new Image(); a.onload = () => draw(); a.src = 'fl' + i + '_1.png'; base.push(a);
+  const b = new Image(); b.onload = () => draw(); b.src = 'fl' + i + '_4.png'; mod.push(b);
+}
+// voltant de la hucha (px): x, y, ample, alt; la part més alta del bombat és al 2
+const SR = [283.85596, 468.37598, 261.12, 577.416], PEAK = 767.9, WALL = 3.2 * S;
+function drawShadow(v) {
+  if (v <= 0) return;
+  const L = v / 100 * 40, [x, y, w, h] = SR, span = Math.max(PEAK - y, y + h - PEAK);
+  const H = yy => { const t = (yy - PEAK) / span; return Math.sqrt(Math.max(0, 1 - t * t)); };
+  const pts = [];
+  for (let i = 0; i <= 40; i++) { const yy = y + h * i / 40, e = WALL * (0.15 + 0.85 * H(yy)) + L * 0.35 * H(yy); pts.push([x + w + e, yy]); }
+  for (let i = 40; i >= 0; i--) { const yy = y + h * i / 40, e = WALL * (0.15 + 0.85 * H(yy)) + L * 0.35 * H(yy); pts.push([x - e, yy]); }
+  const FAR = 10000;
+  c.save();
+  // només als costats: res per sota (ni per sobre) del voltant
+  c.beginPath(); c.rect(0, y, cv.width, h); c.clip();
+  c.shadowColor = 'rgba(0,0,0,0.55)'; c.shadowBlur = L; c.shadowOffsetX = FAR + L * 0.25; c.shadowOffsetY = 0;
+  c.beginPath(); pts.forEach(([px, py], i) => i ? c.lineTo(px - FAR, py) : c.moveTo(px - FAR, py)); c.closePath();
+  c.fillStyle = '#000'; c.fill();
+  c.restore();
+}
+const $ = id => document.getElementById(id);
+const cv = $('cv'), c = cv.getContext('2d');
+const rgb = (r, g, b, a = 1) => `rgba(${r},${g},${b},${a})`;
+
+// forma base d'alçada fixa bh (cantonades sempre iguals); per fer-la més alta o més baixa
+// s'allarga o es retalla per la meitat, sense deformar-la
+function squircle(x0, y0, x1, y1, bh) {
+  bh = bh ?? (y1 - y0);
+  const ax = (x1 - x0) / 2, ay = bh / 2, mx = x0 + ax, my = (y0 + y1) / 2, d = ((y1 - y0) - bh) / 2, n = 3, pts = [];
+  for (let i = 0; i < 96; i++) {
+    const a = i * 2 * Math.PI / 96, co = Math.cos(a), si = Math.sin(a);
+    const u = ay * Math.sign(si) * Math.pow(Math.abs(si), 2 / n);
+    const u2 = Math.sign(u) * Math.max(0, Math.abs(u) + d);
+    pts.push([mx + ax * Math.sign(co) * Math.pow(Math.abs(co), 2 / n), my + u2]);
+  }
+  return pts;
+}
+function poly(pts) { c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); }
+function hGrad(x0, x1, stops) { const g = c.createLinearGradient(x0, 0, x1, 0); stops.forEach(([p, col]) => g.addColorStop(p, col)); return g; }
+function vGrad(y0, y1, stops) { const g = c.createLinearGradient(0, y0, 0, y1); stops.forEach(([p, col]) => g.addColorStop(p, col)); return g; }
+
+function drawSub(gx, gBottom, sc, dy, rr) {
+  const w = GW * 0.78 * sc, top = gBottom - GH0 * 0.25 * sc, bot = gBottom + GH0 * 0.22 * sc;
+  const cy = (top + bot) / 2 + dy, h = (bot - top);
+  const x0 = gx - w / 2, y0 = cy - h / 2, x1 = gx + w / 2, y1 = cy + h / 2;
+  const r = Math.min(w, h) / 2 * rr;
+  const band = GH0 * 0.07 * sc, ht = h - band, rt = Math.min(r, ht / 2);
+  c.save();
+  // gruix: tota la peça fosca; la cara de dalt és la mateixa forma, més curta → la vora del gruix segueix l'arrodonit
+  c.beginPath(); c.roundRect(x0, y0, w, h, r);
+  c.fillStyle = hGrad(x0, x1, [[0, rgb(2, 2, 3)], [0.35, rgb(8, 9, 11)], [0.7, rgb(6, 7, 9)], [1, rgb(1, 1, 2)]]);
+  c.fill();
+  c.save(); c.clip();
+  c.beginPath(); c.roundRect(x0, y0, w, ht, rt);
+  c.fillStyle = hGrad(x0, x1, [[0, rgb(10, 11, 13)], [0.35, rgb(30, 33, 40)], [0.7, rgb(24, 26, 32)], [1, rgb(8, 8, 10)]]);
+  c.fill();
+  c.beginPath(); c.rect(x0, y0 + ht - Math.max(rt, 1), w, h); c.clip();
+  c.beginPath(); c.roundRect(x0, y0, w, ht, rt);
+  c.strokeStyle = rgb(120, 135, 160, 90 / 255); c.lineWidth = 0.5 * S; c.stroke();
+  c.restore();
+  c.beginPath(); c.roundRect(x0, y0, w, h, r);
+  c.strokeStyle = rgb(2, 2, 3, 0.9); c.lineWidth = 0.6 * S; c.stroke();
+  c.restore();
+}
+function drawPom(gx, gy, gh) {
+  const x0 = gx - GW / 2, x1 = gx + GW / 2, y0 = gy - gh / 2, y1 = gy + gh / 2, fh = GH0 * 0.10, faceTop = y1 - fh;
+  const whole = squircle(x0, y0, x1, y1, GH0);
+  poly(whole); c.fillStyle = vGrad(faceTop, y1, [[0, rgb(28, 30, 36)], [1, rgb(4, 4, 6)]]); c.fill();
+  poly(whole); c.fillStyle = hGrad(x0, x1, [[0, rgb(0, 0, 0, 120 / 255)], [0.25, rgb(0, 0, 0, 0)], [0.72, rgb(0, 0, 0, 0)], [1, rgb(0, 0, 0, 140 / 255)]]); c.fill();
+  poly(whole); c.strokeStyle = rgb(2, 2, 3, 0.9); c.lineWidth = 0.6 * S; c.stroke();
+  const top = squircle(x0, y0, x1, faceTop, GH0 - fh);
+  poly(top); c.fillStyle = hGrad(x0, x1, [[0, rgb(8, 9, 12)], [0.3, rgb(26, 30, 40)], [0.5, rgb(40, 46, 60)], [0.74, rgb(22, 25, 33)], [1, rgb(6, 6, 8)]]); c.fill();
+  // reflex fix: calculat sobre el pom original (no canvia en retallar)
+  poly(top); c.fillStyle = vGrad(y1 - GH0, faceTop,[[0, rgb(120, 140, 170, 60 / 255)], [1, rgb(120, 140, 170, 0)]]); c.fill();
+  poly(top); c.stroke();
+  c.beginPath(); top.slice(8, 41).forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y));
+  c.strokeStyle = rgb(140, 160, 185, 120 / 255); c.lineWidth = 0.5 * S; c.stroke();
+}
+function draw() {
+  const i = +$('pos').value, py = +$('py').value, pr = +$('pr').value, sc = +$('sz').value / 100, dy = +$('dy').value, sr = +$('sr').value / 100;
+  $('posv').textContent = names[i];
+  $('pyv').textContent = (py > 0 ? '+' : '') + py + ' px';
+  $('prv').textContent = pr + ' %';
+  $('szv').textContent = Math.round(sc * 100) + ' %';
+  $('dyv').textContent = (dy > 0 ? '+' : '') + dy + ' px';
+  $('srv').textContent = sr.toFixed(2);
+  const b = base[i], m = mod[i]; if (!b.complete || !m.complete) return;
+  const sh = +$('sh').value; $('shv').textContent = sh;
+  c.clearRect(0, 0, cv.width, cv.height);
+  c.drawImage(b, 0, 0);
+  drawShadow(sh);
+  c.drawImage(m, 0, 0);
+  c.lineJoin = 'round';
+  // la vora de baix (i el gruix) queda fixa; la de dalt baixa amb la mateixa corba
+  const gBottom = gripCy[i] + py + GH0 / 2, gh = GH0 * pr / 100, gy = gBottom - gh / 2;
+  drawSub(CX, gBottom, sc, dy, sr);
+  drawPom(CX, gy, gh);
+}
+// els ajustos es guarden en aquest navegador i es recuperen en obrir
+const KEY = 'flaps-ajustos-v1';
+let saved = {};
+try { saved = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { saved = {}; }
+for (const id of ['pos', 'py', 'pr', 'sz', 'dy', 'sr', 'sh']) {
+  const el = $(id);
+  el.value = saved[id] ?? el.defaultValue;
+  el.addEventListener('input', () => {
+    saved[id] = el.value;
+    try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {}
+    queueSave();
+    draw();
+  });
+}
+draw();
+// també a la base de dades de la pàgina, perquè Claude els pugui llegir
+let dbDoc = null, tSave = 0;
+function queueSave() {
+  if (!dbDoc) return;
+  clearTimeout(tSave);
+  tSave = setTimeout(() => {
+    const out = {};
+    for (const id of ['py', 'pr', 'sz', 'dy', 'sr', 'sh']) out[id] = +$(id).value;
+    out.when = new Date().toISOString();
+    dbDoc.set(out).then(() => { $('saved').textContent = 'Ajustos guardats'; }).catch(() => { $('saved').textContent = 'No s\'han pogut guardar'; });
+  }, 600);
+}
+(async () => {
+  try {
+    const db = await claude.use('db');
+    if (!db) return;
+    dbDoc = db.doc('ajustos/flaps');
+    const snap = await dbDoc.get();
+    if (snap.exists && !Object.keys(saved).length) {
+      const d = snap.data();
+      for (const id of ['py', 'pr', 'sz', 'dy', 'sr', 'sh']) if (d[id] != null) { $(id).value = d[id]; saved[id] = String(d[id]); }
+      draw();
+    } else if (Object.keys(saved).length) queueSave();   // ajustos d'aquest navegador → també a la base de dades
+    $('saved').textContent = 'Els ajustos es guarden sols';
+  } catch (e) {}
+})();
+</script>

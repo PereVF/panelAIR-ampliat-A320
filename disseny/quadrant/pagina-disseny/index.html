@@ -1,0 +1,285 @@
+<title>Quadrant de gasos</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+:root { --bg: #e9ecef; --fg: #1d2329; --muted: #5b6670; --frame: #c9d0d6; --accent: #2f6fb0; --warn: #b42318; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #14181c; --fg: #e6eaee; --muted: #8d98a2; --frame: #2a3138; --accent: #6fa8e0; --warn: #f97066; color-scheme: dark } }
+:root[data-theme="dark"] { --bg: #14181c; --fg: #e6eaee; --muted: #8d98a2; --frame: #2a3138; --accent: #6fa8e0; --warn: #f97066; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font-family: system-ui, sans-serif;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 20px; }
+main { max-width: 1100px; margin: 0 auto; display: grid; gap: 10px; }
+h1 { font-size: 1.25rem; margin: 0; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.bar button { font: inherit; padding: 8px 14px; border-radius: 6px; border: 1px solid var(--frame); background: var(--bg); color: var(--fg); cursor: pointer; }
+.bar button[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+.bar button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bar button:disabled { opacity: 0.45; cursor: default; }
+.ctl { display: grid; grid-template-columns: 9em minmax(0, 1fr) 4em; align-items: center; gap: 12px; }
+@media (max-width: 600px) { .ctl { grid-template-columns: minmax(0, 1fr) 4em; } .ctl label { grid-column: 1 / -1; } }
+.ctl label { font-weight: 600; }
+.ctl input { width: 100%; accent-color: var(--accent); }
+output { font-variant-numeric: tabular-nums; text-align: right; font-weight: 700; }
+fieldset { border: 1px solid var(--frame); border-radius: 6px; margin: 0; padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 6px 16px; }
+legend { font-weight: 600; padding: 0 4px; }
+fieldset label { display: inline-flex; align-items: center; gap: 6px; font-size: 0.9rem; }
+.sw { width: 14px; height: 14px; border-radius: 3px; display: inline-block; }
+p { margin: 0; color: var(--muted); font-size: 0.85rem; }
+#status { font-variant-numeric: tabular-nums; }
+#wrap { overflow: auto; max-height: 80vh; border: 1px solid var(--frame); border-radius: 6px; background: #fff; touch-action: none; }
+canvas { display: block; touch-action: none; }
+</style>
+<main>
+  <h1>Quadrant de gasos: calc editable</h1>
+  <div class="bar" role="group" aria-label="Eina">
+    <button type="button" data-mode="move" aria-pressed="true">Moure punts</button>
+    <button type="button" data-mode="add" aria-pressed="false">Afegir punt</button>
+    <button type="button" data-mode="del" aria-pressed="false">Treure punt</button>
+    <button type="button" id="undo" disabled>Desfer</button>
+    <label style="display:inline-flex;gap:6px;align-items:center;font-size:.9rem"><input type="checkbox" id="pts" checked> Punts</label>
+  </div>
+  <p id="help">Arrossega un punt per moure'l; les línies del costat el segueixen.</p>
+  <div class="ctl"><label for="zm">Zoom</label><input id="zm" type="range" min="1" max="4" step="0.25" value="1"><output id="zmv"></output></div>
+  <div class="ctl"><label for="op">Captura de fons</label><input id="op" type="range" min="0" max="100" value="60"><output id="opv"></output></div>
+  <fieldset id="layers"><legend>Capes (només es poden editar les visibles)</legend></fieldset>
+  <p id="status" role="status">Carregant…</p>
+  <div id="wrap"><canvas id="cv" aria-label="Calc de línies editable sobre la captura"></canvas></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const W = 934, H = 1105;
+let L = [], on = [], mode = 'move', undo = [], drag = null, hover = null;
+const cv = $('cv'), c = cv.getContext('2d');
+const ref = new Image(); ref.onload = draw; ref.src = 'ref.png';
+let dbDoc = null, tSave = 0;
+
+function expand(j) {
+  const MX = j.mirrorX;
+  return j.layers.map(l => ({ name: l.name, col: l.col, lines: (l.mirror ? [...l.lines, ...l.lines.map(pl => pl.map(([x, y]) => [2 * MX - x, y]))] : l.lines).map(pl => pl.map(p => [p[0], p[1]])) }));
+}
+// ── serigrafies calcades de la captura (costat dret; el costat esquerre és mirall en directe, eix 466, textos sense girar) ──
+function seri() {
+  const T = (t, x, y, s, a = 0) => ({ t, x, y, s, a });
+  // (v2: mesurat sobre la captura ampliada ×4 amb quadrícula)
+  const trimTicks = [[[700,284],[709,289]],[[707.5,352],[717.5,355.6]],[[712,447],[722.6,449]],[[712.5,556],[723.7,556.3]],[[712.5,666],[727.5,664]],[[710,778],[721,774]],[[706,865],[716,861]],[[701,923],[710,919]]];
+  const ctr = { name: 'Serigrafia: escala central 0–45', col: '#9cff2e', mirror: false, lines: [], texts: [] };
+  const MAJ = { 0: 845, 5: 813.75, 10: 781.25, 15: 746.25, 20: 710, 25: 672.5, 30: 633.75, 35: 593.75, 40: 556.25, 45: 515 };   // la perspectiva l'estira cap a dalt
+  for (let v = 0; v <= 45; v++) {
+    const a = Math.floor(v / 5) * 5, b = Math.min(45, a + 5);
+    const y = Math.round((MAJ[a] + (a === b ? 0 : (MAJ[b] - MAJ[a]) * (v - a) / 5)) * 10) / 10, maj = v % 5 === 0;
+    if (v < 45) ctr.lines.push([[maj ? 445 : 443.3, y], [maj ? 453.8 : 448.8, y]], [[maj ? 478.8 : 481.3, y], [487.5, y]]);
+    if (maj) ctr.texts.push(T(String(v), 465.8, y, 17.5));
+  }
+  return [
+    { name: 'Serigrafia: escala trim', col: '#ff3df2', mirror: true,
+      lines: [[[693,247],[697,270],[701,300],[704,340],[707,396],[709,450],[711,560],[711,666],[710,780],[706,870],[702,905],[701,923],[700,930]], ...trimTicks],
+      // (UP/DN de la mateixa mida que el número del costat, Pere)
+      texts: [T('4',715,288,12,25),T('UP',711.6,303,12,25),T('3',722.5,352,16,15),T('UP',720.4,374.5,16,15),T('2',725,438,22,6),T('UP',725.6,471,19,4),T('1',728.8,544,27),T('UP',727.1,577.5,19),T('0',729,650,26),T('1',727.5,758.8,25,-5),T('DN',724.6,791,19,-15),T('2',723.8,846,21,-10),T('DN',718.1,872.5,19,-20),T('3',715.8,910,14,-20),T('DN',710.8,926,14,-25)] },
+    { name: 'Serigrafia: escala CG', col: '#00e5ff', mirror: true,
+      lines: [[[707.5,395],[746,413.5]], [[737.5,409.5],[740,450],[741,560],[741,680],[740.3,740],[738.6,790],[736.5,825],[732.5,860],[730,886]], [[741,472.5],[749,474]], [[742.5,587],[751.8,588]], [[741,705],[750,702.5]], [[736,808.8],[746,803.8]], [[700,902.5],[730,886],[740,880]]],
+      // (un 30 % més grans que el calc, Pere)
+      texts: [T('CG',751,388,14.3,15),T('10.5',755,403,14.3,15),T('CG',757.5,461,14.3,4),T('20',758,476,14.3,4),T('CG',757.5,572,14.3),T('25',758,587.5,14.3),T('CG',758,686,14.3,-3),T('30',758,701,14.3,-3),T('CG',756,787.5,14.3,-10),T('35',755,802.5,14.3,-10),T('CG',750,861,11.7,-15),T('40',749,872.5,11.7,-15),T('45',747.5,883,11.7,-15)] },
+    { name: 'Serigrafia: banda verda', col: '#22c55e', mirror: true,
+      lines: [[[699,396],[708,396],[710,450],[710,560],[710,700],[707,800],[700,904],[692,904],[697,800],[701,700],[701.3,560],[701,450],[699,396]]], texts: [] },
+    { name: 'Serigrafia: TO GA … A/THR', col: '#ff8a00', mirror: true,
+      // fletxes dels detents: TO GA (captura), FLX MCT i CL (a la captura les tapa el braç; com la de TO GA)
+      lines: [[[615,353],[630,344],[630,358],[615,353]], [[615,412],[630,405],[630,419],[615,412]], [[615,489],[630,482],[630,496],[615,489]], [[632.5,409.5],[632.5,680],[618.8,680]], [[670,662.5],[682.5,670],[670,676],[670,662.5]]],
+      // (TO GA, FLX MCT, CL i 0 un 30 % més grans; FLX MCT apartats de la ratlla, Pere)
+      texts: [T('TO',652.5,343,16.9),T('GA',651,359.5,16.9),T('FLX',653,400.8,19.5),T('MCT',653,423,19.5),T('CL',651,487.5,18.2),T('A',652.5,527.5,28),T('/',651,553.8,26),T('T',652,586,28),T('H',652,616,28),T('R',652,645,28),T('0',651,680,23.4)] },
+    { name: 'Serigrafia: REV', col: '#ffd000', mirror: true,
+      lines: [[[631.3,733.8],[631.3,830]], [[617.5,733.8],[632.5,733.8]], [[617.5,827.5],[631.3,822.5],[631.3,832.5],[617.5,827.5]], [[632.5,830],[666,808.8]], [[632.5,721],[661,706]],
+        [[617.5,723.8],[637.5,706.3]], [[617.5,745],[630,735.5]], [[616,766],[630,756]], [[616,787.5],[630,777]], [[616,807.5],[630,796]],
+        [[658.8,726],[667.5,718.8]], [[658.8,748],[667.5,740]], [[658.8,769],[667.5,761.5]], [[658.8,790.5],[667.5,783]]],
+      texts: [T('R',645,747.5,27.3),T('E',645,776,27.3),T('V',645,803.8,27.3),T('FULL',638.8,846,16.9)] },
+    ctr
+  ].map(l => ({ ...l, v: SERIV }));
+}
+const SERIV = 6;
+const isSeri = l => l.name.startsWith('Serigrafia');
+function setLayers(layers) {
+  L = layers;
+  if (!L.some(l => isSeri(l) && (l.v || 1) >= SERIV)) L = [...L.filter(l => !isSeri(l)), ...seri()];
+  L.forEach(l => { if (!l.texts) l.texts = []; });
+  on = L.map(l => isSeri(l));
+  fs.querySelectorAll('label').forEach(x => x.remove());
+  L.forEach((l, i) => {
+    const lab = document.createElement('label');
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = on[i];
+    cb.addEventListener('change', () => { on[i] = cb.checked; draw(); });
+    const sw = document.createElement('span'); sw.className = 'sw'; sw.style.background = l.col;
+    lab.append(cb, sw, document.createTextNode(l.name)); fs.append(lab);
+  });
+  draw();
+}
+const fs = $('layers');
+
+// ── càrrega: primer la base de dades (els teus canvis), si no, el calc inicial ──
+(async () => {
+  let loaded = false;
+  try {
+    const db = await claude.use('db');
+    if (db) {
+      dbDoc = db.doc('calc/linies');
+      const snap = await dbDoc.get();
+      if (snap.exists) { setLayers(JSON.parse(snap.data().json)); loaded = true; $('status').textContent = 'Carregat el calc guardat. Els canvis es guarden sols.'; }
+    }
+  } catch (e) {}
+  if (!loaded) {
+    try { setLayers(expand(await (await fetch('lines.json')).json())); $('status').textContent = dbDoc ? 'Calc inicial. Els canvis es guarden sols.' : 'Calc inicial (sense base de dades: els canvis no es guarden).'; }
+    catch (e) { $('status').textContent = 'No s\'han pogut carregar les línies.'; }
+  }
+})();
+function save() {
+  if (!dbDoc) return;
+  clearTimeout(tSave);
+  tSave = setTimeout(() => {
+    dbDoc.set({ json: JSON.stringify(L), when: new Date().toISOString() })
+      .then(() => { $('status').textContent = 'Guardat'; })
+      .catch(() => { $('status').textContent = 'No s\'ha pogut guardar'; });
+  }, 500);
+}
+function pushUndo() { undo.push(JSON.stringify(L)); if (undo.length > 80) undo.shift(); $('undo').disabled = false; }
+$('undo').addEventListener('click', () => {
+  if (!undo.length) return;
+  L = JSON.parse(undo.pop()); $('undo').disabled = !undo.length; draw(); save();
+});
+
+// ── modes ──
+const helps = { move: 'Arrossega un punt per moure\'l; les línies del costat el segueixen.', add: 'Toca el tram on vols el punt nou (entre els dos punts que el limiten).', del: 'Toca el punt que vols treure.' };
+document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => {
+  mode = b.dataset.mode;
+  document.querySelectorAll('[data-mode]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  $('help').textContent = helps[mode];
+}));
+
+// ── zoom ──
+function applyZoom() {
+  const z = +$('zm').value; $('zmv').textContent = '×' + z;
+  const base = $('wrap').clientWidth || W;
+  const cssW = Math.max(base, 1) * z * Math.min(1, W / base) / Math.min(1, W / base);
+  const k = Math.min(1, base / W) * z;
+  cv.width = Math.round(W * k * devicePixelRatio); cv.height = Math.round(H * k * devicePixelRatio);
+  cv.style.width = Math.round(W * k) + 'px'; cv.style.height = Math.round(H * k) + 'px';
+  draw();
+}
+$('zm').addEventListener('input', applyZoom);
+$('op').addEventListener('input', draw);
+$('pts').addEventListener('change', draw);
+addEventListener('resize', applyZoom);
+
+function scale() { return cv.width / W; }
+function toImg(e) { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H]; }
+function hitPoint(x, y) {
+  if (!$('pts').checked) return null;
+  const rad = 9 / (cv.getBoundingClientRect().width / W); let best = null, bd = rad * rad;
+  L.forEach((l, li) => { if (!on[li]) return; l.lines.forEach((pl, pi) => pl.forEach(([px, py], vi) => { const d = (px - x) ** 2 + (py - y) ** 2; if (d <= bd) { bd = d; best = { li, pi, vi }; } })); });
+  L.forEach((l, li) => { if (!on[li]) return; (l.texts || []).forEach((t, ti) => { const d = (t.x - x) ** 2 + (t.y - y) ** 2; if (d <= bd) { bd = d; best = { li, ti }; } }); });
+  return best;
+}
+function hitSeg(x, y) {
+  const rad = 10 / (cv.getBoundingClientRect().width / W); let best = null, bd = rad;
+  L.forEach((l, li) => { if (!on[li]) return; l.lines.forEach((pl, pi) => { for (let i = 0; i < pl.length - 1; i++) {
+    const [ax, ay] = pl[i], [bx, by] = pl[i + 1], dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / len2)), qx = ax + t * dx, qy = ay + t * dy, d = Math.hypot(x - qx, y - qy);
+    if (d < bd) { bd = d; best = { li, pi, i, qx, qy }; } } }); });
+  return best;
+}
+cv.addEventListener('pointerdown', e => {
+  const [x, y] = toImg(e);
+  if (mode === 'move') {
+    const h = hitPoint(x, y); if (!h) return;
+    pushUndo(); drag = h; cv.setPointerCapture(e.pointerId); e.preventDefault();
+  } else if (mode === 'add') {
+    const s = hitSeg(x, y); if (!s) return;
+    pushUndo(); L[s.li].lines[s.pi].splice(s.i + 1, 0, [Math.round(s.qx), Math.round(s.qy)]); draw(); save();
+  } else if (mode === 'del') {
+    const h = hitPoint(x, y); if (!h) return;
+    if (h.ti != null) { $('status').textContent = 'Els textos no es treuen, només es mouen'; return; }
+    const pl = L[h.li].lines[h.pi]; if (pl.length <= 2) { $('status').textContent = 'Una línia necessita almenys 2 punts'; return; }
+    pushUndo(); pl.splice(h.vi, 1); draw(); save();
+  }
+});
+cv.addEventListener('pointermove', e => {
+  const [x, y] = toImg(e);
+  if (drag) {
+    if (drag.ti != null) {
+      const t = L[drag.li].texts[drag.ti]; t.x = Math.round(x * 2) / 2; t.y = Math.round(y * 2) / 2;
+      $('status').textContent = L[drag.li].name + ' «' + t.t + '»: x ' + t.x + ' · y ' + t.y; draw(); return;
+    }
+    const p = L[drag.li].lines[drag.pi][drag.vi]; p[0] = Math.round(x * 2) / 2; p[1] = Math.round(y * 2) / 2;
+    $('status').textContent = L[drag.li].name + ': x ' + p[0] + ' · y ' + p[1]; draw(); return;
+  }
+  const h = mode === 'add' ? null : hitPoint(x, y);
+  const s = mode === 'add' ? hitSeg(x, y) : null;
+  const nh = h || (s ? { seg: s } : null);
+  if (JSON.stringify(nh) !== JSON.stringify(hover)) { hover = nh; cv.style.cursor = nh ? (mode === 'move' ? 'grab' : 'pointer') : 'default'; draw(); }
+});
+function endDrag() { if (drag) { drag = null; draw(); save(); } }
+cv.addEventListener('pointerup', endDrag);
+cv.addEventListener('pointercancel', endDrag);
+
+function draw() {
+  const k = scale(); if (!k) return;
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height);
+  c.setTransform(k, 0, 0, k, 0, 0);
+  const op = +$('op').value; $('opv').textContent = op + ' %';
+  if (ref.complete && op > 0) { c.globalAlpha = op / 100; c.drawImage(ref, 0, 0); c.globalAlpha = 1; }
+  const z = cv.getBoundingClientRect().width / W || 1;
+  c.lineJoin = 'round'; c.lineCap = 'round';
+  L.forEach((l, li) => {
+    if (!on[li]) return;
+    c.strokeStyle = l.col; c.lineWidth = (isSeri(l) ? 1.6 : 2) / z;
+    for (const m of (l.mirror ? [false, true] : [false])) {
+      const X = x => m ? 932 - x : x;
+      c.globalAlpha = m ? 0.75 : 1;
+      for (const pl of l.lines) { c.beginPath(); pl.forEach(([x, y], j) => j ? c.lineTo(X(x), y) : c.moveTo(X(x), y)); c.stroke(); }
+      c.fillStyle = l.col; c.textAlign = 'center'; c.textBaseline = 'middle';
+      for (const t of l.texts || []) {
+        c.save(); c.translate(X(t.x), t.y); c.transform(1, Math.tan((m ? -t.a : t.a) * Math.PI / 180), 0, 1, 0, 0);   // biaix, no gir
+        c.font = `600 ${t.s}px Bahnschrift, "DIN Alternate", "Arial Narrow", Arial, sans-serif`;
+        c.fillText(t.t, 0, 0); c.restore();
+      }
+      c.globalAlpha = 1;
+    }
+  });
+  if (/grid=1/.test(location.hash)) {
+    c.font = `${9 / z}px Arial`; c.fillStyle = '#ff0'; c.textAlign = 'left'; c.textBaseline = 'top';
+    for (let g = 0; g <= Math.max(W, H); g += 5) {
+      const big = g % 25 === 0;
+      c.strokeStyle = big ? 'rgba(255,0,0,.75)' : 'rgba(255,0,0,.28)'; c.lineWidth = (big ? 1 : 0.6) / z;
+      if (g <= W) { c.beginPath(); c.moveTo(g, 0); c.lineTo(g, H); c.stroke(); }
+      if (g <= H) { c.beginPath(); c.moveTo(0, g); c.lineTo(W, g); c.stroke(); }
+      if (big) for (let o = 0; o <= Math.max(W, H); o += 50) { if (g <= W) c.fillText(g, g + 1 / z, o + 1 / z); if (g <= H && o <= W) c.fillText(g, o + 1 / z, g + 1 / z); }
+    }
+  }
+  if (hover && hover.seg) {
+    const { li, pi, i, qx, qy } = hover.seg, pl = L[li].lines[pi];
+    c.strokeStyle = '#000'; c.lineWidth = 4 / z; c.beginPath(); c.moveTo(...pl[i]); c.lineTo(...pl[i + 1]); c.stroke();
+    c.fillStyle = '#fff'; c.strokeStyle = '#000'; c.lineWidth = 1.5 / z; c.beginPath(); c.arc(qx, qy, 5 / z, 0, 7); c.fill(); c.stroke();
+  }
+  if ($('pts').checked) L.forEach((l, li) => {
+    if (!on[li]) return;
+    l.lines.forEach((pl, pi) => pl.forEach(([x, y], vi) => {
+      const hot = (drag && drag.li === li && drag.pi === pi && drag.vi === vi) || (hover && !hover.seg && hover.li === li && hover.pi === pi && hover.vi === vi);
+      c.beginPath(); c.arc(x, y, (hot ? 6 : 4) / z, 0, 7);
+      c.fillStyle = hot ? '#fff' : l.col; c.fill();
+      c.lineWidth = 1.5 / z; c.strokeStyle = hot ? l.col : '#fff'; c.stroke();
+    }));
+    (l.texts || []).forEach((t, ti) => {
+      const hot = (drag && drag.li === li && drag.ti === ti) || (hover && !hover.seg && hover.li === li && hover.ti === ti);
+      const r = (hot ? 5 : 3) / z;
+      c.fillStyle = hot ? '#fff' : '#000'; c.fillRect(t.x - r, t.y - r, 2 * r, 2 * r);
+      c.lineWidth = 1.2 / z; c.strokeStyle = l.col; c.strokeRect(t.x - r, t.y - r, 2 * r, 2 * r);
+    });
+  });
+}
+applyZoom();
+// (proves) #z=4&cx=700&cy=500&pts=0&op=100&only=Serigrafia
+{
+  const q = new URLSearchParams(location.hash.slice(1));
+  if (q.has('dump')) { const pre = document.createElement('pre'); pre.id = 'dump'; pre.textContent = '@@' + JSON.stringify(seri()) + '@@'; document.body.append(pre); }
+  if (q.has('pts')) $('pts').checked = q.get('pts') !== '0';
+  if (q.has('op')) $('op').value = q.get('op');
+  if (q.has('z')) { $('zm').max = 16; $('zm').value = q.get('z'); applyZoom(); }
+  if (q.has('cx')) setTimeout(() => { const w = $('wrap'), k = cv.width / devicePixelRatio / W; w.scrollLeft = +q.get('cx') * k - w.clientWidth / 2; w.scrollTop = +q.get('cy') * k - w.clientHeight / 2; }, 300);
+}
+</script>

@@ -1,0 +1,14 @@
+﻿{"left":{"lines":[
+["","",""],
+["{cyan}{small}{green}LFPG{end}/{green}EBBR{end}{end}{end}","{cyan}REQUEST*{end}",""],
+["{white}CO RTE{end}","{white}FROM/TO{end}",""],
+["{amber}__________{end}","{amber}____|____{end}",""],
+["{white}ALTN/CO RTE{end}","",""],
+["{cyan}----/----------{end}","",""],
+["{white}FLT NBR{end}","",""],
+["{amber}________{end}","",""],
+["","",""],
+["","",""],
+["{white}COST INDEX{end}","{white}TROPO{end}",""],
+["{white}---{end}","{cyan}{small}36090{end}{end}",""]],
+"scratchpad":"{white}{ERASE  A\u00a0B{end}","title":"{white}INIT{end}","titleLeft":"","page":"","arrows":[true,false,true,true]}}
