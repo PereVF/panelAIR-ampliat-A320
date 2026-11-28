@@ -518,12 +518,15 @@ namespace panelAIR1000
             Pp(790, 668, 1195, 830); Pp(790, 830, 1195, 895);
 
             // ═══════════════ QUADRANT DE GAS, RODES DEL TRIM I ESCALES DEL THS ═══════════════
-            _silk.Add(new OhThsScale(R(700, 905, 790, 1600), true, k));
-            _silk.Add(new OhThsScale(R(1195, 905, 1285, 1600), false, k));
-            _silk.Add(new OhTrimWheel(R(605, 820, 690, 1680)));
-            _silk.Add(new OhTrimWheel(R(1295, 820, 1380, 1680)));
-            // mateix element que el quadrant opcional del panell principal (TH): també mou els motors del simulador
-            _throttle = Add(new OhThrottle("MIP_THROTTLE", R(790, 787.2f, 1195, 1532.6f)) { Shown = true });
+            // quadrant nou (estil Fenix, fet a les pàgines de disseny): cos, rodes del trim amb les taques i serigrafies
+            // (substitueix OhThsScale i OhTrimWheel; el trim encara no gira: es sincronitzarà amb el Fenix)
+            _silk.Add(new OhQuadrant());
+            // mateix element que el quadrant opcional del panell principal (TH): també mou els motors del simulador.
+            // Aquí, estil Fenix: només les palanques, sobre el quadrant nou, de TO GA a REV FULL.
+            {
+                var a = ThrArt.MapCalc(200, -60); var b = ThrArt.MapCalc(732, 1000);
+                _throttle = Add(new OhThrottle("MIP_THROTTLE", RectangleF.FromLTRB(a.X, a.Y, b.X, b.Y)) { Shown = true, FenixStyle = true });
+            }
             Pp(790, 1612, 1195, 1672);
             Lb("1", 909, 1644, 12f); Lb("2", 1086, 1644, 12f);
 

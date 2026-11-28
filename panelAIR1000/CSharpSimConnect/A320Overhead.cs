@@ -1097,6 +1097,74 @@ namespace panelAIR1000
         public bool Linked = true;
         public OhThrottle(string id, RectangleF r) { Id = id; Bounds = r; }
 
+        // ═════ estil Fenix (pedestal): només les palanques, a sobre del quadrant nou (ThrArt) ═════
+        /// <summary>true: palanques del pedestal sobre el quadrant nou (sense caixa, escala ni cadenat; coordenades del panell).</summary>
+        public bool FenixStyle;
+        // ajustos de Pere (pàgina de peces): amplada 110 %, base ↔ pom 26,5 px del calc; 1 unitat interna = 1,122 px del calc
+        const float FxLK = 1.122f, FxW = 1.10f, FxBase = 26.5f, FxU = 0.9286f * 0.625f;
+        // detents (y del calc): TO GA, FLX MCT i CL a les fletxes de la serigrafia, ralentí al 0 i REV FULL (22 %…95 % del recorregut)
+        // (ralentí: la mosca al «0» de l'A/THR, y 680; el ► de 670 és l'índex del trim)
+        static readonly (float p, float y)[] FxDet = { (1f, 353.5f), (0.8f, 412f), (0.58f, 489f), (0f, 680f), (-1f, 827.5f) };
+        static float FxCalcY(float p)
+        {
+            if (p >= FxDet[0].p) return FxDet[0].y;
+            for (int i = 0; i < FxDet.Length - 1; i++)
+                if (p >= FxDet[i + 1].p) return FxDet[i].y + (FxDet[i].p - p) / (FxDet[i].p - FxDet[i + 1].p) * (FxDet[i + 1].y - FxDet[i].y);
+            return FxDet[^1].y;
+        }
+        static float FxPFromCalcY(float y)
+        {
+            if (y <= FxDet[0].y) return FxDet[0].p;
+            for (int i = 0; i < FxDet.Length - 1; i++)
+                if (y <= FxDet[i + 1].y) return FxDet[i].p + (y - FxDet[i].y) / (FxDet[i + 1].y - FxDet[i].y) * (FxDet[i + 1].p - FxDet[i].p);
+            return FxDet[^1].p;
+        }
+        static float FxY(float p) => ThrArt.MapCalc(0, FxCalcY(p)).Y;
+        static float FxPFromY(float y) => FxPFromCalcY((y / 0.625f - 895f) / 0.9286f + 235f);
+        static float FxKnobX(int side) => ThrArt.MapCalc(side < 0 ? 353.5f : 578.5f, 0).X;
+        static float FxKnobC(int side) => side < 0 ? 136 : 317;   // centre del pom (unitats internes)
+        const float FxSx = FxLK * FxW * FxU, FxSy = FxLK * FxU;
+        static float FxPlateDx(int side) => (side < 0 ? 1 : -1) * FxBase * FxU;
+        static RectangleF FxRect(float ix0, float iy0, float ix1, float iy1, float p, int side, float dx = 0)
+        {
+            float cx = FxKnobX(side) + dx, cy = FxY(p), c = FxKnobC(side);
+            return RectangleF.FromLTRB(cx + (ix0 - c) * FxSx, cy + (iy0 - 433) * FxSy, cx + (ix1 - c) * FxSx, cy + (iy1 - 433) * FxSy);
+        }
+        /// <summary>Zona de les dues palanques en tot el recorregut (de TO GA a REV FULL): tocar-hi no arrossega el pedestal.</summary>
+        static RectangleF FxZone
+        {
+            get
+            {
+                var r = FxLever(1, -1);
+                foreach (var (p, s) in new[] { (-1f, -1), (1f, 1), (-1f, 1) }) r = RectangleF.Union(r, FxLever(p, s));
+                return r;
+            }
+        }
+        bool _fxHold;
+        static RectangleF FxKnob(float p, int side) { float hx = side < 0 ? 50 : 231; return FxRect(hx - 14, 249, hx + 186, 415, p, side); }
+        static RectangleF FxLever(float p, int side)
+        {
+            float x0 = side < 0 ? 28 : 217, x1 = side < 0 ? 234 : 426;
+            var r = RectangleF.Union(FxRect(x0, 240, x1, 512, p, side), FxRect(x0, 240, x1, 512, p, side, FxPlateDx(side)));
+            r.Inflate(2, 2); return r;
+        }
+        void FxDraw(Graphics g)
+        {
+            foreach (var (p, side) in new[] { (PosL, -1), (PosR, 1) })
+            {
+                float xc = side < 0 ? 140 : 308;
+                for (int part = 0; part < 2; part++)   // primer la base, després el pom
+                {
+                    var st = g.Save();
+                    g.TranslateTransform(FxKnobX(side) + (part == 0 ? FxPlateDx(side) : 0), FxY(p));
+                    g.ScaleTransform(FxSx, FxSy);
+                    g.TranslateTransform(-FxKnobC(side), -433);
+                    if (part == 0) LeverPlate(g, xc, 433, side); else LeverKnob(g, xc, 433, side);
+                    g.Restore(st);
+                }
+            }
+        }
+
         // ── geometria (coordenades internes ↔ panell) ──
         float Sc => Bounds.Height / 830f;
         float Ox => Bounds.X + (Bounds.Width - 451 * Sc) / 2f;
@@ -1114,6 +1182,7 @@ namespace panelAIR1000
         public override bool HitTest(PointF p)
         {
             if (!Shown) return false;
+            if (FenixStyle) return FxZone.Contains(p);   // tota la vertical de les palanques és seva (no mou el pedestal)
             var q = ToInt(p);
             return KnobInt(PosL, -1).Contains(q) || KnobInt(PosR, 1).Contains(q) || LockInt.Contains(q);
         }
@@ -1122,6 +1191,7 @@ namespace panelAIR1000
             get
             {
                 if (!Shown) yield break;
+                if (FenixStyle) { yield return FxKnob(PosL, -1); yield return FxKnob(PosR, 1); yield break; }
                 yield return ToPanel(KnobInt(PosL, -1)); yield return ToPanel(KnobInt(PosR, 1)); yield return ToPanel(LockInt);
             }
         }
@@ -1130,7 +1200,7 @@ namespace panelAIR1000
         /// <summary>Toc al cadenat: enllaça / desenllaça les palanques.</summary>
         public override void Tap(PointF p)
         {
-            if (!Shown || !LockInt.Contains(ToInt(p))) return;
+            if (!Shown || FenixStyle || !LockInt.Contains(ToInt(p))) return;
             Linked = !Linked;
             Owner.ThrottleLinkChanged(this);
         }
@@ -1144,7 +1214,7 @@ namespace panelAIR1000
         double _lastSend;
         /// <summary>Fins quan no s'han de fer cas les lectures del simulador per a cada palanca (acabada d'arrossegar).</summary>
         public double HoldL, HoldR;
-        public bool Grabbing => _grab != 0;
+        public bool Grabbing => _grab != 0 || _fxHold;
         // amb el simulador connectat, les palanques només les mou el que es llegeix del simulador (mai el dit)
         public bool HeldL(double now) => !Owner.SimDriven && ((_grab != 0 && (_grab < 0 || _grabBoth)) || now < HoldL);
         public bool HeldR(double now) => !Owner.SimDriven && ((_grab != 0 && (_grab > 0 || _grabBoth)) || now < HoldR);
@@ -1154,11 +1224,13 @@ namespace panelAIR1000
             _grab = 0;
             if (!Shown) return;
             var q = ToInt(p);
-            int side = KnobInt(PosL, -1).Contains(q) ? -1 : KnobInt(PosR, 1).Contains(q) ? 1 : 0;
+            int side = FenixStyle ? (FxKnob(PosL, -1).Contains(p) ? -1 : FxKnob(PosR, 1).Contains(p) ? 1 : 0)
+                                  : (KnobInt(PosL, -1).Contains(q) ? -1 : KnobInt(PosR, 1).Contains(q) ? 1 : 0);
+            _fxHold = FenixStyle && side == 0 && FxZone.Contains(p);   // fora dels poms però dins la zona: quiet
             if (side == 0) return;
             _grab = side; _grabBoth = Linked; _last = float.NaN;
             float p0 = side < 0 ? PosL : PosR;
-            _grabDy = q.Y - YOf(p0);
+            _grabDy = FenixStyle ? p.Y - FxY(p0) : q.Y - YOf(p0);
             // topalls: el detent següent cap amunt i cap avall des d'on es comença (cal aixecar el dit per passar-lo)
             const float eps = 0.004f;
             _hi = 1f; _lo = -1f;
@@ -1172,7 +1244,7 @@ namespace panelAIR1000
         public void DragTo(PointF p)
         {
             if (_grab == 0) return;
-            float v = Math.Clamp(PFromY(ToInt(p).Y - _grabDy), _lo, _hi);
+            float v = Math.Clamp(FenixStyle ? FxPFromY(p.Y - _grabDy) : PFromY(ToInt(p).Y - _grabDy), _lo, _hi);
             if (MathF.Abs(v - _last) < 0.001f) return;
             _last = v;
             float l = _grab < 0 || _grabBoth ? v : PosL, r = _grab > 0 || _grabBoth ? v : PosR;
@@ -1192,6 +1264,7 @@ namespace panelAIR1000
 
         public override void PressEnd()
         {
+            _fxHold = false;
             if (_grab == 0) return;
             Send();   // posició final
             double until = Now + 0.8;   // el simulador triga una mica a tornar el valor nou
@@ -1213,6 +1286,7 @@ namespace panelAIR1000
         /// <summary>Rectangle (coordenades del panell) que ocupa una palanca a la posició p: pom, base, llum i ombres.</summary>
         public RectangleF LeverRect(float p, int side)
         {
+            if (FenixStyle) return FxLever(p, side);
             float sc = Bounds.Height / 830f, ox = Bounds.X + (Bounds.Width - 451 * sc) / 2f, oy = Bounds.Y + 110 * sc;
             float y = YOf(p);
             float u0 = side < 0 ? 36 : 225, u1 = side < 0 ? 226 : 418;
@@ -1250,6 +1324,7 @@ namespace panelAIR1000
         public override void Draw(Graphics g)
         {
             if (!Shown) return;
+            if (FenixStyle) { FxDraw(g); return; }
             var st = g.Save();
             float sc = Bounds.Height / 830f;
             g.TranslateTransform(Bounds.X + (Bounds.Width - 451 * sc) / 2f, Bounds.Y + 110 * sc);
@@ -1366,9 +1441,17 @@ namespace panelAIR1000
             Line(g, 76, 699.5f, 376, 699.5f, 1, Oh.PlateLo);
         }
 
-        static void Lever(Graphics g, float xc, float p, int side)
+        static void Lever(Graphics g, float xc, float p, int side) => LeverAt(g, xc, YOf(p), side, true, true);
+
+        /// <summary>Palanca a la y interna donada; plateOn = base amb la mosca, knobOn = pom (l'estil Fenix les dibuixa per separat).</summary>
+        static void LeverAt(Graphics g, float xc, float y, int side, bool plateOn, bool knobOn)
         {
-            float y = YOf(p);
+            if (plateOn) LeverPlate(g, xc, y, side);
+            if (knobOn) LeverKnob(g, xc, y, side);
+        }
+
+        static void LeverPlate(Graphics g, float xc, float y, int side)
+        {
             // base plana amb la mosca (osca en V a la vora exterior, a mitja fletxa lateral)
             const float OUT = 78, n = 16, h = 11, rad = 10;
             float pl = side < 0 ? OUT : xc - 42, pr = side < 0 ? xc + 42 : 451 - OUT, pt = y - 50, pb = y + 50;
@@ -1391,7 +1474,10 @@ namespace panelAIR1000
             float ox = side < 0 ? pl : pr, d = side < 0 ? 1 : -1;
             using (var pe = new Pen(Color.FromArgb(190, 230, 236, 242), 1.3f))
                 g.DrawLines(pe, new[] { new PointF(ox, y - h), new PointF(ox + d * n, y), new PointF(ox, y + h) });
+        }
 
+        static void LeverKnob(Graphics g, float xc, float y, int side)
+        {
             // pom: cilindre negre brillant amb caps als extrems i llum vermella al costat exterior
             float hx = side < 0 ? xc - 90 : xc - 77, hw = 172, hh = 150, hy = y - 26 - hh;
             (float, Color)[] cyl = { (0, Color.FromArgb(20, 21, 24)), (0.18f, Color.FromArgb(42, 44, 48)), (0.3f, Color.FromArgb(141, 145, 150)),
