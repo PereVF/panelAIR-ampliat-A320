@@ -270,38 +270,45 @@ namespace SimConnect3
         struct MsfsTrimStruct { [MarshalAs(UnmanagedType.ByValArray, SizeConst = 4)] public double[] v; }
         private readonly double?[] _msTrimRaw = new double?[4];
         private double? _msTrimLogged;
-        // trim demanat per les rodes de l'app (graus de l'indicador): ELEV_TRIM_UP / ELEV_TRIM_DN fins que la lectura hi arriba
+        // Trim demanat per les rodes de l'app (graus de l'indicador). Com la roda de la cabina 3D del FBW
+        // (A32NX_Interior_Handling.xml): AXIS_ELEV_TRIM_SET amb la posició absoluta, repetit mentre cal; el FBW hi va
+        // movent el trim de forma contínua (fi, sense passos). Posició de la roda (%) = (graus + 4) / 17,5 · 100,
+        // valor = % / 100 · 2 · 16383 − 16383 (provat 2026-11-29).
         private float? _msTrimTarget;
-        private DateTime _msTrimTargetUntil, _msTrimLastStep;
+        private double _msTrimBase, _msTrimNow = double.NaN;
+        private DateTime _msTrimLastDelta, _msTrimLastSend;
         private void MsfsTrimStep()
         {
-            if (_msTrimTarget is not float tg || _msTrimRaw[0] is not double cur) return;
-            double err = tg - cur;
-            if (Math.Abs(err) < 0.05 || DateTime.UtcNow > _msTrimTargetUntil) { _msTrimTarget = null; return; }
-            if ((DateTime.UtcNow - _msTrimLastStep).TotalMilliseconds < 30) return;
-            _msTrimLastStep = DateTime.UtcNow;
-            SendGenericRpn(err > 0 ? "(>K:ELEV_TRIM_UP)" : "(>K:ELEV_TRIM_DN)");
-            try { System.IO.File.AppendAllText("panelAIR_App_crash.txt", $"\r\n[MSFS TRIM {DateTime.Now:HH:mm:ss.fff}] OBJECTIU = {tg.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)}   ARA = {cur.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)}   → {(err > 0 ? "UP" : "DN")}"); } catch { }
+            if (_msTrimTarget is not float tg) { _msTrimTimer?.Stop(); return; }
+            // arribat (i fa estona que el dit no demana res), o massa temps sense arribar-hi: s'acaba
+            double since = (DateTime.UtcNow - _msTrimLastDelta).TotalSeconds;
+            if ((since > 0.5 && !double.IsNaN(_msTrimNow) && Math.Abs(_msTrimNow - tg) < 0.004) || since > 6)
+            { _msTrimTarget = null; _msTrimTimer?.Stop(); return; }
+            if (_msTrimTimer == null)
+            {
+                _msTrimTimer = new System.Windows.Forms.Timer { Interval = 40 };
+                _msTrimTimer.Tick += (s, a) => MsfsTrimStep();
+            }
+            if (!_msTrimTimer.Enabled) _msTrimTimer.Start();
+            // l'RPN genèric és una sola «bústia» que el simulador llegeix un cop per fotograma: com a molt un cada 35 ms
+            if ((DateTime.UtcNow - _msTrimLastSend).TotalMilliseconds < 35) return;
+            _msTrimLastSend = DateTime.UtcNow;
+            // el FBW s'hi acosta lentament (~2 s per arribar-hi): se li demana una mica més enllà, en proporció al que encara
+            // falta (×3), i hi arriba en ~0,2 s sense passar-se (provat 2026-11-29: sobrepassa 0,0003°)
+            double cmd = double.IsNaN(_msTrimNow) ? tg : Math.Clamp(tg + 3.0 * (tg - _msTrimNow), tg - 0.5, tg + 0.5);
+            double pct = (cmd + 4.0) / 17.5 * 100.0;
+            int raw = (int)Math.Round(Math.Clamp(pct, 0, 100) / 100.0 * 16383 * 2 - 16383);
+            SendGenericRpn($"{raw} (>K:AXIS_ELEV_TRIM_SET)");
         }
+        private System.Windows.Forms.Timer? _msTrimTimer;
         private void OnMsfsTrim(double[] v)
         {
             // (només ELEVATOR TRIM POSITION, que és el valor de l'indicador al FBW; canvis de menys de 0,01° no compten)
-            // (diagnòstic, PROVISIONAL) roda de trim de la cabina 3D del FBW, encara que l'estabilitzador no es mogui
-            if (v.Length > 3 && (_msTrimRaw[3] is not double w0 || Math.Abs(w0 - v[3]) >= 0.5))
-            {
-                _msTrimRaw[3] = v[3];
-                try { System.IO.File.AppendAllText("panelAIR_App_crash.txt", $"\r\n[MSFS TRIM {DateTime.Now:HH:mm:ss}] RODA VC (A32NX_HYD_TRIM_WHEEL_PERCENT) = {v[3].ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)}   POSITION = {v[0].ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)}"); } catch { }
-            }
-            if (v.Length == 0 || _msTrimRaw[0] is double o && Math.Abs(o - v[0]) < 0.01) return;
+            if (v.Length == 0) return;
+            _msTrimNow = v[0];
+            if (_msTrimRaw[0] is double o && Math.Abs(o - v[0]) < 0.01) return;
             _msTrimRaw[0] = v[0];
-            MsfsTrimStep();
             if (IsA320FBW()) _a320Overhead?.SetTrim((float)v[0]);
-            // (calibratge, PROVISIONAL) al registre cada 0,05° de canvi, per a la consola msfs_trim
-            if (_msTrimLogged is not double lg || Math.Abs(lg - v[0]) >= 0.05)
-            {
-                _msTrimLogged = v[0];
-                try { System.IO.File.AppendAllText("panelAIR_App_crash.txt", $"\r\n[MSFS TRIM {DateTime.Now:HH:mm:ss}] ELEVATOR TRIM POSITION = {v[0].ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)}   PCT = {v[1].ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}"); } catch { }
-            }
         }
 
         const uint MsfsRegDef = 7110, MsfsRegReq = 7110;
@@ -438,12 +445,15 @@ namespace SimConnect3
                 // (-16383 … 16383 = ± 13,5°, com ELEVATOR TRIM PCT: a 4 DN el FBW dona −29,6 %)
                 if (id == "PED_TRIM")
                 {
-                    if (cmd.StartsWith("SET:") && float.TryParse(cmd.AsSpan(4), System.Globalization.NumberStyles.Float,
+                    // BEGIN: comença un arrossegament; el punt de partida és l'objectiu que encara s'està perseguint (si el
+                    // trim encara es mou) o la lectura. DELTA:x = graus de trim girats des de BEGIN (1 volta = 2°)
+                    if (cmd == "BEGIN")
+                        _msTrimBase = _msTrimTarget ?? (double.IsNaN(_msTrimNow) ? 0 : _msTrimNow);
+                    else if (cmd.StartsWith("DELTA:") && float.TryParse(cmd.AsSpan(6), System.Globalization.NumberStyles.Float,
                             System.Globalization.CultureInfo.InvariantCulture, out float td))
                     {
-                        // (ELEVATOR_TRIM_SET al FBW sempre puja, sigui quin sigui el valor: es fa amb UP / DN fins arribar-hi)
-                        _msTrimTarget = Math.Clamp(td, -4f, 13.5f);
-                        _msTrimTargetUntil = DateTime.UtcNow.AddSeconds(15);
+                        _msTrimTarget = (float)Math.Clamp(_msTrimBase + td, -4.0, 13.5);
+                        _msTrimLastDelta = DateTime.UtcNow;
                         MsfsTrimStep();
                     }
                     return true;

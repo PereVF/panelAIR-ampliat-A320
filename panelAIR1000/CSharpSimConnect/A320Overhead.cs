@@ -1137,11 +1137,13 @@ namespace panelAIR1000
             float cx = FxKnobX(side) + dx, cy = FxY(p), c = FxKnobC(side);
             return RectangleF.FromLTRB(cx + (ix0 - c) * FxSx, cy + (iy0 - 433) * FxSy, cx + (ix1 - c) * FxSx, cy + (iy1 - 433) * FxSy);
         }
-        RectangleF FxKnob(float p, int side) { float hx = side < 0 ? 50 : 231; return FxRect(hx - 14, 249, hx + 186, 415, p, side); }
+        /// <summary>Pom (botó vermell + pom) aixecat respecte la base amb la mosca: 10 px de la captura (unitats internes = 1,122 px).</summary>
+        const float FxKnobLift = 10f / 1.122f;
+        RectangleF FxKnob(float p, int side) { float hx = side < 0 ? 50 : 231; return FxRect(hx - 14, 249 - FxKnobLift, hx + 186, 415 - FxKnobLift, p, side); }
         RectangleF FxLever(float p, int side)
         {
             float x0 = side < 0 ? 28 : 217, x1 = side < 0 ? 234 : 426;
-            var r = RectangleF.Union(FxRect(x0, 240, x1, 512, p, side), FxRect(x0, 240, x1, 512, p, side, FxPlateDx(side)));
+            var r = RectangleF.Union(FxRect(x0, 240 - FxKnobLift, x1, 512, p, side), FxRect(x0, 240 - FxKnobLift, x1, 512, p, side, FxPlateDx(side)));
             r.Inflate(2, 2); return r;
         }
         /// <summary>Zona lliscant d'una palanca: tota la seva vertical (de TO GA a REV FULL). Tocar-hi no arrossega el pedestal;
@@ -1246,7 +1248,7 @@ namespace panelAIR1000
                     g.TranslateTransform(FxKnobX(side) + (part == 0 ? FxPlateDx(side) : 0), FxY(p));
                     g.ScaleTransform(FxSx, FxSy);
                     g.TranslateTransform(-FxKnobC(side), -433);
-                    if (part == 0) LeverPlate(g, xc, 433, side); else LeverKnob(g, xc, 433, side);
+                    if (part == 0) LeverPlate(g, xc, 433, side); else LeverKnob(g, xc, 433, side, FxKnobLift);
                     g.Restore(st);
                 }
             }
@@ -1578,10 +1580,10 @@ namespace panelAIR1000
                 g.DrawLines(pe, new[] { new PointF(ox, y - h), new PointF(ox + d * n, y), new PointF(ox, y + h) });
         }
 
-        static void LeverKnob(Graphics g, float xc, float y, int side)
+        static void LeverKnob(Graphics g, float xc, float y, int side, float lift = 0)
         {
             // pom: cilindre negre brillant amb caps als extrems i llum vermella al costat exterior
-            float hx = side < 0 ? xc - 90 : xc - 77, hw = 172, hh = 150, hy = y - 26 - hh;
+            float hx = side < 0 ? xc - 90 : xc - 77, hw = 172, hh = 150, hy = y - 26 - hh - lift;
             (float, Color)[] cyl = { (0, Color.FromArgb(20, 21, 24)), (0.18f, Color.FromArgb(42, 44, 48)), (0.3f, Color.FromArgb(141, 145, 150)),
                                     (0.36f, Color.FromArgb(201, 205, 209)), (0.42f, Color.FromArgb(85, 89, 95)), (0.6f, Color.FromArgb(35, 37, 40)),
                                     (0.85f, Color.FromArgb(18, 19, 21)), (1, Color.FromArgb(6, 6, 7)) };
@@ -4498,7 +4500,8 @@ namespace panelAIR1000
             {
                 bool ch = tw.SetFromSim(deg);
                 double now = OhThrottle.Now;
-                if (ch && now - _trimPaintT >= 0.03) { _trimPaintT = now; RedrawFast(tw); Update(); }
+                // (si el dit ja ha fet repintar fa poc, el nou valor sortirà al proper repintat del dit)
+                if (ch && now - tw.LastPaint >= 0.05 && now - _trimPaintT >= 0.03) { _trimPaintT = now; RedrawFast(tw); Update(); }
                 return;
             }
             // la lectura arriba a cada fotograma: s'aplica com a molt cada 50 ms (l'última que hagi arribat)
@@ -6165,7 +6168,9 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                 return;
             }
             // arrossegant una palanca de gas: no es desplaça el panell
-            if (_pressEl is IOhDraggable th && th.Grabbing) { th.DragTo(ToPanel(e.Location)); return; }
+            // (amb el dit, el WM_MOUSEMOVE que Windows fabrica arriba endarrerit els primers instants i faria tremolar
+            // l'arrossegament endavant i enrere: amb el dit només compta el WM_POINTERUPDATE)
+            if (_pressEl is IOhDraggable th && th.Grabbing) { if (!_touchPress) th.DragTo(ToPanel(e.Location)); return; }
             if (!_down || _downNoScroll) return;   // (pedestal) dins del quadrant de gas i el trim, el dit no desplaça mai el pedestal
             int dy = e.Y - _downPt.Y;
             if (!_dragging && Math.Abs(dy) > Math.Max(10, Width / 200)) { _dragging = true; EndPress(); }

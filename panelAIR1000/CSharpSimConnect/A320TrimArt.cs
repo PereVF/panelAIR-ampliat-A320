@@ -393,8 +393,6 @@ internal sealed class OhTrimWheels : OhElement, IOhDraggable
     public float WheelDeg;
     readonly RectangleF _wl, _wr;
     bool _grab; float _y0, _w0; double _hold, _lastSend;
-    /// <summary>PROVISIONAL: la roda envia el trim al simulador, però no segueix la lectura del simulador.</summary>
-    public static bool ProvSolta = true;
 
     public OhTrimWheels(string id)
     {
@@ -427,17 +425,17 @@ internal sealed class OhTrimWheels : OhElement, IOhDraggable
     public override void PressStart(PointF p)
     {
         _grab = HitTest(p);
-        _y0 = p.Y; _w0 = WheelDeg; _t0 = Trim;
+        _y0 = p.Y; _w0 = WheelDeg;
+        if (_grab) Owner.RaiseCommand(Id, "BEGIN");
     }
-    float _t0;
-    /// <summary>Trim que es demana al simulador: el llegit en començar a arrossegar més el gir de la roda des d'aleshores (1 volta = 2°).</summary>
-    float Target => Math.Clamp(_t0 + (WheelDeg - _w0) / WheelPerTrim, TrimMin, TrimMax);
+    /// <summary>Graus de trim girats des que s'ha començat a arrossegar (1 volta = 2°); el simulador hi suma el seu punt de partida.</summary>
+    float Delta => (WheelDeg - _w0) / WheelPerTrim;
     public void DragTo(PointF p)
     {
         if (!_grab) return;
         // la superfície de la roda segueix el dit: arc = radi · angle
         float deg = (p.Y - _y0) / (TrimArt.WheelRadius * CalcScale) * 180f / MathF.PI;
-        float w = ProvSolta ? _w0 + deg : Math.Clamp(_w0 + deg, TrimMin * WheelPerTrim, TrimMax * WheelPerTrim);
+        float w = _w0 + deg;   // (la roda gira lliure: el trim el limita el simulador)
         if (Math.Abs(w - WheelDeg) < 0.2f) return;
         WheelDeg = w;
         if (!Owner.SimDriven) Trim = w / WheelPerTrim;   // sense simulador, l'indicador segueix la roda
@@ -447,31 +445,37 @@ internal sealed class OhTrimWheels : OhElement, IOhDraggable
     void Send()
     {
         _lastSend = OhThrottle.Now;
-        Owner.RaiseCommand(Id, "SET:" + Target.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
+        Owner.RaiseCommand(Id, "DELTA:" + Delta.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
     }
     public override void PressEnd()
     {
         if (!_grab) return;
         _grab = false;
-
+        if (_bTrim != Trim) Changed();   // (el con s'havia quedat enrere per no alentir la roda)
         Send();
-        _hold = OhThrottle.Now + 0.8;   // el simulador triga una mica a tornar el valor nou
+        _hold = OhThrottle.Now + 2.0;   // fins 2 s després, el que canvia el simulador ho ha demanat aquesta roda
     }
-    /// <summary>Trim llegit del simulador. Retorna true si cal repintar.</summary>
+    /// <summary>Trim llegit del simulador. Retorna true si cal repintar.
+    /// La roda segueix els canvis del simulador (roda de la cabina 3D, joystick...) girant el mateix que ha canviat el trim
+    /// (1 volta = 2°), però mai mentre s'arrossega amb el dit ni fins 2 s després de deixar-la: aleshores el canvi és el que
+    /// ha demanat la mateixa roda.</summary>
     public bool SetFromSim(float deg)
     {
         bool ch = Math.Abs(deg - Trim) > 0.005f;
         Trim = deg;
-        if (!ProvSolta && !_grab && OhThrottle.Now >= _hold)
+        if (!_grab && OhThrottle.Now >= _hold && !float.IsNaN(_simRef))
         {
-            float w = deg * WheelPerTrim;
-            if (Math.Abs(w - WheelDeg) > 0.2f) { WheelDeg = w; ch = true; }
+            float dw = (deg - _simRef) * WheelPerTrim;
+            if (Math.Abs(dw) > 0.2f) { WheelDeg += dw; ch = true; _simRef = deg; }
         }
+        else _simRef = deg;
         return ch;
     }
+    float _simRef = float.NaN;
 
     // dues imatges separades: taques de les rodes i con (arrossegant la roda, només es refan les taques)
-    Bitmap? _bmpW, _bmpC; float _bs, _bTrim = float.NaN, _bWheel = float.NaN;
+    double _coneT;
+    Bitmap? _bmpC; float _bs, _bTrim = float.NaN, _bWheel = float.NaN;
     Bitmap Layer(Bitmap? b, float s)
     {
         if (b != null && Math.Abs(_bs - s) <= 0.001f) return b;
@@ -487,34 +491,33 @@ internal sealed class OhTrimWheels : OhElement, IOhDraggable
         bg.TranslateTransform(-Bounds.X, -Bounds.Y);
         return bg;
     }
+    /// <summary>Darrer cop que s'ha dibuixat (OhThrottle.Now).</summary>
+    public double LastPaint;
     public override void Draw(Graphics g)
     {
+        LastPaint = OhThrottle.Now;
         float s = g.Transform.Elements[0];
-        bool rs = _bmpW == null || _bmpC == null || Math.Abs(_bs - s) > 0.001f;
-        if (rs) { _bmpW = Layer(_bmpW, s); _bmpC = Layer(_bmpC, s); _bs = s; }
-        if (rs || _bWheel != WheelDeg) { _bWheel = WheelDeg; using var bg = Begin(_bmpW!, s); TrimArt.DrawMarks(bg, WheelDeg); }
-        if (rs || _bTrim != Trim) { _bTrim = Trim; using var bg = Begin(_bmpC!, s); TrimArt.DrawCone(bg, Trim); }
+        // taques de les rodes: directament (uns 4 ms). Abans anaven a una imatge intermèdia de tot el quadrant que
+        // s'esborrava i es reescalava a cada moviment del dit (uns 20 ms més): era el que feia anar la roda a batzegades
+        var st0 = g.Save();
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        TrimArt.DrawMarks(g, WheelDeg);
+        g.Restore(st0);
+        // con: a una imatge (només es refà quan canvia el trim), copiada píxel a píxel sense reescalar
+        bool rs = _bmpC == null || Math.Abs(_bs - s) > 0.001f;
+        if (rs) { _bmpC = Layer(_bmpC, s); _bs = s; }
+        // (arrossegant la roda, el con es refà com a molt cada 60 ms: que no alenteixi el gir de la roda)
+        if (rs || (_bTrim != Trim && (!_grab || OhThrottle.Now - _coneT >= 0.06)))
+        { _bTrim = Trim; _coneT = OhThrottle.Now; using var bg = Begin(_bmpC!, s); TrimArt.DrawCone(bg, Trim); }
+        var pts = new[] { new PointF(Bounds.X, Bounds.Y) };
+        g.Transform.TransformPoints(pts);
         var st = g.Save();
-        g.InterpolationMode = InterpolationMode.HighQualityBilinear;
-        g.PixelOffsetMode = PixelOffsetMode.Half;
-        g.DrawImage(_bmpW!, Bounds);
-        g.DrawImage(_bmpC!, Bounds);
+        g.ResetTransform();
+        g.InterpolationMode = InterpolationMode.NearestNeighbor;
+        g.PixelOffsetMode = PixelOffsetMode.None;
+        g.DrawImage(_bmpC!, new Rectangle((int)MathF.Round(pts[0].X), (int)MathF.Round(pts[0].Y), _bmpC!.Width, _bmpC.Height));
         g.Restore(st);
     }
     /// <summary>(sense efecte: només perquè les zones de les rodes surtin en gris amb el botó del dit)</summary>
     public override void Tap(PointF p) { }
-}
-
-/// <summary>PROVISIONAL: marca en lila la zona on el dit no desplaça mai el pedestal.</summary>
-internal sealed class OhProvRect : OhElement
-{
-    public OhProvRect(RectangleF r) { Bounds = r; }
-    public override bool HitTest(PointF p) => false;
-    public override IEnumerable<RectangleF> HitAreas { get { yield break; } }
-    public override void Draw(Graphics g)
-    {
-        float s = g.Transform.Elements[0];
-        using var pen = new Pen(Color.FromArgb(220, 255, 0, 200), 2f / s) { DashStyle = DashStyle.Dash };
-        g.DrawRectangle(pen, Bounds.X, Bounds.Y, Bounds.Width, Bounds.Height);
-    }
 }

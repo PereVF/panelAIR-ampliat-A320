@@ -230,6 +230,64 @@ namespace SimConnect3
             simconnect.RegisterDataDefineStruct<FenixGlareStruct>(def);
             simconnect.RequestDataOnSimObject((REQUESTS)FenixReadReq, def, SimConnect.SIMCONNECT_OBJECT_ID_USER,
                 SIMCONNECT_PERIOD.VISUAL_FRAME, SIMCONNECT_DATA_REQUEST_FLAG.CHANGED, 0, 0, 0);
+
+            // trim de profunditat (a part: canvia a cada fotograma mentre es mou i no ha de fer repassar tota la resta)
+            var tdef = (DEFINITIONS)FenixTrimDef;
+            simconnect.AddToDataDefinition(tdef, "L:" + FenixTrimLvar, "Number", SIMCONNECT_DATATYPE.FLOAT64, 1f, SimConnect.SIMCONNECT_UNUSED);
+            simconnect.RegisterDataDefineStruct<FenixTrimStruct>(tdef);
+            simconnect.RequestDataOnSimObject((REQUESTS)FenixTrimReq, tdef, SimConnect.SIMCONNECT_OBJECT_ID_USER,
+                SIMCONNECT_PERIOD.VISUAL_FRAME, SIMCONNECT_DATA_REQUEST_FLAG.CHANGED, 0, 0, 0);
+        }
+
+        /// <summary>
+        /// TRIM de profunditat del Fenix: L:A_FC_ELEVATOR_TRIM, posició absoluta en mil·lèsimes de grau (−4000 = 4 DN …
+        /// 13500 = 13,5 UP). És la que escriu la roda de la cabina 3D (Interactions.xml, FNX32X_Interact_Wheel_ElevatorTrim).
+        /// </summary>
+        const string FenixTrimLvar = "A_FC_ELEVATOR_TRIM";
+        const uint FenixTrimDef = 7301, FenixTrimReq = 7301;
+        [StructLayout(LayoutKind.Sequential, Pack = 1)]
+        struct FenixTrimStruct { public double v; }
+        private double _fxTrimNow = double.NaN, _fxTrimBase;
+        private float? _fxTrimTarget;
+        private DateTime _fxTrimLastSend;
+        private System.Windows.Forms.Timer? _fxTrimTimer;
+
+        private void OnFenixTrim(double v)
+        {
+            if (_xp != null && _xp.A320Loaded) return;
+            _fxTrimNow = v / 1000.0;
+            if (IsA320Fenix()) _a320Overhead?.SetTrim((float)_fxTrimNow);
+        }
+
+        /// <summary>Roda de l'app → Fenix: BEGIN (punt de partida) i DELTA:x (graus girats des de BEGIN, 1 volta = 2°).</summary>
+        private void FenixTrimCmd(string cmd)
+        {
+            if (cmd == "BEGIN") { _fxTrimBase = _fxTrimTarget ?? (double.IsNaN(_fxTrimNow) ? 0 : _fxTrimNow); return; }
+            if (!cmd.StartsWith("DELTA:") || !float.TryParse(cmd.AsSpan(6), System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out float d)) return;
+            _fxTrimTarget = (float)Math.Clamp(_fxTrimBase + d, -4.0, 13.5);
+            FenixTrimSend();
+        }
+
+        private void FenixTrimSend()
+        {
+            if (_fxTrimTarget is not float tg) return;
+            // l'RPN genèric és una sola «bústia» que el simulador llegeix un cop per fotograma: com a molt un cada 35 ms
+            // (el que quedi pendent, l'envia el temporitzador)
+            if ((DateTime.UtcNow - _fxTrimLastSend).TotalMilliseconds < 35)
+            {
+                if (_fxTrimTimer == null)
+                {
+                    _fxTrimTimer = new System.Windows.Forms.Timer { Interval = 40 };
+                    _fxTrimTimer.Tick += (s, a) => { _fxTrimTimer!.Stop(); FenixTrimSend(); };
+                }
+                if (!_fxTrimTimer.Enabled) _fxTrimTimer.Start();
+                return;
+            }
+            _fxTrimLastSend = DateTime.UtcNow;
+            _fxTrimTarget = null;
+            int raw = (int)Math.Round(tg * 1000.0);
+            SendGenericRpn($"{raw} (>L:{FenixTrimLvar})");
         }
 
         /// <summary>Ordre del panell cap al Fenix. Retorna true si l'ha gestionada.</summary>
@@ -261,6 +319,7 @@ namespace SimConnect3
                 SendGenericRpn(rpn.ToString().Trim());
                 return true;
             }
+            if (id == "PED_TRIM") { FenixTrimCmd(cmd); return true; }
             // FLAPS: posició 0 … 4 (provisional: S_FC_FLAPS)
             if (id == "PED_FLAPS")
             {

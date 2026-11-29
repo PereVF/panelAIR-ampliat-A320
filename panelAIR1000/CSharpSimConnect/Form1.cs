@@ -9281,6 +9281,11 @@ namespace SimConnect3
                 OnMsfsReg(((MsfsRegStruct)data.dwData[0]).id ?? "");
                 return;
             }
+            if (data.dwRequestID == FenixTrimReq)
+            {
+                OnFenixTrim(((FenixTrimStruct)data.dwData[0]).v);
+                return;
+            }
             if (data.dwRequestID == FenixReadReq)
             {
                 OnFenixData(((FenixGlareStruct)data.dwData[0]).v);
