@@ -4491,7 +4491,16 @@ namespace panelAIR1000
         public void SetTrim(float deg)
         {
             _ped?.SetTrim(deg);
-            if (!_byId.TryGetValue("PED_TRIM", out var e) || e is not OhTrimWheels) return;
+            if (!_byId.TryGetValue("PED_TRIM", out var e) || e is not OhTrimWheels tw) return;
+            // arrossegant la roda, el temporitzador no salta fins que el dit para (els moviments del dit passen davant):
+            // la lectura s'aplica i es pinta aquí mateix, com a molt cada 30 ms
+            if (tw.Grabbing)
+            {
+                bool ch = tw.SetFromSim(deg);
+                double now = OhThrottle.Now;
+                if (ch && now - _trimPaintT >= 0.03) { _trimPaintT = now; RedrawFast(tw); Update(); }
+                return;
+            }
             // la lectura arriba a cada fotograma: s'aplica com a molt cada 50 ms (l'última que hagi arribat)
             _trimPending = deg;
             if (_trimTimer == null)
@@ -4509,6 +4518,7 @@ namespace panelAIR1000
             if (!_trimTimer.Enabled) _trimTimer.Start();
         }
         float? _trimPending;
+        double _trimPaintT;
         System.Windows.Forms.Timer? _trimTimer;
 
         /// <summary>Palanca FLAPS llegida del simulador (0 … 4 = 0, 1, 2, 3, FULL).</summary>
@@ -5040,7 +5050,8 @@ namespace panelAIR1000
         internal void NotifyChanged(OhElement el)
         {
             // arrossegant el SPEED BRAKE: només es redibuixa el pom sobre el fons guardat (fluid, sense repintar tota la zona)
-            if ((el is OhSpeedBrake sbk && sbk.Grabbing) || (el is OhFlapsLever flk && flk.Grabbing)) RedrawFast(el);
+            if (el is OhTrimWheels trw && trw.Grabbing) { RedrawFast(el); Update(); }   // amb el dit, es pinta al moment (si no, no es veu fins que el dit para)
+            else if ((el is OhSpeedBrake sbk && sbk.Grabbing) || (el is OhFlapsLever flk && flk.Grabbing)) RedrawFast(el);
             else Redraw(TopDirty(el));
             if (el.Animating) { _animating.Add(el); StartAnim(); }
             ElementChanged?.Invoke(el.Id, el.State);
@@ -5450,6 +5461,9 @@ namespace panelAIR1000
         /// <summary>Posició del botó PED (null = sota de TH).</summary>
         public Point? PedLocation { get; set; }
         OhThrottle? _throttle;
+        /// <summary>(pedestal) zona del quadrant de gas i el trim: un gest que hi comença no desplaça mai el pedestal.</summary>
+        RectangleF _noScroll;
+        bool _downNoScroll;
         bool _throttleShown;
         /// <summary>Si es mostra el quadrant de gas al panell principal (opció de l'usuari, per defecte no).</summary>
         public bool ThrottleVisible
@@ -5771,7 +5785,9 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             g.SmoothingMode = oldMode;
         }
 
-        int ZoomButtonAt(Point p) => _isOverlay ? 0 : Rectangle.Inflate(AreasRect, 8, 8).Contains(p) ? 4 : AuxRect.Contains(p) ? 8 : PageRect.Contains(p) ? 3 : ThRect.Contains(p) ? 5 : PedRect.Contains(p) ? 6 : McduRect.Contains(p) ? 7 : !AnyOverlayOpen ? 0 : PlusRect.Contains(p) ? 1 : MinusRect.Contains(p) ? 2 : 0;
+        /// <summary>Zona del botó del dit: el botó i tot el que té a l'esquerra i a sobre, fins a la cantonada de la pantalla.</summary>
+        Rectangle AreasHit => Rectangle.FromLTRB(0, 0, AreasRect.Right + 8, AreasRect.Bottom + 4);
+        int ZoomButtonAt(Point p) => _isOverlay ? 0 : AreasHit.Contains(p) ? 4 : AuxRect.Contains(p) ? 8 : PageRect.Contains(p) ? 3 : ThRect.Contains(p) ? 5 : PedRect.Contains(p) ? 6 : McduRect.Contains(p) ? 7 : !AnyOverlayOpen ? 0 : PlusRect.Contains(p) ? 1 : MinusRect.Contains(p) ? 2 : 0;
 
         void ToggleShowAreas()
         {
@@ -6052,7 +6068,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
 
         /// <summary>(overhead / pedestal) Botó del dit (4) o ⚙ (8) del panell principal sota el punt (els dibuixa la capa).</summary>
         int CornerBtnAt(Point p) => _isOverlay && !_isMcduMod && Parent is A320OverheadControl m
-            ? (Rectangle.Inflate(m.AreasRect, 8, 8).Contains(p) ? 4 : m.AuxRect.Contains(p) ? 8 : 0) : 0;
+            ? (m.AreasHit.Contains(p) ? 4 : m.AuxRect.Contains(p) ? 8 : 0) : 0;
         int _cornerBtn;
         /// <summary>Toc al botó del dit o al ⚙ (des del panell principal o des d'una capa).</summary>
         void CornerClick(int b) { if (b == 4) ToggleShowAreas(); else if (b == 8) AuxButtonClicked?.Invoke(); }
@@ -6081,6 +6097,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             _edgeStartBottom = !_isOverlay && !AnyOverlayOpen && e.Y >= Height - EdgePx;
             _down = true; _dragging = false; _flingV = 0; _velY = 0;
             _downPt = e.Location; _downScroll = _scrollY;
+            _downNoScroll = _isPed && !_noScroll.IsEmpty && _noScroll.Contains(ToPanel(e.Location));
             // (capa) si el gest comença amb l'overhead al topall, arrossegar amunt el tanca;
             // amb el pedestal a dalt de tot, arrossegar avall el tanca
             _startAtCut = _isOverlay && !_isMcduMod && (_isPed ? _scrollY <= 1 : _scrollY >= MaxScroll - 1);
@@ -6149,7 +6166,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             }
             // arrossegant una palanca de gas: no es desplaça el panell
             if (_pressEl is IOhDraggable th && th.Grabbing) { th.DragTo(ToPanel(e.Location)); return; }
-            if (!_down) return;
+            if (!_down || _downNoScroll) return;   // (pedestal) dins del quadrant de gas i el trim, el dit no desplaça mai el pedestal
             int dy = e.Y - _downPt.Y;
             if (!_dragging && Math.Abs(dy) > Math.Max(10, Width / 200)) { _dragging = true; EndPress(); }
             if (!_dragging) return;

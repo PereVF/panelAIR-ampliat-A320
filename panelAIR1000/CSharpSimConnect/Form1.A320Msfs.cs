@@ -270,11 +270,31 @@ namespace SimConnect3
         struct MsfsTrimStruct { [MarshalAs(UnmanagedType.ByValArray, SizeConst = 4)] public double[] v; }
         private readonly double?[] _msTrimRaw = new double?[4];
         private double? _msTrimLogged;
+        // trim demanat per les rodes de l'app (graus de l'indicador): ELEV_TRIM_UP / ELEV_TRIM_DN fins que la lectura hi arriba
+        private float? _msTrimTarget;
+        private DateTime _msTrimTargetUntil, _msTrimLastStep;
+        private void MsfsTrimStep()
+        {
+            if (_msTrimTarget is not float tg || _msTrimRaw[0] is not double cur) return;
+            double err = tg - cur;
+            if (Math.Abs(err) < 0.05 || DateTime.UtcNow > _msTrimTargetUntil) { _msTrimTarget = null; return; }
+            if ((DateTime.UtcNow - _msTrimLastStep).TotalMilliseconds < 30) return;
+            _msTrimLastStep = DateTime.UtcNow;
+            SendGenericRpn(err > 0 ? "(>K:ELEV_TRIM_UP)" : "(>K:ELEV_TRIM_DN)");
+            try { System.IO.File.AppendAllText("panelAIR_App_crash.txt", $"\r\n[MSFS TRIM {DateTime.Now:HH:mm:ss.fff}] OBJECTIU = {tg.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)}   ARA = {cur.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)}   → {(err > 0 ? "UP" : "DN")}"); } catch { }
+        }
         private void OnMsfsTrim(double[] v)
         {
             // (només ELEVATOR TRIM POSITION, que és el valor de l'indicador al FBW; canvis de menys de 0,01° no compten)
+            // (diagnòstic, PROVISIONAL) roda de trim de la cabina 3D del FBW, encara que l'estabilitzador no es mogui
+            if (v.Length > 3 && (_msTrimRaw[3] is not double w0 || Math.Abs(w0 - v[3]) >= 0.5))
+            {
+                _msTrimRaw[3] = v[3];
+                try { System.IO.File.AppendAllText("panelAIR_App_crash.txt", $"\r\n[MSFS TRIM {DateTime.Now:HH:mm:ss}] RODA VC (A32NX_HYD_TRIM_WHEEL_PERCENT) = {v[3].ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)}   POSITION = {v[0].ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)}"); } catch { }
+            }
             if (v.Length == 0 || _msTrimRaw[0] is double o && Math.Abs(o - v[0]) < 0.01) return;
             _msTrimRaw[0] = v[0];
+            MsfsTrimStep();
             if (IsA320FBW()) _a320Overhead?.SetTrim((float)v[0]);
             // (calibratge, PROVISIONAL) al registre cada 0,05° de canvi, per a la consola msfs_trim
             if (_msTrimLogged is not double lg || Math.Abs(lg - v[0]) >= 0.05)
@@ -421,9 +441,10 @@ namespace SimConnect3
                     if (cmd.StartsWith("SET:") && float.TryParse(cmd.AsSpan(4), System.Globalization.NumberStyles.Float,
                             System.Globalization.CultureInfo.InvariantCulture, out float td))
                     {
-                        int raw = (int)Math.Round(Math.Clamp(td, -4f, 13.5f) / 13.5f * 16383f);
-                        SendGenericRpn($"{raw} (>K:ELEVATOR_TRIM_SET)");
-                        try { System.IO.File.AppendAllText("panelAIR_App_crash.txt", $"\r\n[MSFS TRIM {DateTime.Now:HH:mm:ss}] ENVIAT = {td.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)} ({raw})"); } catch { }
+                        // (ELEVATOR_TRIM_SET al FBW sempre puja, sigui quin sigui el valor: es fa amb UP / DN fins arribar-hi)
+                        _msTrimTarget = Math.Clamp(td, -4f, 13.5f);
+                        _msTrimTargetUntil = DateTime.UtcNow.AddSeconds(15);
+                        MsfsTrimStep();
                     }
                     return true;
                 }

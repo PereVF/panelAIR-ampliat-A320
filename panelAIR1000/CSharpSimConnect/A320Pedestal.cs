@@ -529,6 +529,12 @@ namespace panelAIR1000
                 var a = ThrArt.MapCalc(200, -60); var b = ThrArt.MapCalc(732, 1000);
                 _throttle = Add(new OhThrottle("MIP_THROTTLE", RectangleF.FromLTRB(a.X, a.Y, b.X, b.Y)) { Shown = true, FenixStyle = true });
             }
+            // tot el conjunt (palanques, rodes del trim, escales): dins d'aquest rectangle el dit no desplaça mai el pedestal
+            {
+                var a = ThrArt.MapCalc(20, 131); var b = ThrArt.MapCalc(912, 1070);   // (dalt i baix simètrics respecte el centre de les rodes, 600.5)
+                _noScroll = RectangleF.FromLTRB(a.X, a.Y, b.X, b.Y);
+                Add(new OhProvRect(_noScroll));   // PROVISIONAL: marca lila
+            }
             Pp(790, 1612, 1195, 1672);
             Lb("1", 909, 1644, 12f); Lb("2", 1086, 1644, 12f);
 
