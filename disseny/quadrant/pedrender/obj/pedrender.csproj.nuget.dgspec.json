@@ -1,17 +1,17 @@
 {
   "format": 1,
   "restore": {
-    "c:\\Users\\usuario\\Desktop\\panelAIR1000-j - copia\\disseny\\quadrant\\pedrender\\pedrender.csproj": {}
+    "C:\\Users\\usuario\\Desktop\\panelAIR1000-j - copia\\disseny\\quadrant\\pedrender\\pedrender.csproj": {}
   },
   "projects": {
-    "c:\\Users\\usuario\\Desktop\\panelAIR1000-j - copia\\disseny\\quadrant\\pedrender\\pedrender.csproj": {
+    "C:\\Users\\usuario\\Desktop\\panelAIR1000-j - copia\\disseny\\quadrant\\pedrender\\pedrender.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "c:\\Users\\usuario\\Desktop\\panelAIR1000-j - copia\\disseny\\quadrant\\pedrender\\pedrender.csproj",
+        "projectUniqueName": "C:\\Users\\usuario\\Desktop\\panelAIR1000-j - copia\\disseny\\quadrant\\pedrender\\pedrender.csproj",
         "projectName": "pedrender",
-        "projectPath": "c:\\Users\\usuario\\Desktop\\panelAIR1000-j - copia\\disseny\\quadrant\\pedrender\\pedrender.csproj",
+        "projectPath": "C:\\Users\\usuario\\Desktop\\panelAIR1000-j - copia\\disseny\\quadrant\\pedrender\\pedrender.csproj",
         "packagesPath": "C:\\Users\\usuario\\.nuget\\packages\\",
-        "outputPath": "c:\\Users\\usuario\\Desktop\\panelAIR1000-j - copia\\disseny\\quadrant\\pedrender\\obj\\",
+        "outputPath": "C:\\Users\\usuario\\Desktop\\panelAIR1000-j - copia\\disseny\\quadrant\\pedrender\\obj\\",
         "projectStyle": "PackageReference",
         "fallbackFolders": [
           "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"

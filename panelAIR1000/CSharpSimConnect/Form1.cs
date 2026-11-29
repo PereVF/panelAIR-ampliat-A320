@@ -6204,8 +6204,10 @@ namespace SimConnect3
         };
         private DateTime _msfsSince = DateTime.MinValue;   // des de quan hi ha el FlyByWire en mode A320 (per a l'avís)
         private bool _msfsPopoutMsgShown;
-        private const string XpPopoutText = "In X-Plane, click this icon on each ToLiss display, one at a time, to pop it out, including the small STBY gauge. panelAIR will place it in the panel.";
-        private const string MsfsPopoutText = "In Microsoft Flight Simulator, hold down the right **ALT** key on your keyboard and click each A320 display (PFD, ND, both ECAMs and the small STBY gauge) to pop it out. panelAIR will place it in the panel.";
+        /// <summary>Ordre de les pantalles al missatge de pop-out (igual als 3 avions), una per línia.</summary>
+        private const string PopoutOrderList = "\n1. **PFD**\n2. **MFD**\n3. **Upper ECAM**\n4. **Lower ECAM**\n5. **STBY**\n";
+        private const string XpPopoutText = "In X-Plane, click this icon on each ToLiss display, one at a time, in this order:" + PopoutOrderList + "panelAIR will place them in the panel.";
+        private const string MsfsPopoutText = "In Microsoft Flight Simulator, hold down the **ALT** key on the right side of your keyboard and click the A320 displays one at a time, in this order:" + PopoutOrderList + "panelAIR will place them in the panel.";
 
         private void PlaceMsfsScreens()
         {
@@ -6291,13 +6293,21 @@ namespace SimConnect3
             var words = new List<(string w, bool b)>();
             var parts = text.Split("**");
             for (int i = 0; i < parts.Length; i++)
-                foreach (var w in parts[i].Split(' ', StringSplitOptions.RemoveEmptyEntries)) words.Add((w, i % 2 == 1));
+            {
+                var segs = parts[i].Split('\n');   // \n = salt de línia forçat (llistes)
+                for (int j = 0; j < segs.Length; j++)
+                {
+                    if (j > 0) words.Add(("\n", false));
+                    foreach (var w in segs[j].Split(' ', StringSplitOptions.RemoveEmptyEntries)) words.Add((w, i % 2 == 1));
+                }
+            }
             int space = TextRenderer.MeasureText(g, " ", reg, Size.Empty, F).Width;
             if (space <= 0) space = (int)(px * 0.28f);
             var lines = new List<List<(string w, bool b, int width)>>();
             var cur = new List<(string w, bool b, int width)>(); int curW = 0;
             foreach (var (w, b) in words)
             {
+                if (w == "\n") { lines.Add(cur); cur = new(); curW = 0; continue; }
                 int ww = TextRenderer.MeasureText(g, w, b ? bold : reg, Size.Empty, F).Width;
                 int add = cur.Count == 0 ? ww : space + ww;
                 if (cur.Count > 0 && curW + add > r.Width) { lines.Add(cur); cur = new(); curW = 0; add = ww; }
@@ -6328,7 +6338,8 @@ namespace SimConnect3
                 FormBorderStyle = FormBorderStyle.FixedDialog,
                 MaximizeBox = false, MinimizeBox = false, ControlBox = false,
                 Text = "panelAIR",
-                ClientSize = new Size(1500, 420),   // mida de la zona útil (no inclou la barra de títol): el botó sempre hi cap
+                // mida de la zona útil (no inclou la barra de títol): text amb la llista de pantalles, icona (X-Plane) i botó
+                ClientSize = new Size(1500, xplane ? 680 : 570),
                 BackColor = Color.White,
                 StartPosition = FormStartPosition.Manual
             };
@@ -6343,12 +6354,12 @@ namespace SimConnect3
                 Size = new Size(form.ClientSize.Width - 80, 70)
             });
             // text centrat amb paraules en negreta (marcades amb **…**, p.ex. la tecla **ALT**)
-            var body = new Panel { Location = new Point(40, 108), Size = new Size(form.ClientSize.Width - 80, xplane ? 90 : 130), BackColor = Color.White };
+            var body = new Panel { Location = new Point(40, 108), Size = new Size(form.ClientSize.Width - 80, 345), BackColor = Color.White };
             body.Paint += (s, e) => DrawRichCentered(e.Graphics, body.ClientRectangle, text, 30f, Color.FromArgb(102, 114, 127));
             form.Controls.Add(body);
             // icona de pop-out d'X-Plane: dos quadrats encavalcats (dibuixada en codi, sense imatge)
             var icon = new Panel { Size = new Size(96, 96), BackColor = Color.FromArgb(28, 30, 34) };
-            icon.Location = new Point((form.ClientSize.Width - icon.Width) / 2, 205);
+            icon.Location = new Point((form.ClientSize.Width - icon.Width) / 2, body.Bottom + 16);
             icon.Paint += (s, e) =>
             {
                 var g = e.Graphics;
@@ -9258,6 +9269,11 @@ namespace SimConnect3
             if (data.dwRequestID == MsfsA320ReadReq)
             {
                 if (IsA320FBW()) OnMsfsA320Data(((A320GlareStruct)data.dwData[0]).v);
+                return;
+            }
+            if (data.dwRequestID == MsfsTrimReq)
+            {
+                OnMsfsTrim(((MsfsTrimStruct)data.dwData[0]).v);
                 return;
             }
             if (data.dwRequestID == MsfsRegReq)

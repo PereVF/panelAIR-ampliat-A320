@@ -251,6 +251,37 @@ namespace SimConnect3
             simconnect.RegisterDataDefineStruct<MsfsRegStruct>(regDef);
             simconnect.RequestDataOnSimObject((REQUESTS)MsfsRegReq, regDef, SimConnect.SIMCONNECT_OBJECT_ID_USER,
                 SIMCONNECT_PERIOD.SECOND, SIMCONNECT_DATA_REQUEST_FLAG.CHANGED, 0, 0, 0);
+
+            // (calibratge del trim, PROVISIONAL) candidates de la posició del trim de profunditat; cada canvi va al registre
+            var trimDef = (DEFINITIONS)MsfsTrimDef;
+            foreach (var (name, unit) in MsfsTrimCand) simconnect.AddToDataDefinition(trimDef, name, unit, SIMCONNECT_DATATYPE.FLOAT64, 0.001f, SimConnect.SIMCONNECT_UNUSED);
+            simconnect.RegisterDataDefineStruct<MsfsTrimStruct>(trimDef);
+            simconnect.RequestDataOnSimObject((REQUESTS)MsfsTrimReq, trimDef, SimConnect.SIMCONNECT_OBJECT_ID_USER,
+                SIMCONNECT_PERIOD.VISUAL_FRAME, SIMCONNECT_DATA_REQUEST_FLAG.CHANGED, 0, 0, 0);
+        }
+
+        const uint MsfsTrimDef = 7111, MsfsTrimReq = 7111;
+        static readonly (string name, string unit)[] MsfsTrimCand =
+        {
+            ("ELEVATOR TRIM POSITION", "degrees"), ("ELEVATOR TRIM PCT", "percent"),
+            ("ELEVATOR TRIM INDICATOR", "position"), ("L:A32NX_HYD_TRIM_WHEEL_PERCENT", "Number")
+        };
+        [StructLayout(LayoutKind.Sequential, Pack = 1)]
+        struct MsfsTrimStruct { [MarshalAs(UnmanagedType.ByValArray, SizeConst = 4)] public double[] v; }
+        private readonly double?[] _msTrimRaw = new double?[4];
+        private double? _msTrimLogged;
+        private void OnMsfsTrim(double[] v)
+        {
+            // (només ELEVATOR TRIM POSITION, que és el valor de l'indicador al FBW; canvis de menys de 0,01° no compten)
+            if (v.Length == 0 || _msTrimRaw[0] is double o && Math.Abs(o - v[0]) < 0.01) return;
+            _msTrimRaw[0] = v[0];
+            if (IsA320FBW()) _a320Overhead?.SetTrim((float)v[0]);
+            // (calibratge, PROVISIONAL) al registre cada 0,05° de canvi, per a la consola msfs_trim
+            if (_msTrimLogged is not double lg || Math.Abs(lg - v[0]) >= 0.05)
+            {
+                _msTrimLogged = v[0];
+                try { System.IO.File.AppendAllText("panelAIR_App_crash.txt", $"\r\n[MSFS TRIM {DateTime.Now:HH:mm:ss}] ELEVATOR TRIM POSITION = {v[0].ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)}   PCT = {v[1].ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}"); } catch { }
+            }
         }
 
         const uint MsfsRegDef = 7110, MsfsRegReq = 7110;
@@ -381,6 +412,19 @@ namespace SimConnect3
                         SendGenericRpn($"{(int)Math.Round(Math.Clamp(sp, 0f, 1f) * 16384)} (>K:SPOILERS_SET)");
                     else if (cmd == "ARM") SendGenericRpn("(L:A32NX_SPOILERS_ARMED) ! if{ (>K:SPOILERS_ARM_TOGGLE) }");
                     else if (cmd == "DISARM") SendGenericRpn("(L:A32NX_SPOILERS_ARMED) if{ (>K:SPOILERS_ARM_TOGGLE) }");
+                    return true;
+                }
+                // TRIM de profunditat (rodes de l'app): posició absoluta en graus de l'indicador → ELEVATOR_TRIM_SET
+                // (-16383 … 16383 = ± 13,5°, com ELEVATOR TRIM PCT: a 4 DN el FBW dona −29,6 %)
+                if (id == "PED_TRIM")
+                {
+                    if (cmd.StartsWith("SET:") && float.TryParse(cmd.AsSpan(4), System.Globalization.NumberStyles.Float,
+                            System.Globalization.CultureInfo.InvariantCulture, out float td))
+                    {
+                        int raw = (int)Math.Round(Math.Clamp(td, -4f, 13.5f) / 13.5f * 16383f);
+                        SendGenericRpn($"{raw} (>K:ELEVATOR_TRIM_SET)");
+                        try { System.IO.File.AppendAllText("panelAIR_App_crash.txt", $"\r\n[MSFS TRIM {DateTime.Now:HH:mm:ss}] ENVIAT = {td.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)} ({raw})"); } catch { }
+                    }
                     return true;
                 }
                 if (id == "MIP_BRK_FAN" && cmd == "PUSH") { SendGenericRpn("(L:A32NX_BRAKE_FAN_BTN_PRESSED) ! (>L:A32NX_BRAKE_FAN_BTN_PRESSED)"); return true; }

@@ -521,6 +521,8 @@ namespace panelAIR1000
             // quadrant nou (estil Fenix, fet a les pàgines de disseny): cos, rodes del trim amb les taques i serigrafies
             // (substitueix OhThsScale i OhTrimWheel; el trim encara no gira: es sincronitzarà amb el Fenix)
             _silk.Add(new OhQuadrant());
+            // trim de profunditat: taques de les rodes i part cònica que giren; les rodes s'arrosseguen (envien el trim)
+            Add(new OhTrimWheels("PED_TRIM"));
             // mateix element que el quadrant opcional del panell principal (TH): també mou els motors del simulador.
             // Aquí, estil Fenix: només les palanques, sobre el quadrant nou, de TO GA a REV FULL.
             {

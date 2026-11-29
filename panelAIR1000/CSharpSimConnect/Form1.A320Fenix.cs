@@ -529,7 +529,7 @@ namespace SimConnect3
         /// <summary>Finestres col·locades per ordre (sense reconèixer): es continuen mirant i poden cedir el forat.</summary>
         private readonly HashSet<IntPtr> _fxTentative = new();
         private long _fxSeq;
-        private const string FenixPopoutText = "In Microsoft Flight Simulator, hold down the right **ALT** key on your keyboard and click the A320 displays one at a time, in this order: PFD, ND, upper ECAM, lower ECAM and the small STBY gauge. panelAIR will place them in the panel.";
+        private const string FenixPopoutText = "In Microsoft Flight Simulator, hold down the **ALT** key on the right side of your keyboard and click the A320 displays one at a time, in this order:" + PopoutOrderList + "panelAIR will place them in the panel.";
 
         /// <summary>
         /// Quina pantalla del Fenix és (0 PFD, 1 ND, 2 ECAM superior, 3 ECAM inferior, 4 ISIS, 5 MCDU; -1 si no se sap, p.ex. negra):
@@ -666,7 +666,7 @@ namespace SimConnect3
             _fxGuideShownStep = step;
             string stepText = $"Step {step + 1} of 4: pop out the {FenixScreenNames[step]}";
             string body = (retry ? "Several displays appeared at once, so panelAIR couldn't tell which is which and closed them. " : "") +
-                          $"In Microsoft Flight Simulator, hold down the right ALT key on your keyboard and click the {FenixScreenNames[step]}. " +
+                          $"In Microsoft Flight Simulator, hold down the ALT key on the right side of your keyboard and click the {FenixScreenNames[step]}. " +
                           "Pop out the displays one at a time, in this order: PFD, ND, upper ECAM, lower ECAM.";
             if (_fxGuide == null || _fxGuide.IsDisposed)
             {

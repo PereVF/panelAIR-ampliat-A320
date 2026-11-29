@@ -1097,13 +1097,14 @@ namespace panelAIR1000
         public bool Linked = true;
         public OhThrottle(string id, RectangleF r) { Id = id; Bounds = r; }
 
-        // ═════ estil Fenix (pedestal): només les palanques, a sobre del quadrant nou (ThrArt) ═════
-        /// <summary>true: palanques del pedestal sobre el quadrant nou (sense caixa, escala ni cadenat; coordenades del panell).</summary>
+        // ═════ estil Fenix: palanques noves sobre el quadrant de ThrArt (pedestal) o sobre el seu centre (TH del panell principal) ═════
+        /// <summary>true: palanques noves (base i pom de l'app amb els ajustos de Pere) sobre el quadrant nou.</summary>
         public bool FenixStyle;
+        /// <summary>Amb FenixStyle: true = TH del panell principal (caixa + centre del quadrant dins Bounds); false = pedestal (el quadrant és OhQuadrant).</summary>
+        public bool Compact;
         // ajustos de Pere (pàgina de peces): amplada 110 %, base ↔ pom 26,5 px del calc; 1 unitat interna = 1,122 px del calc
-        const float FxLK = 1.122f, FxW = 1.10f, FxBase = 26.5f, FxU = 0.9286f * 0.625f;
-        // detents (y del calc): TO GA, FLX MCT i CL a les fletxes de la serigrafia, ralentí al 0 i REV FULL (22 %…95 % del recorregut)
-        // (ralentí: la mosca al «0» de l'A/THR, y 680; el ► de 670 és l'índex del trim)
+        const float FxLK = 1.122f, FxW = 1.10f, FxBase = 26.5f;
+        // detents (y del calc): TO GA, FLX MCT i CL a les fletxes de la serigrafia, ralentí a la mosca al «0» de l'A/THR, REV FULL
         static readonly (float p, float y)[] FxDet = { (1f, 353.5f), (0.8f, 412f), (0.58f, 489f), (0f, 680f), (-1f, 827.5f) };
         static float FxCalcY(float p)
         {
@@ -1119,37 +1120,123 @@ namespace panelAIR1000
                 if (y <= FxDet[i + 1].y) return FxDet[i].p + (y - FxDet[i].y) / (FxDet[i + 1].y - FxDet[i].y) * (FxDet[i + 1].p - FxDet[i].p);
             return FxDet[^1].p;
         }
-        static float FxY(float p) => ThrArt.MapCalc(0, FxCalcY(p)).Y;
-        static float FxPFromY(float y) => FxPFromCalcY((y / 0.625f - 895f) / 0.9286f + 235f);
-        static float FxKnobX(int side) => ThrArt.MapCalc(side < 0 ? 353.5f : 578.5f, 0).X;
+        // calc (píxels de la captura) → panell: x = Ox + x·Sc. Pedestal: la mateixa que ThrArt; TH: el centre (x 225…707, y 130…1010) encabit a Bounds
+        float FxSc => Compact ? Math.Min(Bounds.Width / 482f, Bounds.Height / 880f) : ThrArt.MapCalc(1, 0).X - ThrArt.MapCalc(0, 0).X;
+        float FxOx => Compact ? Bounds.X + (Bounds.Width - 482 * FxSc) / 2f - 225 * FxSc : ThrArt.MapCalc(0, 0).X;
+        float FxOy => Compact ? Bounds.Y + (Bounds.Height - 880 * FxSc) / 2f - 130 * FxSc : ThrArt.MapCalc(0, 0).Y;
+        PointF FxMap(float x, float y) => new(FxOx + x * FxSc, FxOy + y * FxSc);
+        float FxY(float p) => FxOy + FxCalcY(p) * FxSc;
+        float FxPFromY(float y) => FxPFromCalcY((y - FxOy) / FxSc);
+        float FxKnobX(int side) => FxOx + (side < 0 ? 353.5f : 578.5f) * FxSc;
         static float FxKnobC(int side) => side < 0 ? 136 : 317;   // centre del pom (unitats internes)
-        const float FxSx = FxLK * FxW * FxU, FxSy = FxLK * FxU;
-        static float FxPlateDx(int side) => (side < 0 ? 1 : -1) * FxBase * FxU;
-        static RectangleF FxRect(float ix0, float iy0, float ix1, float iy1, float p, int side, float dx = 0)
+        float FxSx => FxLK * FxW * FxSc;
+        float FxSy => FxLK * FxSc;
+        float FxPlateDx(int side) => (side < 0 ? 1 : -1) * FxBase * FxSc;
+        RectangleF FxRect(float ix0, float iy0, float ix1, float iy1, float p, int side, float dx = 0)
         {
             float cx = FxKnobX(side) + dx, cy = FxY(p), c = FxKnobC(side);
             return RectangleF.FromLTRB(cx + (ix0 - c) * FxSx, cy + (iy0 - 433) * FxSy, cx + (ix1 - c) * FxSx, cy + (iy1 - 433) * FxSy);
         }
-        /// <summary>Zona de les dues palanques en tot el recorregut (de TO GA a REV FULL): tocar-hi no arrossega el pedestal.</summary>
-        static RectangleF FxZone
-        {
-            get
-            {
-                var r = FxLever(1, -1);
-                foreach (var (p, s) in new[] { (-1f, -1), (1f, 1), (-1f, 1) }) r = RectangleF.Union(r, FxLever(p, s));
-                return r;
-            }
-        }
-        bool _fxHold;
-        static RectangleF FxKnob(float p, int side) { float hx = side < 0 ? 50 : 231; return FxRect(hx - 14, 249, hx + 186, 415, p, side); }
-        static RectangleF FxLever(float p, int side)
+        RectangleF FxKnob(float p, int side) { float hx = side < 0 ? 50 : 231; return FxRect(hx - 14, 249, hx + 186, 415, p, side); }
+        RectangleF FxLever(float p, int side)
         {
             float x0 = side < 0 ? 28 : 217, x1 = side < 0 ? 234 : 426;
             var r = RectangleF.Union(FxRect(x0, 240, x1, 512, p, side), FxRect(x0, 240, x1, 512, p, side, FxPlateDx(side)));
             r.Inflate(2, 2); return r;
         }
+        /// <summary>Zona lliscant d'una palanca: tota la seva vertical (de TO GA a REV FULL). Tocar-hi no arrossega el pedestal;
+        /// un toc per sobre / per sota del pom puja / baixa un detent (com els flaps i l'speed brake).</summary>
+        RectangleF FxSlide(int side)
+        {
+            var r = RectangleF.Union(FxLever(1, side), FxLever(-1, side));
+            var k = FxKnob(0, side); return RectangleF.FromLTRB(k.Left, r.Top, k.Right, r.Bottom);
+        }
+        /// <summary>Enllaç de les palanques (baula de cadena) a la placa-tope.</summary>
+        RectangleF FxLink { get { var c = FxMap(466, 968); float w = 64 * FxSc, h = 30 * FxSc; return new RectangleF(c.X - w / 2, c.Y - h / 2, w, h); } }
+        /// <summary>Zona clicable de la cadena: molt més gran que el dibuix (tota l'amplada central de la placa, sense tocar les zones de les palanques).</summary>
+        RectangleF FxLinkHit { get { var c = FxMap(466, 968); float w = 170 * FxSc, h = 90 * FxSc; return new RectangleF(c.X - w / 2, c.Y - h / 2, w, h); } }
+        bool _fxHold, _fxMoved; int _fxSide; float _fxHoldY;
+        int FxSideAt(PointF p)
+        {
+            bool l = FxSlide(-1).Contains(p), r = FxSlide(1).Contains(p);
+            if (l && r) return Math.Abs(p.X - FxKnobX(-1)) <= Math.Abs(p.X - FxKnobX(1)) ? -1 : 1;
+            return l ? -1 : r ? 1 : 0;
+        }
+        /// <summary>Puja (dir = 1) o baixa (dir = -1) un detent la palanca del costat (o les dues, si estan enllaçades).</summary>
+        void FxStep(int side, int dir)
+        {
+            float p0 = side < 0 ? PosL : PosR, np = p0;
+            const float eps = 0.004f;
+            if (dir > 0) { np = 1f; foreach (var d in FxDet) if (d.p > p0 + eps) np = Math.Min(np, d.p); }
+            else { np = -1f; foreach (var d in FxDet) if (d.p < p0 - eps) np = Math.Max(np, d.p); }
+            if (Math.Abs(np - p0) < eps) return;
+            bool both = Linked;
+            float l = side < 0 || both ? np : PosL, r = side > 0 || both ? np : PosR;
+            if (!Owner.SimDriven) Owner.MoveThrottle(l, r);
+            var ci = System.Globalization.CultureInfo.InvariantCulture;
+            _lastSend = Now;
+            Owner.RaiseCommand(Id, (both ? "BOTH:" : side < 0 ? "LEFT:" : "RIGHT:") + np.ToString("0.###", ci));
+            double until = Now + 0.8;
+            if (side < 0 || both) HoldL = until;
+            if (side > 0 || both) HoldR = until;
+        }
+        static void FxChain(Graphics g, RectangleF r, bool linked)
+        {
+            // dues baules de cadena: enllaçades = encavalcades i clares; deslligades = separades, inclinades i apagades
+            float h = r.Height * 0.62f, w = r.Width * 0.46f, cy = r.Y + r.Height / 2, cx = r.X + r.Width / 2;
+            float off = linked ? w * 0.32f : w * 0.62f, tilt = linked ? 0 : 14;
+            var col = linked ? Color.FromArgb(236, 220, 228, 236) : Color.FromArgb(170, 150, 160, 172);
+            using var pen = new Pen(col, Math.Max(1f, h * 0.2f));
+            using var sh = new Pen(Color.FromArgb(120, 0, 0, 0), Math.Max(1f, h * 0.2f));
+            for (int i = 0; i < 2; i++)
+            {
+                float x = cx + (i == 0 ? -off : off);
+                var st = g.Save();
+                g.TranslateTransform(x, cy); g.RotateTransform(i == 0 ? -tilt : tilt);
+                using (var lp = Oh.RoundRect(new RectangleF(-w / 2, -h / 2, w, h), h / 2))
+                {
+                    var s2 = g.Save(); g.TranslateTransform(0.6f, 0.9f); g.DrawPath(sh, lp); g.Restore(s2);
+                    g.DrawPath(pen, lp);
+                }
+                g.Restore(st);
+            }
+        }
+        Bitmap? _fxArt; float _fxArtS; RectangleF _fxArtR;
         void FxDraw(Graphics g)
         {
+            if (Compact)
+            {
+                // TH del panell principal: caixa de sempre i, a dins, el centre del quadrant nou (guardat en una imatge)
+                var hs = g.Save();
+                float sc = Bounds.Height / 830f;
+                g.TranslateTransform(Bounds.X + (Bounds.Width - 451 * sc) / 2f, Bounds.Y + 110 * sc);
+                g.ScaleTransform(sc, sc);
+                Housing(g);
+                g.Restore(hs);
+                float s = g.Transform.Elements[0];
+                var ar = RectangleF.FromLTRB(FxMap(225, 130).X, FxMap(225, 130).Y, FxMap(707, 1010).X, FxMap(707, 1010).Y);
+                if (_fxArt == null || Math.Abs(_fxArtS - s) > 0.001f || _fxArtR != ar)
+                {
+                    _fxArt?.Dispose(); _fxArtS = s; _fxArtR = ar;
+                    _fxArt = new Bitmap(Math.Max(1, (int)Math.Ceiling(ar.Width * s)), Math.Max(1, (int)Math.Ceiling(ar.Height * s)), System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+                    using var bg = Graphics.FromImage(_fxArt);
+                    bg.SmoothingMode = SmoothingMode.AntiAlias;
+                    bg.ScaleTransform(s, s);
+                    bg.TranslateTransform(-ar.X, -ar.Y);
+                    // ThrArt dibuixa en unitats del pedestal: es porta al rectangle del TH
+                    var o = ThrArt.MapCalc(0, 0); float pk = ThrArt.MapCalc(1, 0).X - o.X, k2 = FxSc / pk;
+                    bg.TranslateTransform(FxOx - o.X * k2, FxOy - o.Y * k2);
+                    bg.ScaleTransform(k2, k2);
+                    ThrArt.DrawCentre(bg);
+                }
+                var st0 = g.Save();
+                float hx0 = Bounds.X + (Bounds.Width - 451 * sc) / 2f, hy0 = Bounds.Y + 110 * sc;
+                g.SetClip(new RectangleF(hx0 + 12 * sc, hy0 + 14 * sc, 427 * sc, 700 * sc), CombineMode.Intersect);   // dins la caixa
+                g.InterpolationMode = InterpolationMode.HighQualityBilinear; g.PixelOffsetMode = PixelOffsetMode.Half;
+                g.DrawImage(_fxArt, ar);
+                g.Restore(st0);
+            }
+            FxChain(g, FxLink, Linked);
             foreach (var (p, side) in new[] { (PosL, -1), (PosR, 1) })
             {
                 float xc = side < 0 ? 140 : 308;
@@ -1182,7 +1269,8 @@ namespace panelAIR1000
         public override bool HitTest(PointF p)
         {
             if (!Shown) return false;
-            if (FenixStyle) return FxZone.Contains(p);   // tota la vertical de les palanques és seva (no mou el pedestal)
+            // tota la vertical de cada palanca és seva (no mou el pedestal) i la baula d'enllaç
+            if (FenixStyle) return FxSlide(-1).Contains(p) || FxSlide(1).Contains(p) || FxLinkHit.Contains(p);
             var q = ToInt(p);
             return KnobInt(PosL, -1).Contains(q) || KnobInt(PosR, 1).Contains(q) || LockInt.Contains(q);
         }
@@ -1191,16 +1279,28 @@ namespace panelAIR1000
             get
             {
                 if (!Shown) yield break;
-                if (FenixStyle) { yield return FxKnob(PosL, -1); yield return FxKnob(PosR, 1); yield break; }
+                if (FenixStyle) { yield return FxSlide(-1); yield return FxSlide(1); yield return FxLinkHit; yield break; }
                 yield return ToPanel(KnobInt(PosL, -1)); yield return ToPanel(KnobInt(PosR, 1)); yield return ToPanel(LockInt);
             }
         }
-        public RectangleF LockRect => RectangleF.Inflate(ToPanel(LockInt), 2, 2);
+        public RectangleF LockRect => FenixStyle ? RectangleF.Union(RectangleF.Inflate(FxLink, 4, 4), FxLinkHit) : RectangleF.Inflate(ToPanel(LockInt), 2, 2);
 
         /// <summary>Toc al cadenat: enllaça / desenllaça les palanques.</summary>
         public override void Tap(PointF p)
         {
-            if (!Shown || FenixStyle || !LockInt.Contains(ToInt(p))) return;
+            if (!Shown) return;
+            if (FenixStyle)
+            {
+                if (_fxMoved) { _fxMoved = false; return; }
+                if (FxLinkHit.Contains(p)) { Linked = !Linked; Owner.ThrottleLinkChanged(this); return; }
+                int side = FxSideAt(p);
+                if (side == 0) return;
+                var k = FxKnob(side < 0 ? PosL : PosR, side);
+                if (k.Contains(p)) return;
+                FxStep(side, p.Y < k.Y + k.Height / 2 ? 1 : -1);   // per sobre del pom: un detent amunt; per sota: avall
+                return;
+            }
+            if (!LockInt.Contains(ToInt(p))) return;
             Linked = !Linked;
             Owner.ThrottleLinkChanged(this);
         }
@@ -1226,7 +1326,8 @@ namespace panelAIR1000
             var q = ToInt(p);
             int side = FenixStyle ? (FxKnob(PosL, -1).Contains(p) ? -1 : FxKnob(PosR, 1).Contains(p) ? 1 : 0)
                                   : (KnobInt(PosL, -1).Contains(q) ? -1 : KnobInt(PosR, 1).Contains(q) ? 1 : 0);
-            _fxHold = FenixStyle && side == 0 && FxZone.Contains(p);   // fora dels poms però dins la zona: quiet
+            _fxHold = FenixStyle && side == 0 && HitTest(p);   // fora dels poms però dins la zona: quiet (el toc es fa a Tap)
+            _fxMoved = false; _fxHoldY = p.Y;
             if (side == 0) return;
             _grab = side; _grabBoth = Linked; _last = float.NaN;
             float p0 = side < 0 ? PosL : PosR;
@@ -1243,6 +1344,7 @@ namespace panelAIR1000
 
         public void DragTo(PointF p)
         {
+            if (_fxHold) { if (Math.Abs(p.Y - _fxHoldY) > 3f) _fxMoved = true; return; }
             if (_grab == 0) return;
             float v = Math.Clamp(FenixStyle ? FxPFromY(p.Y - _grabDy) : PFromY(ToInt(p).Y - _grabDy), _lo, _hi);
             if (MathF.Abs(v - _last) < 0.001f) return;
@@ -4385,6 +4487,30 @@ namespace panelAIR1000
             _ped?.SetSpeedBrake(pos, armed);
         }
 
+        /// <summary>Trim de profunditat llegit del simulador (graus de l'indicador: + UP, − DN). És al pedestal.</summary>
+        public void SetTrim(float deg)
+        {
+            _ped?.SetTrim(deg);
+            if (!_byId.TryGetValue("PED_TRIM", out var e) || e is not OhTrimWheels) return;
+            // la lectura arriba a cada fotograma: s'aplica com a molt cada 50 ms (l'última que hagi arribat)
+            _trimPending = deg;
+            if (_trimTimer == null)
+            {
+                _trimTimer = new System.Windows.Forms.Timer { Interval = 25 };
+                _trimTimer.Tick += (s, a) =>
+                {
+                    _trimTimer!.Stop();
+                    if (_trimPending is not float v) return;
+                    _trimPending = null;
+                    // camí ràpid (com les palanques arrossegades): fons guardat un cop, a cada lectura només el trim i el que té a sobre
+                    if (_byId.TryGetValue("PED_TRIM", out var e2) && e2 is OhTrimWheels t2 && t2.SetFromSim(v)) RedrawFast(t2);
+                };
+            }
+            if (!_trimTimer.Enabled) _trimTimer.Start();
+        }
+        float? _trimPending;
+        System.Windows.Forms.Timer? _trimTimer;
+
         /// <summary>Palanca FLAPS llegida del simulador (0 … 4 = 0, 1, 2, 3, FULL).</summary>
         public void SetFlaps(int index)
         {
@@ -6828,7 +6954,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             // quadrant de gas (mòdul opcional, botó TH): a sota del rectangle que hi ha sota l'ND, centrat amb ell
             // (més gran: la carcassa comença just sota la llengüeta i tapa el cargol; l'espai de dalt de l'element
             //  només el fa servir el pom quan la palanca és a TO GA)
-            _throttle = Add(new OhThrottle("MIP_THROTTLE", R(556, 742, 776, 1146)) { Shown = _throttleShown });
+            _throttle = Add(new OhThrottle("MIP_THROTTLE", R(556, 742, 776, 1146)) { Shown = _throttleShown, FenixStyle = true, Compact = true });
 
             // TERR ON ND (capità)
             // DCDU, tapa cega, TERR ON ND i ISIS pujats en bloc: la vora de baix del DCDU alineada amb la de l'ECAM inferior

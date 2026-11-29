@@ -48,7 +48,7 @@ internal static class ThrArt
     }
     /// <summary>Polígon amb totes les cantonades arrodonides (radi R, o menys si el tram és curt): els trams rectes
     /// queden rectes i els angles, corbes suaus (res de xamfrans).</summary>
-    static GraphicsPath Poly(IEnumerable<PointF> pts0, float R = 2.6f)
+    internal static GraphicsPath Poly(IEnumerable<PointF> pts0, float R = 2.6f)
     {
         var src = pts0.ToList(); var pts = new List<PointF>();
         foreach (var q in src) if (pts.Count == 0 || Math.Abs(pts[^1].X - q.X) + Math.Abs(pts[^1].Y - q.Y) > 0.05f) pts.Add(q);
@@ -72,12 +72,12 @@ internal static class ThrArt
     }
 
     // ═════════ peça 2: rodes de trim (perímetre i separació del calc; l'esquerra és el mirall de la dreta, eix 466) ═════════
-    static JsonElement Layer(JsonElement L, string start)
+    internal static JsonElement Layer(JsonElement L, string start)
     {
         foreach (var l in L.EnumerateArray()) if (l.GetProperty("name").GetString()!.StartsWith(start)) return l.GetProperty("lines");
         throw new InvalidOperationException("falta la capa " + start);
     }
-    static (float x, float y)[] Raw(JsonElement pl) => pl.EnumerateArray().Select(p => (p[0].GetSingle(), p[1].GetSingle())).ToArray();
+    internal static (float x, float y)[] Raw(JsonElement pl) => pl.EnumerateArray().Select(p => (p[0].GetSingle(), p[1].GetSingle())).ToArray();
     // marques blanques de la roda dreta (píxels de la captura): cap de dalt, interiors, exteriors, gran del mig, cap de baix
     static readonly (float x, float y)[][] Marks =
     {
@@ -90,13 +90,13 @@ internal static class ThrArt
         new[] { (795f, 990f), (824f, 985f), (853f, 988f), (849f, 1040f), (798f, 1042f) },
     };
     // ═════════ peça 3: serigrafies (calc de la URL de disseny; les capes «mirror» es dibuixen també a l'esquerra, textos sense girar) ═════════
-    static FontFamily SilkFont()
+    internal static FontFamily SilkFont()
     {
         foreach (var n in new[] { "Bahnschrift SemiBold", "Bahnschrift", "Arial" })
             try { return new FontFamily(n); } catch { }
         return FontFamily.GenericSansSerif;
     }
-    public static void DrawSilk(Graphics g, string json)
+    public static void DrawSilk(Graphics g, string json, Func<string, bool>? only = null)
     {
         using var d = JsonDocument.Parse(json);
         g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -106,6 +106,7 @@ internal static class ThrArt
         foreach (var l in d.RootElement.EnumerateArray())
         {
             string name = l.GetProperty("name").GetString()!;
+            if (only != null && !only(name)) continue;
             bool mir = l.TryGetProperty("mirror", out var mv) && mv.GetBoolean();
             bool green = name.Contains("verda"), rev = name.Contains("REV"), ctr = name.Contains("central"), trim = name.Contains("trim"), cg = name.Contains("CG");
             var col = green ? Color.FromArgb(225, 38, 148, 72) : rev ? Color.FromArgb(242, 214, 160, 42) : white;
@@ -179,7 +180,7 @@ internal static class ThrArt
         }
         return o;
     }
-    public static void DrawWheels(Graphics g, string calcJson)
+    public static void DrawWheels(Graphics g, string calcJson, bool marks = true)
     {
         using var doc = JsonDocument.Parse(calcJson);
         var L = doc.RootElement;
@@ -271,7 +272,7 @@ internal static class ThrArt
             // vora entre cilindre i roda: fil de llum molt fi
             using (var hp = new Pen(Color.FromArgb(70, 140, 146, 154), 0.4f)) g.DrawCurve(hp, sp.ToArray(), 0.4f);
             // taques blanques de Pere (URL de peces, db taques/roda): rectangles arrodonits sobre la roda, amb el volum del tub
-            var umk = UserMarks();
+            var umk = marks ? UserMarks() : null;   // (marks = false: les taques les dibuixa TrimArt, que les fa girar)
             if (umk != null)
             {
                 var stM = g.Save();
@@ -318,7 +319,7 @@ internal static class ThrArt
         }
     }
 
-    public static void Draw(Graphics g, string calcJson)
+    public static void Draw(Graphics g, string calcJson, bool sides = true)
     {
         using var doc = JsonDocument.Parse(calcJson);
         var L = doc.RootElement;   // capes: 0 perímetre, 1 xamfrà, 2 huches, 3 regates, 4 entre huches, 5 poms, 6 placa-tope
@@ -329,7 +330,7 @@ internal static class ThrArt
         // ── centre: franja entre huches i fons del conjunt ──
         var cenP = Pts(cen[0]);
         // ── costats (dret = índex 0 de cada capa, esquerre = mirall) ──
-        for (int side = 0; side < 2; side++)
+        for (int side = 0; side < 2 && sides; side++)   // (sides = false: només el centre, per al TH del panell principal)
         {
             bool left = side == 1;
             var P = Pts(per[side]);
@@ -419,6 +420,24 @@ internal static class ThrArt
     /// <summary>Calc (píxels de la captura) → unitats lògiques del pedestal.</summary>
     internal static PointF MapCalc(float x, float y) => Map(x, y);
     /// <summary>Tot el quadrant fix: rodes amb les taques, cos i serigrafies (repòs: trim 0, rodes 0).</summary>
+    /// <summary>Només el centre (huches amb les tapes, franja central amb l'escala 0–45 i placa-tope): TH del panell principal.</summary>
+    internal static void DrawCentre(Graphics g)
+    {
+        // centre i tambors (on van les escales REV … TO GA), tallat pel xamfrà: sense la part cònica ni el trim
+        var a = Map(244, -100); var b = Map(688, 1100);
+        var st = g.Save();
+        g.SetClip(RectangleF.FromLTRB(a.X, a.Y, b.X, b.Y), CombineMode.Intersect);
+        Draw(g, ThrData.Calc);
+        DrawSilk(g, ThrData.Silk, n => n.Contains("central") || n.Contains("TO GA") || n.Contains("REV"));
+        g.Restore(st);
+    }
+    /// <summary>Part fixa del quadrant del pedestal: rodes sense taques, cos i serigrafies que no giren (les del trim les fa TrimArt).</summary>
+    internal static void DrawBase(Graphics g)
+    {
+        DrawWheels(g, ThrData.Calc, marks: false);
+        Draw(g, ThrData.Calc);
+        DrawSilk(g, ThrData.Silk, n => !(n.Contains("trim") || n.Contains("CG") || n.Contains("verda")));
+    }
     internal static void DrawAll(Graphics g)
     {
         DrawWheels(g, ThrData.Calc);
@@ -450,7 +469,7 @@ internal sealed class OhQuadrant : OhSilk
             bg.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             bg.ScaleTransform(s, s);
             bg.TranslateTransform(-Bounds.X, -Bounds.Y);
-            ThrArt.DrawAll(bg);
+            ThrArt.DrawBase(bg);   // (taques i part cònica: OhTrimWheels, que les fa girar)
         }
         var st = g.Save();
         g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
