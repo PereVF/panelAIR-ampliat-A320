@@ -127,7 +127,17 @@ namespace SimConnect3
             IsiRotDr,                                                       // pom del baròmetre de l'ISIS (comptador)
             AccuNeedleDr, LeftBrakeNeedleDr, RightBrakeNeedleDr,            // indicador ACCU / BRAKES (0…1)
             TailDr,                                                         // matrícula
+            TrimDr,                                                         // trim de profunditat (graus)
         };
+        /// <summary>
+        /// Trim de profunditat del ToLiss: AirbusFBW/PitchTrimPosition, en graus de l'indicador (+ UP, − DN; comprovat
+        /// 2026-11-30: escrivint-hi 2, X-Plane posa elevator_trim = 2/13,5 cap a UP). Es pot escriure i respon a l'instant.
+        /// </summary>
+        const string TrimDr = "AirbusFBW/PitchTrimPosition";
+        /// <summary>Trim de profunditat (graus, + UP) (al fil de la interfície).</summary>
+        public event Action<float>? TrimChanged;
+        float? _lastTrim;
+        double _trimBase; double? _trimTarget; long _trimTargetTicks;
         /// <summary>Matrícula de l'avió (dataref de tipus "data": l'API l'envia en base64).</summary>
         const string TailDr = "sim/aircraft/view/acf_tailnum";
         /// <summary>Matrícula de l'avió (al fil de la interfície).</summary>
@@ -323,7 +333,7 @@ namespace SimConnect3
         /// <summary>Una sessió amb el ToLiss carregat: resol IDs, se subscriu i escolta fins que es tanca o canvia l'avió.</summary>
         async Task SessionAsync(CancellationToken ct)
         {
-            _cmdIds.Clear(); _drIds.Clear(); _drNames.Clear(); _values.Clear(); _lastBaro = null; _lastFcu = null; _lastAltStep = null; _lastLights.Clear(); _lastPos.Clear(); _lastThr = null; _lastLegends.Clear(); _lastClock = null; _lastGear = null; _lastBrakes = null; _pendingIsiRot = null; _lastTail = null;
+            _cmdIds.Clear(); _drIds.Clear(); _drNames.Clear(); _values.Clear(); _lastBaro = null; _lastFcu = null; _lastAltStep = null; _lastLights.Clear(); _lastPos.Clear(); _lastThr = null; _lastLegends.Clear(); _lastClock = null; _lastGear = null; _lastBrakes = null; _pendingIsiRot = null; _lastTail = null; _lastTrim = null; _trimTarget = null;
             foreach (var name in AllReads())
                 if (!_drIds.ContainsKey(name) && await LookupId("datarefs", name, ct) is long id) { _drIds[name] = id; _drNames[id] = name; }
             foreach (var w in WriteMap.Values)
@@ -557,8 +567,17 @@ namespace SimConnect3
                 if (v.ValueKind == JsonValueKind.Array) { if (v.GetArrayLength() == 0) continue; v = v[0]; }
                 if (v.ValueKind == JsonValueKind.Number) lock (_values) _values[name] = v.GetDouble();
             }
-            lock (_values) { PublishBaro(); PublishFcu(); PublishLights(); PublishPositions(); PublishLegends(); PublishClock(); PublishGear(); }
+            lock (_values) { PublishBaro(); PublishFcu(); PublishLights(); PublishPositions(); PublishLegends(); PublishClock(); PublishGear(); PublishTrim(); }
             if (mcduDirty[0] || mcduDirty[1]) PublishMcdu(mcduDirty);
+        }
+
+        void PublishTrim()
+        {
+            if (!_values.TryGetValue(TrimDr, out var v)) return;
+            float t = (float)Math.Round(v, 3);
+            if (_lastTrim == t) return;
+            _lastTrim = t;
+            Post(() => TrimChanged?.Invoke(t));
         }
 
         void PublishGear()
@@ -692,6 +711,23 @@ namespace SimConnect3
                 double next = cur + (cmd == "INC" ? 1 : -1);
                 _pendingIsiRot = next; _pendingIsiTicks = now;
                 _ = SendAsync(new { req_id = NextReq(), type = "dataref_set_values", @params = new { datarefs = new[] { new { id = rid, value = next } } } });
+                return;
+            }
+            if (id == "PED_TRIM")
+            {
+                // rodes de l'app: BEGIN (punt de partida: l'objectiu encara recent o la lectura) i DELTA:x (graus de trim
+                // girats des de BEGIN, 1 volta = 2°) → s'escriu la posició a PitchTrimPosition
+                long now = Environment.TickCount64;
+                if (cmd == "BEGIN")
+                {
+                    lock (_values) _trimBase = _trimTarget is double tt && now - _trimTargetTicks < 1000 ? tt : _values.GetValueOrDefault(TrimDr);
+                    return;
+                }
+                if (!cmd.StartsWith("DELTA:") || !_drIds.TryGetValue(TrimDr, out var trid) || !double.TryParse(cmd.AsSpan(6),
+                        System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double d)) return;
+                double target = Math.Round(Math.Clamp(_trimBase + d, -4.0, 13.5), 4);
+                _trimTarget = target; _trimTargetTicks = now;
+                _ = SendAsync(new { req_id = NextReq(), type = "dataref_set_values", @params = new { datarefs = new[] { new { id = trid, value = target } } } });
                 return;
             }
             if (id == "MIP_THROTTLE")
