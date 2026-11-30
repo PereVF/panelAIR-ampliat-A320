@@ -1,16 +1,35 @@
-using System.Drawing;
+﻿using System.Drawing;
 using System.Drawing.Imaging;
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Windows.Forms;
 
-// (com l'app: conscient dels DPI, perqu� les captures de finestres siguin a mida real)
+// (com l'app: conscient dels DPI, perquï¿½ les captures de finestres siguin a mida real)
 if (args.Length > 2 && args[2] == "fxcls") Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
 var t = typeof(panelAIR1000.A320OverheadControl);
 var ctor = t.GetConstructor(BindingFlags.NonPublic | BindingFlags.Instance, null, new[] { typeof(bool), typeof(bool), typeof(bool) }, null)!;
-var c = (Control)ctor.Invoke(new object[] { true, true, false });
-// (prova a la URL, sense tocar l'app) PEDR_NOSCREWS=1: treu els 2 cargols "+" de sobre i sota del r�tol SPEED BRAKE
+// (prova) args[2] = "main": panell principal amb el TH visible, en lloc del pedestal
+bool mainPanel = args.Length > 2 && args[2] == "main";
+var c = (Control)ctor.Invoke(new object[] { !mainPanel, !mainPanel, false });
+if (mainPanel) t.GetProperty("ThrottleVisible")!.SetValue(c, true);
+// (prova) temps de dibuix del trim: args[2] = "trimtime"
+if (args.Length > 2 && args[2] == "trimtime")
+{
+    var ta = t.Assembly.GetType("panelAIR1000.TrimArt")!;
+    var dm = ta.GetMethod("DrawMarks", BindingFlags.NonPublic | BindingFlags.Static)!; var dcone = ta.GetMethod("DrawCone", BindingFlags.NonPublic | BindingFlags.Static)!;
+    using var tbm = new Bitmap(1700, 1800, PixelFormat.Format32bppPArgb);
+    using var tg2 = Graphics.FromImage(tbm); tg2.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias; tg2.ScaleTransform(3.072f, 3.072f); tg2.TranslateTransform(-370, -490);
+    var sw = System.Diagnostics.Stopwatch.StartNew();
+    dm.Invoke(null, new object[] { tg2, 0f }); dcone.Invoke(null, new object[] { tg2, 0f });
+    Console.WriteLine($"primer: {sw.ElapsedMilliseconds} ms"); sw.Restart();
+    for (int i = 1; i <= 10; i++) { tg2.Clear(Color.Transparent); dm.Invoke(null, new object[] { tg2, i * 30f }); dcone.Invoke(null, new object[] { tg2, i * 0.3f }); }
+    Console.WriteLine($"mitjana: {sw.ElapsedMilliseconds / 10.0} ms per redibuix");
+    return;
+}
+// (prova) PED_TRIM=valor: trim llegit «del simulador»
+{ var tv = Environment.GetEnvironmentVariable("PED_TRIM"); if (!string.IsNullOrEmpty(tv)) t.GetMethod("SetTrim")!.Invoke(c, new object[] { float.Parse(tv, System.Globalization.CultureInfo.InvariantCulture) }); }
+// (prova a la URL, sense tocar l'app) PEDR_NOSCREWS=1: treu els 2 cargols "+" de sobre i sota del rï¿½tol SPEED BRAKE
 if (Environment.GetEnvironmentVariable("PEDR_NOSCREWS") == "1")
 {
     var silk = (System.Collections.IList)t.GetProperty("_silk", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(c)!;
@@ -47,10 +66,24 @@ if (args.Length > 5 && args[2] == "lever")
     Console.WriteLine($"lever ok {x0} {y0} {lbmp.Width}x{lbmp.Height}");
     return;
 }
+// (prova a la URL) PEDR_HIDE_PB=1: treu el pom del PARKING BRK i el seu arc (fons per dibuixar-hi propostes)
+if (Environment.GetEnvironmentVariable("PEDR_HIDE_PB") == "1")
+{
+    var bfh = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
+    var els = (System.Collections.IList)t.GetProperty("_els", bfh)!.GetValue(c)!;
+    for (int i = els.Count - 1; i >= 0; i--) if (els[i]!.GetType().Name == "OhParkBrake") { els.RemoveAt(i); Console.WriteLine("pom tret"); }
+    var silkh = (System.Collections.IList)t.GetProperty("_silk", bfh)!.GetValue(c)!;
+    for (int i = silkh.Count - 1; i >= 0; i--)
+    {
+        var el = silkh[i]!; if (el.GetType().Name != "OhArcDial") continue;
+        var bnd = (RectangleF)(el.GetType().GetProperty("Bounds", bfh)?.GetValue(el) ?? el.GetType().GetField("Bounds", bfh)!.GetValue(el)!);
+        if (bnd.Contains(new PointF(1033 * 0.625f, 2668 * 0.625f))) { silkh.RemoveAt(i); Console.WriteLine("arc tret " + bnd); }
+    }
+}
 int W = args.Length > 0 ? int.Parse(args[0]) : 1920;
 float s = W / 1250f;
-// (prova a la URL) FLAPS nou: args[2] = "flapsnew", args[3] = carpeta de sortida ? fl0..fl4.png (una per posici�)
-// (eina) vores d'una imatge (Sobel) per mesurar-hi línies: args[2] = "edges", args[3] = entrada, args[4] = sortida
+// (prova a la URL) FLAPS nou: args[2] = "flapsnew", args[3] = carpeta de sortida ? fl0..fl4.png (una per posiciï¿½)
+// (eina) vores d'una imatge (Sobel) per mesurar-hi lÃ­nies: args[2] = "edges", args[3] = entrada, args[4] = sortida
 if (args.Length > 4 && args[2] == "edges")
 {
     using var src = new Bitmap(args[3]);
@@ -64,7 +97,7 @@ if (args.Length > 4 && args[2] == "edges")
             int m = Math.Clamp((int)(MathF.Sqrt(gx * gx + gy * gy) * 1.2f), 0, 255);
             dst.SetPixel(x, y, Color.FromArgb(255 - m, 255 - m, 255 - m));
         }
-    // quadrícula cada 50 px per mesurar
+    // quadrÃ­cula cada 50 px per mesurar
     using (var gg = Graphics.FromImage(dst))
     using (var gp = new Pen(Color.FromArgb(90, 255, 0, 0), 1))
     using (var f = new Font("Arial", 9))
@@ -76,11 +109,11 @@ if (args.Length > 4 && args[2] == "edges")
     Console.WriteLine("edges ok");
     return;
 }
-// (eina) calc de línies (lines.json) sobre una imatge, retallat i ampliat: args[2]="overlay", 3=imatge, 4=lines.json, 5=sortida, 6..9 = x y w h, 10 = zoom
+// (eina) calc de lÃ­nies (lines.json) sobre una imatge, retallat i ampliat: args[2]="overlay", 3=imatge, 4=lines.json, 5=sortida, 6..9 = x y w h, 10 = zoom
 if (args.Length > 10 && args[2] == "overlay")
 {
     using var bg = new Bitmap(args[3]);
-    // accepta lines.json ({mirrorX, layers}) o el document de la base de dades ({json: "[capes…]"})
+    // accepta lines.json ({mirrorX, layers}) o el document de la base de dades ({json: "[capesâ€¦]"})
     var txt = File.ReadAllText(args[4]);
     using (var d0 = JsonDocument.Parse(txt))
         if (d0.RootElement.TryGetProperty("json", out var jj))
@@ -116,7 +149,7 @@ if (args.Length > 10 && args[2] == "overlay")
     Console.WriteLine("overlay ok");
     return;
 }
-// (prova a la URL) quadrant de gasos, peça 1 (cos) amb el calc de Pere: args[2]="thr3", 3 = sortida, 4 = document calc (json amb camp "json")
+// (prova a la URL) quadrant de gasos, peÃ§a 1 (cos) amb el calc de Pere: args[2]="thr3", 3 = sortida, 4 = document calc (json amb camp "json")
 if (args.Length > 4 && args[2] == "thr3")
 {
     var bf = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
@@ -145,7 +178,7 @@ if (args.Length > 4 && args[2] == "thr3")
     Console.WriteLine("thr3 ok");
     return;
 }
-// (prova a la URL) quadrant de gasos, 2a prova peça a peça: args[2] = "thr2", args[3] = sortida; THR2="1,2" passos actius
+// (prova a la URL) quadrant de gasos, 2a prova peÃ§a a peÃ§a: args[2] = "thr2", args[3] = sortida; THR2="1,2" passos actius
 if (args.Length > 3 && args[2] == "thr2")
 {
     var bf = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
@@ -227,7 +260,7 @@ if (args.Length > 3 && args[2] == "flapsnew")
     // l'element antic fora (es dibuixa el nou a sobre del fons)
     var els = (System.Collections.IList)t.GetProperty("_els", bf)!.GetValue(c)!;
     els.Remove(fl);
-    // rètol FLAPS: 137 px (4K) a l'esquerra → la F a 20 px del voltant de la hucha
+    // rÃ¨tol FLAPS: 137 px (4K) a l'esquerra â†’ la F a 20 px del voltant de la hucha
     foreach (var si in (System.Collections.IList)t.GetProperty("_silk", bf)!.GetValue(c)!)
     {
         var st = si.GetType();
@@ -250,8 +283,8 @@ if (args.Length > 3 && args[2] == "flapsnew")
     var meta = new List<string>();
     for (int i = 0; i < det.Length; i++)
     {
-        // capes: 1 = només el panell (sense res del FLAPS); 4 = voltant + hucha + coll + llengüetes (transparent)
-        // (la pàgina hi pinta entremig l'ombra del voltant, i a sobre el subpom i el pom)
+        // capes: 1 = nomÃ©s el panell (sense res del FLAPS); 4 = voltant + hucha + coll + llengÃ¼etes (transparent)
+        // (la pÃ gina hi pinta entremig l'ombra del voltant, i a sobre el subpom i el pom)
         foreach (int L in new[] { 1, 4 })
         {
             if (L == 1) fdc.Invoke(c, new object[] { fbmp, s, crop, CancellationToken.None, null, true });
@@ -312,8 +345,8 @@ if (args.Length > 2 && args[2] == "xp")
 
 if (args.Length > 2 && args[2] == "fenix")
 {
-    // enllaç real amb el Fenix (WebSocket GraphQL): s'espera la primera pantalla de cada MCDU
-    // (el control de Windows Forms instal·la un context que, sense bucle de missatges, bloqueja els await)
+    // enllaÃ§ real amb el Fenix (WebSocket GraphQL): s'espera la primera pantalla de cada MCDU
+    // (el control de Windows Forms instalÂ·la un context que, sense bucle de missatges, bloqueja els await)
     SynchronizationContext.SetSynchronizationContext(null);
     var lt = typeof(panelAIR1000.A320OverheadControl).Assembly.GetType("panelAIR1000.FenixMcduLink")!;
     var link = Activator.CreateInstance(lt, true)!;
@@ -334,7 +367,7 @@ if (args.Length > 2 && args[2] == "fenix")
 
 if (args.Length > 2 && args[2] == "demo")
 {
-    // pàgina TAKE OFF de la captura del ToLiss (per comparar la disposició)
+    // pÃ gina TAKE OFF de la captura del ToLiss (per comparar la disposiciÃ³)
     var d = new Dictionary<string, string>
     {
         ["AirbusFBW/MCDU1titlew"] = "      ATC VERT REQ   QO",
@@ -435,7 +468,7 @@ if (args.Length > 2 && args[2] == "sbarm")
 using var bmp = new Bitmap(W, H, PixelFormat.Format32bppPArgb);
 var dc = t.GetMethod("DrawContent", BindingFlags.NonPublic | BindingFlags.Instance)!;
 
-// seq��ncia del SPEED BRAKE (per a la p�gina amb lliscador): args[3] = carpeta, args[4..7] = retall x y w h
+// seqï¿½ï¿½ncia del SPEED BRAKE (per a la pï¿½gina amb lliscador): args[3] = carpeta, args[4..7] = retall x y w h
 if (args.Length > 7 && args[2] == "sbseq")
 {
     var byId = (System.Collections.IDictionary)t.GetField("_byId", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(c)!;
@@ -453,7 +486,7 @@ if (args.Length > 7 && args[2] == "sbseq")
     float scx = Fv("_cx"), gw = Fv("_gw"), gh = Fv("_gh"), y0 = Fv("_y0"), y1 = Fv("_y1");
     float shw = gw * 0.16f;
     float PX(float x) => (x - shx) * s - crop.X; float PY(float y) => (y - shy) * s - crop.Y;
-    // a p = 0: base del pom, entrada del coll (centre del forat); dy = despla�ament per p = 1
+    // a p = 0: base del pom, entrada del coll (centre del forat); dy = desplaï¿½ament per p = 1
     var meta = new
     {
         cx = PX(scx), shw = shw * s, gripBottom = PY(y0 + gh / 2), entry = PY(y0 - gh / 2 + gh * 0.6f + gh * 0.84f - shw * 0.7f),
@@ -478,7 +511,7 @@ if (args.Length > 7 && args[2] == "sbseq")
     return;
 }
 dc.Invoke(c, new object[] { bmp, s, new Rectangle(0, 0, W, H), CancellationToken.None, null, true });
-// (prova a la URL, sense tocar l'app) racons nom�s foscos: es tapa el relleu amb el fosc
+// (prova a la URL, sense tocar l'app) racons nomï¿½s foscos: es tapa el relleu amb el fosc
 if (args.Length > 2 && args[2] == "welldark")
 {
     var wells = (RectangleF[])t.GetField("PedWells", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!;
@@ -495,8 +528,8 @@ if (args.Length > 2 && args[2] == "welldark")
         int m = 4;                          // marge (px) que es repinta dins el marc, per netejar les vores
         // 1) es torna a pintar net: el marc (per columnes, el to de sobre; al costat de la columna estreta, el del costat)
         int xa = Math.Max(0, (int)Math.Floor(Math.Min(r.Left, r.Right) - m)), xb = Math.Min(bmp.Width, (int)Math.Ceiling(Math.Max(r.Left, r.Right) + m));
-        // (per dalt, nom�s dins la franja del marc: no es toca el panell de sobre ni la seva ombra; es copia la fila de
-        //  just a sobre de la zona repintada, que �s marc)
+        // (per dalt, nomï¿½s dins la franja del marc: no es toca el panell de sobre ni la seva ombra; es copia la fila de
+        //  just a sobre de la zona repintada, que ï¿½s marc)
         int ya = (int)Math.Floor(r.Top - 10), yb = Math.Min(bmp.Height, (int)Math.Ceiling(r.Bottom));
         var rowAbove = new Color[bmp.Width];
         for (int x = 0; x < bmp.Width; x++) rowAbove[x] = bmp.GetPixel(x, ya - 2);
@@ -538,19 +571,19 @@ if (args.Length > 2 && args[2] == "welldark")
         wg.FillPath(db, gp);
 
         // 3) paret: cara de sota del tram on la part ampla passa a l'estreta (vista des de la cua). Entre la vora de dalt
-        //    del per�metre, una ratlla inclinada (busca a les 23 minuts: 138�) de 25 px d'al�ada i una horitzontal fins a la
+        //    del perï¿½metre, una ratlla inclinada (busca a les 23 minuts: 138ï¿½) de 25 px d'alï¿½ada i una horitzontal fins a la
         //    columna estreta
         float wallH = 25f, ang = 138f * MathF.PI / 180f;
         float dxW = wallH * MathF.Sin(ang) / -MathF.Cos(ang);
-        float X(float d) => ox + sg * d;                     // d = dist�ncia des de la vora de fora
-        // inici de la ratlla: "arc" (variant nova) = al punt de l'arc de la cantonada oberta on la seva direcci� �s la de
-        // la ratlla (hi surt tangent); "vora" (variant d'abans, per poder tornar-hi) = a la vora horitzontal, 4 px despr�s
+        float X(float d) => ox + sg * d;                     // d = distï¿½ncia des de la vora de fora
+        // inici de la ratlla: "arc" (variant nova) = al punt de l'arc de la cantonada oberta on la seva direcciï¿½ ï¿½s la de
+        // la ratlla (hi surt tangent); "vora" (variant d'abans, per poder tornar-hi) = a la vora horitzontal, 4 px desprï¿½s
         bool fromArc = !(args.Length > 4 && args[4] == "vora");
         float pin = Math.Abs(ix - ox);
-        float q0x, q0y;                                        // punt d'inici (d = dist�ncia des de la vora de fora)
+        float q0x, q0y;                                        // punt d'inici (d = distï¿½ncia des de la vora de fora)
         if (fromArc) { q0x = R - R * MathF.Cos(42f * MathF.PI / 180f); q0y = T - R + R * MathF.Sin(138f * MathF.PI / 180f); }
         else { q0x = R + 4; q0y = T; }
-        float offPx = args.Length > 5 ? float.Parse(args[5], System.Globalization.CultureInfo.InvariantCulture) : 0f;   // despla�ament de prova (px)
+        float offPx = args.Length > 5 ? float.Parse(args[5], System.Globalization.CultureInfo.InvariantCulture) : 0f;   // desplaï¿½ament de prova (px)
         float p0 = q0x + offPx, p1 = q0x + offPx + (T + wallH - q0y) * MathF.Sin(ang) / -MathF.Cos(ang);
         using var wp = new System.Drawing.Drawing2D.GraphicsPath();
         wp.AddLine(X(p0), q0y, X(p1), T + wallH);
@@ -559,7 +592,7 @@ if (args.Length > 2 && args[2] == "welldark")
         if (left) wp.AddArc(ix - 2 * r2, T, 2 * r2, 2 * r2, 0, -90); else wp.AddArc(ix, T, 2 * r2, 2 * r2, 180, 90);
         if (fromArc)
         {
-            // vora de dalt: horitzontal fins on acaba l'arc i despr�s l'arc mateix fins al punt d'inici
+            // vora de dalt: horitzontal fins on acaba l'arc i desprï¿½s l'arc mateix fins al punt d'inici
             wp.AddLine(X(pin - r2), T, X(R), T);
             if (left) wp.AddArc(ox, T - 2 * R, 2 * R, 2 * R, 90, 48); else wp.AddArc(ox - 2 * R, T - 2 * R, 2 * R, 2 * R, 90, -48);
         }
@@ -567,7 +600,7 @@ if (args.Length > 2 && args[2] == "welldark")
         // ombra curta de la paret cap al fosc (sota la ratlla horitzontal)
         using (var shb = new System.Drawing.Drawing2D.LinearGradientBrush(new RectangleF(0, T + wallH - 0.5f, 10, 13), Color.FromArgb(110, 0, 0, 0), Color.FromArgb(0, 0, 0, 0), 90f))
             wg.FillRectangle(shb, RectangleF.FromLTRB(Math.Min(X(p1), X(pin)), T + wallH, Math.Max(X(p1), X(pin)), T + wallH + 12));
-        // cara: to del marc a l'ombra, m�s clar a dalt (on toca el marc) i m�s fosc a baix
+        // cara: to del marc a l'ombra, mï¿½s clar a dalt (on toca el marc) i mï¿½s fosc a baix
         using (var fb = new System.Drawing.Drawing2D.LinearGradientBrush(new RectangleF(0, q0y - 0.5f, 10, T + wallH - q0y + 1), Color.FromArgb(52, 63, 75), Color.FromArgb(30, 37, 45), 90f))
             wg.FillPath(fb, wp);
         // llum suau cap a l'esquerra (prop de l'aresta inclinada, on gira el volum)
@@ -590,7 +623,7 @@ if (args.Length > 2 && args[2] == "welldark")
                         var c0 = bmp.GetPixel(x, y); int n = rnd.Next(-5, 6);
                         bmp.SetPixel(x, y, Color.FromArgb(Math.Clamp(c0.R + n, 0, 255), Math.Clamp(c0.G + n, 0, 255), Math.Clamp(c0.B + n, 0, 255)));
                     }
-        // lluentors: aresta fina a la ratlla inclinada i, m�s suau, a la de baix
+        // lluentors: aresta fina a la ratlla inclinada i, mï¿½s suau, a la de baix
         using (var e1 = new Pen(Color.FromArgb(150, 125, 140, 156), 1.3f)) wg.DrawLine(e1, X(p0), q0y + 0.5f, X(p1), T + wallH);
         using (var e2 = new Pen(Color.FromArgb(90, 110, 124, 140), 1f)) wg.DrawLine(e2, X(p1), T + wallH - 0.5f, X(pin) - sg * 1, T + wallH - 0.5f);
     }
