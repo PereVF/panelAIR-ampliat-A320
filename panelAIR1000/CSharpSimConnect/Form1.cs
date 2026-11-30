@@ -6521,9 +6521,17 @@ namespace SimConnect3
                         AreasLocation = _a320AreasBtnPos,
                         ThLocation = _a320ThBtnPos,
                         PedLocation = _a320PedBtnPos,
-                        ThrottleVisible = AppSettings.Instance.A320ThrottleVisible   // opció de l'usuari (per defecte no)
+                        ThrottleVisible = AppSettings.Instance.A320ThrottleVisible,   // opció de l'usuari (per defecte no)
+                        FlapsVisible = AppSettings.Instance.A320FlapsVisible,
+                        FlapModuleBox = AppSettings.Instance.A320FlapsBox is { Length: 4 } fb ? new RectangleF(fb[0], fb[1], fb[2], fb[3]) : null,
+                        SpeedBrakeVisible = AppSettings.Instance.A320SpeedBrakeVisible,
+                        SpeedBrakeModuleBox = AppSettings.Instance.A320SpeedBrakeBox is { Length: 4 } sbb ? new RectangleF(sbb[0], sbb[1], sbb[2], sbb[3]) : null
                     };
                     _a320Overhead.AuxButtonClicked += () => _toggleAux?.Invoke();
+                    _a320Overhead.FlapsVisibleChanged += on => { AppSettings.Instance.A320FlapsVisible = on; try { AppSettings.Instance.Save(); } catch { } };
+                    _a320Overhead.FlapModuleMoved += r => { AppSettings.Instance.A320FlapsBox = new[] { r.X, r.Y, r.Width, r.Height }; try { AppSettings.Instance.Save(); } catch { } };
+                    _a320Overhead.SpeedBrakeVisibleChanged += on => { AppSettings.Instance.A320SpeedBrakeVisible = on; try { AppSettings.Instance.Save(); } catch { } };
+                    _a320Overhead.SpeedBrakeModuleMoved += r => { AppSettings.Instance.A320SpeedBrakeBox = new[] { r.X, r.Y, r.Width, r.Height }; try { AppSettings.Instance.Save(); } catch { } };
                     _a320Overhead.ThrottleVisibleChanged += on =>
                     {
                         AppSettings.Instance.A320ThrottleVisible = on;

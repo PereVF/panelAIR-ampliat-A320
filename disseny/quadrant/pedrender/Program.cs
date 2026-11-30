@@ -13,6 +13,8 @@ var ctor = t.GetConstructor(BindingFlags.NonPublic | BindingFlags.Instance, null
 bool mainPanel = args.Length > 2 && args[2] == "main";
 var c = (Control)ctor.Invoke(new object[] { !mainPanel, !mainPanel, false });
 if (mainPanel) t.GetProperty("ThrottleVisible")!.SetValue(c, true);
+if (mainPanel) t.GetProperty("FlapsVisible")?.SetValue(c, true);
+if (mainPanel) t.GetProperty("SpeedBrakeVisible")?.SetValue(c, true);
 // (prova) temps de dibuix del trim: args[2] = "trimtime"
 if (args.Length > 2 && args[2] == "trimtime")
 {

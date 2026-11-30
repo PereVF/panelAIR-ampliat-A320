@@ -17,6 +17,14 @@ namespace SimConnect3
         public bool SfsMonitorAutoLaunch { get; set; } = true;
         /// <summary>A320: es mostra el quadrant de gas (botó TH) al panell principal. Per defecte no.</summary>
         public bool A320ThrottleVisible { get; set; } = false;
+        /// <summary>A320: es mostra el mòdul FLAP (botó FLAP) al panell principal. Per defecte no.</summary>
+        public bool A320FlapsVisible { get; set; } = false;
+        /// <summary>A320: rectangle del mòdul FLAP al panell principal [x, y, w, h] (moure'l i redimensionar-lo amb F12); null = per defecte.</summary>
+        public float[]? A320FlapsBox { get; set; }
+        /// <summary>A320: es mostra el mòdul SPEED BRAKE (botó SPD BRK) al panell principal. Per defecte no.</summary>
+        public bool A320SpeedBrakeVisible { get; set; } = false;
+        /// <summary>A320: rectangle del mòdul SPEED BRAKE al panell principal [x, y, w, h]; null = per defecte.</summary>
+        public float[]? A320SpeedBrakeBox { get; set; }
         /// <summary>A320: en tocar un rotatiu se'n mostren les zones de toc (menú AUX, OPTIONS). Per defecte sí.</summary>
         public bool A320KnobZones { get; set; } = true;
 

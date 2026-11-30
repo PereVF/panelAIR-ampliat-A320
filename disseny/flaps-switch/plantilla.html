@@ -1,0 +1,65 @@
+<title>Flaps switch</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* VOICE work
+   IDEA el mòdul de flaps del pedestal, fet simètric, per posar-lo al costat del TH del panell principal
+   PICTURE el mòdul renderitzat per l'app (part esquerra i palanca) amb la dreta en mirall i FLAPS vertical
+   COLOUR fons gris fosc neutre perquè el mòdul destaqui; accent blau als botons
+   TYPE sistema
+   LAYOUT mòdul gran a l'esquerra, explicació i opcions a la dreta; en mòbil, apilat */
+:root{color-scheme:light dark;--bg:light-dark(#d9dde2,#14171b);--ink:light-dark(#1b1f24,#e8ebee);--mute:light-dark(#4d5560,#9aa3ad);--line:light-dark(#b7bec6,#2c3238);--acc:light-dark(#1f5fbf,#7fb2ff);--btn:light-dark(#ffffff,#1d2227)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif;margin:0}
+.band{padding-block:clamp(14px,2vw,28px);padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px));max-width:1200px;margin:0 auto}
+h1{font-size:28px;line-height:1.1;margin:0 0 14px}
+.grid{display:grid;grid-template-columns:minmax(0,520px) minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}}
+.fig{position:relative;width:100%;aspect-ratio:520/870}
+.fig>img,.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.side p{margin:0 0 10px;color:var(--mute);font-size:14px;max-width:60ch}
+.side b{color:var(--ink)}
+.grp{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0 14px}
+.grp span{font-weight:600;margin-right:6px;font-size:14px}
+button{font:inherit;font-size:14px;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--btn);color:var(--ink);cursor:pointer;min-height:40px}
+button[aria-pressed=true]{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc);color:var(--acc);font-weight:600}
+</style>
+<div class="band">
+<h1>Flaps switch</h1>
+<div class="grid">
+  <div class="fig">
+    <img alt="Mòdul de flaps simètric" src="data:image/png;base64,__MOD__">
+    <svg id="s" viewBox="0 0 520 870" aria-label="Rètol FLAPS vertical"></svg>
+  </div>
+  <div class="side">
+    <p><b>Part esquerra i palanca</b>: tal com les dibuixa l'app al pedestal (perímetre, cargols, palanca i escales 0…FULL).</p>
+    <p><b>Part dreta</b>: mirall exacte de l'esquerra (perímetre i cargols). El rètol FLAPS de la dreta del pedestal desapareix.</p>
+    <p><b>FLAPS</b>: en vertical, amb la F a dalt, entre els dos cargols petits de la dreta.</p>
+    <div class="grp" id="gT"><span>Rètol</span><button data-t="stack">Lletres apilades</button><button data-t="rot">Paraula girada</button></div>
+    <p>Al panell principal anirà a l'esquerra del TH, amb el botó FLAP per mostrar-lo i amagar-lo; amb F12 es podrà moure i canviar-ne la mida sense deformar-lo (proporció 520 × 870).</p>
+  </div>
+</div>
+</div>
+<script>
+{
+const s=document.getElementById('s');
+let mode='stack';
+// cargols petits de la dreta (centre x 453; y 368 i 636): el rètol va entremig
+const X=453, Y0=368, Y1=636, CY=(Y0+Y1)/2;
+function draw(){
+ const st='font-family="Arial,Helvetica,sans-serif" font-weight="700" fill="#e4e5e1"';
+ const sh='fill="#000" opacity=".55"';
+ let h='';
+ if(mode==='stack'){
+  const L='FLAPS'.split(''), step=42, y0=CY-step*(L.length-1)/2;
+  L.forEach((c,i)=>{const y=y0+i*step+14;h+=`<text x="${X+1.5}" y="${y+2}" ${sh} font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="40" text-anchor="middle">${c}</text><text x="${X}" y="${y}" ${st} font-size="40" text-anchor="middle">${c}</text>`;});
+ }else{
+  h+=`<g transform="translate(${X} ${CY}) rotate(90)"><text x="1.5" y="16" ${sh} font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="44" text-anchor="middle">FLAPS</text><text x="0" y="14" ${st} font-size="44" text-anchor="middle">FLAPS</text></g>`;
+ }
+ s.innerHTML=h;
+ for(const b of document.querySelectorAll('[data-t]'))b.setAttribute('aria-pressed',b.dataset.t===mode);
+}
+document.getElementById('gT').addEventListener('click',e=>{const b=e.target.closest('button');if(b){mode=b.dataset.t;draw();}});
+draw();
+}
+</script>

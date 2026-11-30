@@ -128,12 +128,16 @@ namespace SimConnect3
             AccuNeedleDr, LeftBrakeNeedleDr, RightBrakeNeedleDr,            // indicador ACCU / BRAKES (0…1)
             TailDr,                                                         // matrícula
             TrimDr,                                                         // trim de profunditat (graus)
+            FlapsDr,                                                        // palanca de flaps (0 … 1)
         };
         /// <summary>
         /// Trim de profunditat del ToLiss: AirbusFBW/PitchTrimPosition, en graus de l'indicador (+ UP, − DN; comprovat
         /// 2026-11-30: escrivint-hi 2, X-Plane posa elevator_trim = 2/13,5 cap a UP). Es pot escriure i respon a l'instant.
         /// </summary>
         const string TrimDr = "AirbusFBW/PitchTrimPosition";
+        /// <summary>Palanca de flaps (estàndard d'X-Plane): 0, 0,25, 0,5, 0,75, 1 = 0, 1, 2, 3, FULL (per comprovar amb el ToLiss).</summary>
+        const string FlapsDr = "sim/cockpit2/controls/flap_ratio";
+        int? _lastFlaps;
         /// <summary>Trim de profunditat (graus, + UP) (al fil de la interfície).</summary>
         public event Action<float>? TrimChanged;
         float? _lastTrim;
@@ -193,6 +197,8 @@ namespace SimConnect3
             ("MIP_CLK_RUN", "AirbusFBW/ClockETSwitch", null),
             // A/SKID & N/W STRG: a l'app 0 = ON (amunt), 1 = OFF; al ToLiss 1 = ON
             ("MIP_ASKID_NWSTRG", "AirbusFBW/NWSnAntiSkid", new[] { 1, 0 }),
+            // PARKING BRK: 0 OFF, 1 ON (per comprovar amb el ToLiss)
+            ("PED_PARK_BRK", "AirbusFBW/ParkBrake", null),
         };
         /// <summary>Datarefs que s'escriuen a més del del selector (l'animació del pom RUN no segueix l'interruptor).</summary>
         static readonly Dictionary<string, string> PosMirror = new() { ["MIP_CLK_RUN"] = "ckpt/clock/runKnob/anim" };
@@ -333,7 +339,7 @@ namespace SimConnect3
         /// <summary>Una sessió amb el ToLiss carregat: resol IDs, se subscriu i escolta fins que es tanca o canvia l'avió.</summary>
         async Task SessionAsync(CancellationToken ct)
         {
-            _cmdIds.Clear(); _drIds.Clear(); _drNames.Clear(); _values.Clear(); _lastBaro = null; _lastFcu = null; _lastAltStep = null; _lastLights.Clear(); _lastPos.Clear(); _lastThr = null; _lastLegends.Clear(); _lastClock = null; _lastGear = null; _lastBrakes = null; _pendingIsiRot = null; _lastTail = null; _lastTrim = null; _trimTarget = null;
+            _cmdIds.Clear(); _drIds.Clear(); _drNames.Clear(); _values.Clear(); _lastBaro = null; _lastFcu = null; _lastAltStep = null; _lastLights.Clear(); _lastPos.Clear(); _lastThr = null; _lastLegends.Clear(); _lastClock = null; _lastGear = null; _lastBrakes = null; _pendingIsiRot = null; _lastTail = null; _lastTrim = null; _trimTarget = null; _lastFlaps = null;
             foreach (var name in AllReads())
                 if (!_drIds.ContainsKey(name) && await LookupId("datarefs", name, ct) is long id) { _drIds[name] = id; _drNames[id] = name; }
             foreach (var w in WriteMap.Values)
@@ -567,8 +573,17 @@ namespace SimConnect3
                 if (v.ValueKind == JsonValueKind.Array) { if (v.GetArrayLength() == 0) continue; v = v[0]; }
                 if (v.ValueKind == JsonValueKind.Number) lock (_values) _values[name] = v.GetDouble();
             }
-            lock (_values) { PublishBaro(); PublishFcu(); PublishLights(); PublishPositions(); PublishLegends(); PublishClock(); PublishGear(); PublishTrim(); }
+            lock (_values) { PublishBaro(); PublishFcu(); PublishLights(); PublishPositions(); PublishLegends(); PublishClock(); PublishGear(); PublishTrim(); PublishFlaps(); }
             if (mcduDirty[0] || mcduDirty[1]) PublishMcdu(mcduDirty);
+        }
+
+        void PublishFlaps()
+        {
+            if (!_values.TryGetValue(FlapsDr, out var v)) return;
+            int i = (int)Math.Round(Math.Clamp(v, 0, 1) * 4);
+            if (_lastFlaps == i) return;
+            _lastFlaps = i;
+            Post(() => PositionChanged?.Invoke("PED_FLAPS", i));
         }
 
         void PublishTrim()
@@ -711,6 +726,17 @@ namespace SimConnect3
                 double next = cur + (cmd == "INC" ? 1 : -1);
                 _pendingIsiRot = next; _pendingIsiTicks = now;
                 _ = SendAsync(new { req_id = NextReq(), type = "dataref_set_values", @params = new { datarefs = new[] { new { id = rid, value = next } } } });
+                return;
+            }
+            if (id == "PED_FLAPS")
+            {
+                // palanca de flaps de l'app: "POS:n" (0 … 4) → flap_ratio = n / 4
+                if (cmd.StartsWith("POS:") && int.TryParse(cmd.AsSpan(4), out var fp) && _drIds.TryGetValue(FlapsDr, out var fid))
+                {
+                    fp = Math.Clamp(fp, 0, 4);
+                    lock (_values) _lastFlaps = fp;
+                    _ = SendAsync(new { req_id = NextReq(), type = "dataref_set_values", @params = new { datarefs = new[] { new { id = fid, value = fp / 4.0 } } } });
+                }
                 return;
             }
             if (id == "PED_TRIM")

@@ -1,0 +1,182 @@
+<title>Parking Brake relleu</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* VOICE work
+   IDEA el pom calcat, ara amb volum: dos relleus sobre el mòdul de l'app
+   PICTURE el mòdul PARKING BRK de l'app (fons) amb el pom de dos nivells dibuixat en relleu, OFF / ON
+   COLOUR fons gris fosc, text clar, accent blau per a la selecció
+   TYPE sistema
+   LAYOUT controls a dalt, imatge gran a sota; en mòbil, apilat */
+:root{color-scheme:light dark;--bg:light-dark(#d9dde2,#14171b);--ink:light-dark(#1b1f24,#e8ebee);--mute:light-dark(#4d5560,#9aa3ad);--line:light-dark(#b7bec6,#2c3238);--acc:light-dark(#1f5fbf,#7fb2ff);--btn:light-dark(#ffffff,#1d2227)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif;margin:0}
+.band{padding-block:clamp(14px,2vw,28px);padding-left:max(3vw,16px,env(safe-area-inset-left,0px));padding-right:max(3vw,16px,env(safe-area-inset-right,0px));max-width:1400px;margin:0 auto}
+h1{font-size:28px;line-height:1.1;margin:0 0 4px}
+.sub{margin:0 0 12px;color:var(--mute);font-size:14px;max-width:90ch}
+.bar{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;margin-bottom:10px}
+.grp{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.grp b{font-weight:600;margin-right:4px;font-size:14px}
+button{font:inherit;font-size:14px;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--btn);color:var(--ink);cursor:pointer;min-height:40px}
+button[aria-pressed=true]{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc);color:var(--acc);font-weight:600}
+.sl{display:grid;grid-template-columns:max-content minmax(140px,340px);gap:6px 14px;align-items:center;margin:0 0 12px;font-size:14px}
+.sl output{font-variant-numeric:tabular-nums;color:var(--acc);font-weight:600;margin-left:4px}
+.sl input{width:100%;accent-color:var(--acc);height:28px}
+@media(max-width:600px){.sl{grid-template-columns:minmax(0,1fr)}}
+#st{font-size:13px;color:var(--mute)}
+.fig{position:relative;width:100%;max-width:1100px;aspect-ratio:660/446;border-radius:6px;overflow:hidden;box-shadow:0 2px 12px rgba(0,0,0,.35)}
+.fig>img,.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+</style>
+<div class="band">
+<h1>Parking Brake relleu</h1>
+<p class="sub">El pom amb la forma que has calcat, en dos nivells amb relleu, sobre el mòdul dibuixat per l'app. Els ajustos es guarden sols.</p>
+<div class="bar">
+  <div class="grp"><b>Posició</b><button data-s="off">OFF</button><button data-s="on">ON</button></div>
+  <div class="grp"><b>Fons</b><button data-bg="app">Mòdul de l'app</button><button data-bg="ref">La teva captura</button></div>
+  <div class="grp"><b>Punta</b><button data-beak="1">Bec de lloro</button></div>
+  <div class="grp"><button id="reset">Valors inicials</button><span id="st"></span></div>
+</div>
+<div class="sl">
+  <label for="b1">Nivell 1 · brillantor <output id="o_b1"></output></label><input type="range" id="b1" min="0" max="100" value="45">
+  <label for="r1">Nivell 1 · radi de les cantonades <output id="o_r1"></output></label><input type="range" id="r1" min="0" max="50" step="0.5" value="15.5">
+  <label for="b2">Nivell 2 · brillantor <output id="o_b2"></output></label><input type="range" id="b2" min="0" max="100" value="49">
+  <label for="r2">Nivell 2 · radi de les cantonades <output id="o_r2"></output></label><input type="range" id="r2" min="0" max="50" step="0.5" value="24">
+</div>
+<div class="fig">
+  <img id="bgimg" alt="Mòdul PARKING BRK" src="data:image/png;base64,__BG__">
+  <svg id="s" viewBox="0 0 660 446" aria-label="Pom del PARKING BRK en relleu"></svg>
+</div>
+</div>
+<script>
+{
+// forma calcada per Pere (píxels de la seva captura 667×443)
+const PTS={"1":[[207,240],[335,240],[360,239],[381,236],[394.5,222],[401.5,201],[407,140.5],[409.5,100.5],[420.5,100.5],[425,140],[436,200.5],[446.5,223],[462.5,235],[478.5,239.5],[501,240],[628,240],[628,338],[207,338]],"2":[[198,231],[325,231],[350.5,224],[370.5,204.5],[378.5,171],[389,126],[399,96.5],[414.5,93],[432,96.5],[442.5,125],[453,169],[464,203.5],[482.5,222.5],[505,231],[638,231],[638,348],[198,348]]};
+// captura → mòdul de l'app: mateix rètol OFF i mateixa línia de dalt (desplaçament mesurat)
+const BGS={app:{src:'__BG__',dx:23,dy:-13,w:660,h:446},ref:{src:'__REF__',dx:0,dy:0,w:667,h:443}};
+const PIV=[415,270];   // eix de gir a la captura (sota la fletxa)
+const DEF={b1:45,r1:15.5,b2:49,r2:24};   // valors triats per Pere
+const st={s:'off',bg:'app',beak:true};
+const $=id=>document.getElementById(id);
+const sv=$('s'), img=$('bgimg');
+let last=0, doc=null, tSave=0;
+function shade(hex,f){const t=(50-f)/50;const n=parseInt(hex.slice(1),16);const ch=[n>>16&255,n>>8&255,n&255].map(c=>t>0?c+(160-c)*t*0.8:c*(1+t*0.9));return '#'+ch.map(c=>Math.round(Math.max(0,Math.min(255,c))).toString(16).padStart(2,'0')).join('')}
+// polígon amb les cantonades arrodonides (radi limitat a la meitat de cada costat)
+function rounded(P,r){
+ const n=P.length;let d='';
+ for(let i=0;i<n;i++){
+  const a=P[(i-1+n)%n],b=P[i],c=P[(i+1)%n];
+  const l1=Math.hypot(b[0]-a[0],b[1]-a[1]),l2=Math.hypot(c[0]-b[0],c[1]-b[1]);
+  const k=Math.min(r,l1/2,l2/2);
+  const p1=[b[0]+(a[0]-b[0])*k/(l1||1),b[1]+(a[1]-b[1])*k/(l1||1)],p2=[b[0]+(c[0]-b[0])*k/(l2||1),b[1]+(c[1]-b[1])*k/(l2||1)];
+  d+=(i?'L':'M')+p1[0].toFixed(2)+','+p1[1].toFixed(2)+' Q'+b[0]+','+b[1]+' '+p2[0].toFixed(2)+','+p2[1].toFixed(2)+' ';
+ }
+ return d+'Z';
+}
+function arc(cx,cy,r,a0,a1){const p=a=>[cx+r*Math.sin(a*Math.PI/180),cy-r*Math.cos(a*Math.PI/180)];const[x0,y0]=p(a0),[x1,y1]=p(a1);return `M${x0.toFixed(1)},${y0.toFixed(1)} A${r},${r} 0 0 1 ${x1.toFixed(1)},${y1.toFixed(1)}`}
+function draw(){
+ const B1=+b1.value,R1=+r1.value,B2=+b2.value,R2=+r2.value;
+ o_b1.textContent=B1;o_r1.textContent=R1+' px';o_b2.textContent=B2;o_r2.textContent=R2+' px';
+ const g=BGS[st.bg];
+ sv.setAttribute('viewBox',`0 0 ${g.w} ${g.h}`);
+ const fig=document.querySelector('.fig');fig.style.aspectRatio=g.w+'/'+g.h;
+ const S1=c=>shade(c,B1),S2=c=>shade(c,B2);
+ const p1=rounded(PTS[1],R1),p2=rounded(PTS[2],R2);
+ const ys=PTS[1].map(q=>q[1]),xs=PTS[1].map(q=>q[0]);
+ const barT=PTS[1][0][1],barB=Math.max(...ys),cx=(Math.min(...xs)+Math.max(...xs))/2,bh=barB-barT;
+ const [px,py]=PIV;
+ // arc de serigrafia (només sobre el mòdul de l'app: a la captura ja hi és)
+ const arcSvg=st.bg==='app'?`<g transform="translate(${g.dx},${g.dy})" stroke="#e6e8ea" stroke-width="3.2" stroke-linecap="round" fill="none"><path d="${arc(px,py,168,0,90)}"/><line x1="${px}" y1="${py-168}" x2="${px}" y2="${py-190}"/><line x1="${px+168}" y1="${py}" x2="${px+190}" y2="${py}"/></g>`:'';
+ sv.innerHTML=`<defs>
+  <filter id="sh2" x="-20%" y="-30%" width="140%" height="170%"><feDropShadow dx="5" dy="8" stdDeviation="5" flood-color="#000" flood-opacity=".55"/></filter>
+  <filter id="sh1" x="-20%" y="-30%" width="140%" height="170%"><feDropShadow dx="1.5" dy="3" stdDeviation="2" flood-color="#000" flood-opacity=".7"/></filter>
+  <linearGradient id="g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${S2('#3c424a')}"/><stop offset=".6" stop-color="${S2('#272b31')}"/><stop offset="1" stop-color="${S2('#171a1e')}"/></linearGradient>
+  <linearGradient id="g2e" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${S2('#7d8792')}"/><stop offset=".5" stop-color="${S2('#454c55')}"/><stop offset="1" stop-color="${S2('#0e1013')}"/></linearGradient>
+  <linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${S1('#2c3035')}"/><stop offset=".55" stop-color="${S1('#16181c')}"/><stop offset="1" stop-color="${S1('#090a0c')}"/></linearGradient>
+  <linearGradient id="g1n" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000" stop-opacity=".45"/><stop offset=".4" stop-color="#fff" stop-opacity=".06"/><stop offset=".6" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".45"/></linearGradient>
+  <linearGradient id="g1e" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${S1('#a7b0ba')}"/><stop offset=".5" stop-color="${S1('#59616b')}"/><stop offset="1" stop-color="${S1('#1b1e22')}"/></linearGradient>
+  <clipPath id="c1"><path d="${p1}"/></clipPath>
+  <linearGradient id="gBeakL" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset=".55" stop-color="#fff" stop-opacity=".03"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+  <radialGradient id="gBeakH"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+  <filter id="blur3"><feGaussianBlur stdDeviation="3"/></filter>
+  <filter id="blur05"><feGaussianBlur stdDeviation=".5"/></filter>
+ </defs>
+ ${arcSvg}
+ <g transform="translate(${g.dx},${g.dy})">
+  <g id="knob" transform="rotate(${last} ${px} ${py})">
+  <path d="${p2}" fill="url(#g2)" filter="url(#sh2)"/>
+  <path d="${p2}" fill="none" stroke="url(#g2e)" stroke-width="1.6"/>
+  <g filter="url(#sh1)"><path d="${p1}" fill="url(#g1)"/></g>
+  <path d="${p1}" fill="url(#g1n)" clip-path="url(#c1)"/>
+  <path d="${p1}" fill="none" stroke="url(#g1e)" stroke-width="1.5"/>
+  ${st.beak?`<g clip-path="url(#c1)">
+   <!-- bec de lloro: la punta es corba cap endavant. Coll cada cop més il·luminat cap a la punta, mitja lluna de llum
+        al llom del bec i ombra a sota, on el bec sobresurt -->
+   <rect x="380" y="95" width="70" height="140" fill="url(#gBeakL)"/>
+   <ellipse cx="415" cy="130" rx="11" ry="14" fill="#000" opacity=".6" filter="url(#blur3)"/>
+   <ellipse cx="415" cy="108" rx="11" ry="9" fill="url(#gBeakH)"/>
+   <path d="M407.5,115 Q409,101 415,100 Q421,101 422.5,115" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="2" stroke-linecap="round" filter="url(#blur05)"/>
+  </g>`:''}
+  <g font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="${(bh*0.6).toFixed(1)}" letter-spacing="${(bh*0.05).toFixed(1)}" text-anchor="middle">
+   <text x="${cx+1.5}" y="${barT+bh/2+bh*0.22+2}" fill="#000" opacity=".8">PARK BRK</text>
+   <text x="${cx}" y="${barT+bh/2+bh*0.22}" fill="#c9ced3" stroke="#59606a" stroke-width="1.2" paint-order="stroke">PARK BRK</text>
+  </g>
+  <line x1="${px}" y1="${PTS[1][7][1]+1}" x2="${px}" y2="${PTS[1][7][1]+16}" stroke="#f2f3f4" stroke-width="3" stroke-linecap="round"/>
+ </g></g>`;
+ const to=st.s==='on'?90:0;
+ // PULL & TURN: s'estira (el pom creix i l'ombra s'allarga i s'esvaeix), gira 90° i es deixa anar (torna a la mida i
+ // a l'ombra normals). Fases: estirar 0,22 s · girar 0,45 s · deixar anar 0,22 s
+ if(to!==last){
+  const k=$('knob'),d2=sv.querySelector('#sh2 feDropShadow'),d1=sv.querySelector('#sh1 feDropShadow');
+  const from=last,t0=performance.now(),rm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const T1=rm?0:220,T2=rm?0:450,T3=rm?0:220,PULL=0.08;
+  const ease=u=>u<.5?2*u*u:1-2*(1-u)*(1-u);
+  const set=(a,p)=>{   // p = 0 (repòs) … 1 (estirat del tot)
+   const sc=1+PULL*p;
+   k.setAttribute('transform',`translate(${px} ${py}) rotate(${a}) scale(${sc}) translate(${-px} ${-py})`);
+   d2.setAttribute('dx',5+7*p);d2.setAttribute('dy',8+11*p);d2.setAttribute('stdDeviation',5+5*p);d2.setAttribute('flood-opacity',.55-.15*p);
+   d1.setAttribute('dx',1.5+1.5*p);d1.setAttribute('dy',3+3*p);d1.setAttribute('stdDeviation',2+1.5*p);
+  };
+  const step=t=>{
+   const e=t-t0;
+   if(e<T1){set(from,ease(e/T1));}
+   else if(e<T1+T2){last=from+(to-from)*ease((e-T1)/T2);set(last,1);}
+   else if(e<T1+T2+T3){last=to;set(to,1-ease((e-T1-T2)/T3));}
+   else{last=to;set(to,0);return;}
+   requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+ }
+ for(const b of document.querySelectorAll('[data-s]'))b.setAttribute('aria-pressed',b.dataset.s===st.s);
+ for(const b of document.querySelectorAll('[data-beak]'))b.setAttribute('aria-pressed',st.beak);
+ for(const b of document.querySelectorAll('[data-bg]'))b.setAttribute('aria-pressed',b.dataset.bg===st.bg);
+}
+const b1=$('b1'),r1=$('r1'),b2=$('b2'),r2=$('r2'),o_b1=$('o_b1'),o_r1=$('o_r1'),o_b2=$('o_b2'),o_r2=$('o_r2'),stx=$('st');
+function vals(){return {b1:+b1.value,r1:+r1.value,b2:+b2.value,r2:+r2.value};}
+function apply(v){for(const k of ['b1','r1','b2','r2'])if(v&&v[k]!=null)$(k).value=v[k];}
+function save(){
+ try{localStorage.setItem('pb-relleu',JSON.stringify(vals()));}catch(e){}
+ clearTimeout(tSave);
+ tSave=setTimeout(()=>{if(!doc){stx.textContent='Guardat en aquest navegador';return;}doc.set({...vals(),t:Date.now()}).then(()=>stx.textContent='Guardat').catch(()=>stx.textContent='No s\'ha pogut guardar');},500);
+}
+try{apply(JSON.parse(localStorage.getItem('pb-relleu')||'null'));if(localStorage.getItem('pb-beak')==='0')st.beak=false;}catch(e){}
+for(const r of [b1,r1,b2,r2]){r.addEventListener('input',draw);r.addEventListener('change',save);}
+document.querySelector('.bar').addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.s)st.s=b.dataset.s;
+ if(b.dataset.beak){st.beak=!st.beak;try{localStorage.setItem('pb-beak',st.beak?'1':'0');}catch(e){}}
+ if(b.dataset.bg){st.bg=b.dataset.bg;img.src='data:image/png;base64,'+BGS[st.bg].src;}
+ if(b.id==='reset'){apply(DEF);save();}
+ draw();
+});
+draw();
+(async()=>{
+ try{
+  const db=await claude.use('db');if(!db){stx.textContent='Guardat en aquest navegador';return;}
+  doc=db.doc('ajustos/relleu');
+  const snap=await doc.get();
+  if(snap.exists){apply(snap.data());draw();}
+  stx.textContent='Els ajustos es guarden sols';
+ }catch(err){stx.textContent='Guardat en aquest navegador';}
+})();
+}
+</script>

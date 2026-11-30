@@ -1,0 +1,126 @@
+<title>Parking Brake</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* VOICE work
+   IDEA calca: la captura de referència amb els contorns del pom a sobre, punts que s'arrosseguen
+   PICTURE la captura OFF a mida gran amb el nivell 1 (taronja) i el nivell 2 (blau) com a polígons editables
+   COLOUR fons gris fosc, taronja i blau per als dos nivells
+   TYPE sistema
+   LAYOUT controls a dalt, captura gran a sota; en mòbil, el mateix apilat */
+:root{color-scheme:light dark;--bg:light-dark(#d9dde2,#14171b);--ink:light-dark(#1b1f24,#e8ebee);--mute:light-dark(#4d5560,#9aa3ad);--line:light-dark(#b7bec6,#2c3238);--acc:light-dark(#1f5fbf,#7fb2ff);--btn:light-dark(#ffffff,#1d2227)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif;margin:0}
+.band{padding-block:clamp(14px,2vw,28px);padding-left:max(3vw,16px,env(safe-area-inset-left,0px));padding-right:max(3vw,16px,env(safe-area-inset-right,0px));max-width:1500px;margin:0 auto}
+h1{font-size:28px;line-height:1.1;margin:0 0 4px}
+.sub{margin:0 0 12px;color:var(--mute);font-size:14px;max-width:90ch}
+.bar{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;margin-bottom:12px}
+.grp{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.grp b{font-weight:600;margin-right:4px;font-size:14px}
+button{font:inherit;font-size:14px;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--btn);color:var(--ink);cursor:pointer;min-height:40px}
+button[aria-pressed=true]{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc);color:var(--acc);font-weight:600}
+.grp input[type=range]{width:140px;accent-color:var(--acc)}
+#st{font-size:13px;color:var(--mute)}
+.fig{position:relative;width:100%;aspect-ratio:667/443;border-radius:6px;overflow:hidden;box-shadow:0 2px 12px rgba(0,0,0,.35);touch-action:none;user-select:none}
+.fig>img,.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.pt{cursor:grab}
+.pt:active{cursor:grabbing}
+</style>
+<div class="band">
+<h1>Parking Brake</h1>
+<p class="sub">Calca del pom sobre la teva captura (OFF). Arrossega els punts del nivell que estiguis editant. Doble clic sobre una línia hi afegeix un punt; doble clic sobre un punt el treu. Tot es guarda sol.</p>
+<div class="bar">
+  <div class="grp"><b>Edito</b><button data-l="1">Nivell 1 (a sobre)</button><button data-l="2">Nivell 2 (a sota)</button></div>
+  <div class="grp"><b>Veure</b><button data-show="1">Nivell 1</button><button data-show="2">Nivell 2</button></div>
+  <div class="grp"><b>Opacitat</b><input type="range" id="op" min="0" max="100" value="25" aria-label="Opacitat dels nivells"></div>
+  <div class="grp"><b>Zoom</b><button data-z="1">1×</button><button data-z="2">2×</button><button data-z="3">3×</button></div>
+  <div class="grp"><button id="reset">Restablir el nivell</button><span id="st"></span></div>
+</div>
+<div id="wrap" style="overflow:auto;border-radius:6px">
+  <div class="fig" id="fig">
+    <img alt="Captura de referència en OFF" src="data:image/png;base64,__R1__">
+    <svg id="s" viewBox="0 0 667 443" aria-label="Contorns del pom"></svg>
+  </div>
+</div>
+</div>
+<script>
+{
+// punts inicials (píxels de la captura 667×443): rectangle de la barra + coll cap a la fletxa pel costat llarg de dalt
+const DEF={
+ 1:[[207,240],[335,240],[392,180],[400,110],[410,92],[420,110],[432,180],[495,240],[628,240],[628,338],[207,338]],
+ 2:[[198,231],[325,231],[386,178],[395,105],[410,85],[425,105],[438,178],[505,231],[638,231],[638,348],[198,348]]
+};
+const COL={1:'#ff8a1f',2:'#36b3ff'};
+let pts={1:DEF[1].map(p=>[...p]),2:DEF[2].map(p=>[...p])};
+let cur=1, show={1:true,2:true}, zoom=1, drag=null, doc=null, tSave=0;
+const s=document.getElementById('s'), st=document.getElementById('st'), op=document.getElementById('op'), fig=document.getElementById('fig');
+try{const l=JSON.parse(localStorage.getItem('pb-calc')||'null');if(l&&l[1]&&l[2])pts=l;}catch(e){}
+function render(){
+ const a=(+op.value)/100;
+ let h='';
+ for(const L of [2,1]){
+  if(!show[L])continue;
+  const p=pts[L].map(q=>q.join(',')).join(' ');
+  h+=`<polygon points="${p}" fill="${COL[L]}" fill-opacity="${a}" stroke="${COL[L]}" stroke-width="${cur===L?1.6:1}" stroke-opacity="${cur===L?1:.6}" stroke-linejoin="round" data-poly="${L}"/>`;
+ }
+ if(show[cur]) pts[cur].forEach((q,i)=>{
+  h+=`<circle class="pt" data-i="${i}" cx="${q[0]}" cy="${q[1]}" r="${9/zoom}" fill="transparent"/>`+
+     `<circle data-i="${i}" class="pt" cx="${q[0]}" cy="${q[1]}" r="${3.2/zoom}" fill="#fff" stroke="${COL[cur]}" stroke-width="${1.4/zoom}"/>`;
+ });
+ s.innerHTML=h;
+ for(const b of document.querySelectorAll('[data-l]'))b.setAttribute('aria-pressed',+b.dataset.l===cur);
+ for(const b of document.querySelectorAll('[data-show]'))b.setAttribute('aria-pressed',!!show[b.dataset.show]);
+ for(const b of document.querySelectorAll('[data-z]'))b.setAttribute('aria-pressed',+b.dataset.z===zoom);
+}
+function toSvg(e){const r=s.getBoundingClientRect();return [(e.clientX-r.left)/r.width*667,(e.clientY-r.top)/r.height*443];}
+function save(){
+ try{localStorage.setItem('pb-calc',JSON.stringify(pts));}catch(e){}
+ clearTimeout(tSave);
+ st.textContent='Guardant…';
+ tSave=setTimeout(()=>{
+  if(!doc){st.textContent='Guardat en aquest navegador';return;}
+  doc.set({json:JSON.stringify(pts),t:Date.now()}).then(()=>st.textContent='Guardat').catch(()=>st.textContent='No s\'ha pogut guardar');
+ },500);
+}
+s.addEventListener('pointerdown',e=>{
+ const c=e.target.closest('[data-i]');if(!c)return;
+ drag={i:+c.dataset.i};s.setPointerCapture(e.pointerId);e.preventDefault();
+});
+s.addEventListener('pointermove',e=>{
+ if(!drag)return;
+ const [x,y]=toSvg(e);
+ pts[cur][drag.i]=[Math.round(Math.max(0,Math.min(667,x))*2)/2,Math.round(Math.max(0,Math.min(443,y))*2)/2];
+ render();
+});
+const end=()=>{if(drag){drag=null;save();}};
+s.addEventListener('pointerup',end);s.addEventListener('pointercancel',end);
+s.addEventListener('dblclick',e=>{
+ const c=e.target.closest('[data-i]');
+ if(c){if(pts[cur].length>3){pts[cur].splice(+c.dataset.i,1);render();save();}return;}
+ // afegir un punt al segment més proper
+ const [x,y]=toSvg(e), P=pts[cur];let best=-1,bd=1e9;
+ for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length];const dx=b[0]-a[0],dy=b[1]-a[1];const t=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy||1)));const d=Math.hypot(a[0]+t*dx-x,a[1]+t*dy-y);if(d<bd){bd=d;best=i;}}
+ if(bd<25/zoom){P.splice(best+1,0,[Math.round(x*2)/2,Math.round(y*2)/2]);render();save();}
+});
+document.querySelector('.bar').addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.l){cur=+b.dataset.l;show[cur]=true;}
+ if(b.dataset.show){const k=b.dataset.show;show[k]=!show[k];}
+ if(b.dataset.z){zoom=+b.dataset.z;fig.style.width=(zoom*100)+'%';}
+ if(b.id==='reset'){pts[cur]=DEF[cur].map(p=>[...p]);save();}
+ render();
+});
+op.addEventListener('input',render);
+render();
+(async()=>{
+ try{
+  const db=await claude.use('db');if(!db){st.textContent='Guardat en aquest navegador';return;}
+  doc=db.doc('calc/pom');
+  const snap=await doc.get();
+  const d=snap.exists?snap.data():null;
+  if(d&&d.json){const v=JSON.parse(d.json);if(v[1]&&v[2]){pts=v;render();}}
+  st.textContent='Els punts es guarden sols';
+ }catch(err){st.textContent='Guardat en aquest navegador';}
+})();
+}
+</script>

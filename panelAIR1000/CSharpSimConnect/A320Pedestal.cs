@@ -595,8 +595,8 @@ namespace panelAIR1000
             Round("PED_RUD_TRIM_RESET", 907 * k, 2336 * k, 14f);
             Lb("PARKING BRK", 910, 2540, 14f); Lb("PULL & TURN", 893, 2564, 10f);
             Lb("OFF", 1033, 2541, 9f);
-            _silk.Add(new OhArcDial(1033 * k, 2668 * k, 112 * k, 0, 95, Array.Empty<float>(), false));
-            Add(new OhParkBrake("PED_PARK_BRK", 1033 * k, 2672 * k, 232 * k, 64 * k, 80 * k));
+            // pom de dos nivells calcat per Pere i arc amb ratlletes a OFF i ON (A320ParkBrake.cs)
+            Add(new OhParkBrake("PED_PARK_BRK"));
 
             // ═══════════════ FLAPS ═══════════════
             Pp(1154, 1975, 1690, 2336, null, null, Y(2025, 2305), Y(2025, 2305));   // FLAPS: estrelles grans
@@ -1915,56 +1915,6 @@ namespace panelAIR1000
         }
 
         public override void Draw(Graphics g) => FlapsArt.Draw(g, _q, _lab, _y);
-    }
-
-    /// <summary>PARK BRK: maneta negra amb el rètol i una agulla metàl·lica; gira 90° entre OFF (amunt) i ON (a la dreta).</summary>
-    internal sealed class OhParkBrake : OhElement
-    {
-        readonly float _cx, _cy, _w, _h, _spike; public bool On; float _ang;
-        public OhParkBrake(string id, float cx, float cy, float w, float h, float spike)
-        {
-            Id = id; _cx = cx; _cy = cy; _w = w; _h = h; _spike = spike;
-            float e = Math.Max(w / 2f, h / 2f + spike) + 4;
-            Bounds = new RectangleF(cx - e, cy - e, e * 2, e * 2);
-        }
-        public override bool HitTest(PointF p)
-        {
-            float dx = p.X - _cx, dy = p.Y - _cy;
-            return dx * dx + dy * dy <= (_w * 0.55f) * (_w * 0.55f);
-        }
-        public override IEnumerable<RectangleF> HitAreas { get { float r = _w * 0.55f; yield return new RectangleF(_cx - r, _cy - r, r * 2, r * 2); } }
-        public override int State => On ? 1 : 0;
-        public override bool Animating => Math.Abs(_ang - (On ? 90 : 0)) > 0.05f;
-        public override void Tick(float dt) => _ang = Approach(_ang, On ? 90 : 0, dt * 300f);
-        public override void Tap(PointF p) { On = !On; Owner.RaiseCommand(Id, On ? "ON" : "OFF"); Changed(); }
-        public override void Draw(Graphics g)
-        {
-            var st = g.Save();
-            g.TranslateTransform(_cx, _cy);
-            g.RotateTransform(_ang);
-            // agulla metàl·lica (cap amunt)
-            float sb = _h * 0.5f, top = -_h / 2f - _spike;
-            var spike = new[] { new PointF(-sb, -_h * 0.3f), new PointF(sb, -_h * 0.3f), new PointF(sb * 0.12f, top), new PointF(-sb * 0.12f, top) };
-            using (var shp = new SolidBrush(Color.FromArgb(90, 0, 0, 0))) g.FillPolygon(shp, spike.Select(q => new PointF(q.X + 2f, q.Y + 3f)).ToArray());
-            using (var mb = new LinearGradientBrush(new RectangleF(-sb - 0.01f, 0, sb * 2 + 0.02f, 1), Color.Black, Color.Black, 0f)
-            {
-                InterpolationColors = new ColorBlend
-                {
-                    Colors = new[] { Color.FromArgb(40, 42, 46), Color.FromArgb(160, 164, 170), Color.FromArgb(248, 250, 252), Color.FromArgb(120, 124, 130), Color.FromArgb(30, 32, 36) },
-                    Positions = new[] { 0f, 0.3f, 0.5f, 0.7f, 1f }
-                }
-            }) g.FillPolygon(mb, spike);
-            // maneta
-            var bar = new RectangleF(-_w / 2, -_h / 2, _w, _h);
-            using (var bp = Oh.RoundRect(bar, _h * 0.3f))
-            {
-                Oh.SoftShadow(g, bp, 2f, 3f, 4f, 160);
-                using (var b = new LinearGradientBrush(new RectangleF(bar.X, bar.Y - 0.01f, bar.Width, bar.Height + 0.02f), Color.FromArgb(70, 72, 76), Color.FromArgb(8, 8, 9), 90f)) g.FillPath(b, bp);
-                using var pe = new Pen(Color.FromArgb(150, 170, 176, 182), 0.9f); g.DrawPath(pe, bp);
-            }
-            Oh.Text(g, "PARK BRK", 0, _h * 0.04f, _h * 0.58f, Color.White);
-            g.Restore(st);
-        }
     }
 
     /// <summary>

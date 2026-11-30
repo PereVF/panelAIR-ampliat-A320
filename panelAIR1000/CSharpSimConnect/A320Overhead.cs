@@ -1744,6 +1744,8 @@ namespace panelAIR1000
         public RectangleF Bounds;
         public int Z;
         public A320OverheadControl Owner = null!;
+        /// <summary>Element que el conté i el dibuixa (p.ex. la palanca de flaps dins el mòdul FLAP); null = cap.</summary>
+        public OhElement? Host;
         public Action<OhElement>? OnChange;
         public virtual RectangleF DirtyBounds => RectangleF.Inflate(Bounds, 4, 4);
         public virtual bool HitTest(PointF p) => RectangleF.Inflate(Bounds, 3, 3).Contains(p);
@@ -4410,9 +4412,11 @@ namespace panelAIR1000
         /// <summary>Posició d'un selector (rotatiu o palanca) llegida del simulador.</summary>
         public void SetPosition(string id, int index)
         {
+            // FLAPS (FBW i ToLiss el llegeixen com un selector): la palanca té el seu propi camí (pedestal i mòdul FLAP)
+            if (id == "PED_FLAPS") { SetFlaps(index); return; }
             if (_byId.TryGetValue(id, out var e))
             {
-                bool ch = e is OhKnob kn ? kn.SetIndex(index) : e is OhToggle tg && tg.SetIndex(index);
+                bool ch = e is OhKnob kn ? kn.SetIndex(index) : e is OhParkBrake pk ? pk.SetIndex(index) : e is OhToggle tg && tg.SetIndex(index);
                 if (ch)
                 {
                     Redraw(TopDirty(e));
@@ -4482,9 +4486,10 @@ namespace panelAIR1000
         {
             if (_byId.TryGetValue("PED_SPEEDBRAKE", out var e) && e is OhSpeedBrake sb && sb.SetFromSim(pos, armed))
             {
+                var h = sb.Host ?? sb;   // (panell principal: la palanca és dins el mòdul SPEED BRAKE)
                 DropFast();
-                Redraw(sb.DirtyBounds);
-                if (sb.Animating) { _animating.Add(sb); StartAnim(); }
+                if (h is not OhSpeedBrakeModule sm || sm.Shown) Redraw(h.DirtyBounds);
+                if (sb.Animating) { _animating.Add(h); StartAnim(); }
             }
             _ped?.SetSpeedBrake(pos, armed);
         }
@@ -4529,9 +4534,10 @@ namespace panelAIR1000
         {
             if (_byId.TryGetValue("PED_FLAPS", out var e) && e is OhFlapsLever fl && fl.SetFromSim(index))
             {
+                var h = fl.Host ?? fl;   // (panell principal: la palanca és dins el mòdul FLAP)
                 DropFast();
-                Redraw(fl.DirtyBounds);
-                if (fl.Animating) { _animating.Add(fl); StartAnim(); }
+                if (h is not OhFlapsModule fm || fm.Shown) Redraw(h.DirtyBounds);
+                if (fl.Animating) { _animating.Add(h); StartAnim(); }
             }
             _ped?.SetFlaps(index);
         }
@@ -5053,10 +5059,11 @@ namespace panelAIR1000
         internal void NotifyChanged(OhElement el)
         {
             // arrossegant el SPEED BRAKE: només es redibuixa el pom sobre el fons guardat (fluid, sense repintar tota la zona)
+            var hel = el.Host ?? el;   // (un element dins un altre, com la palanca del mòdul FLAP: es redibuixa el contenidor)
             if (el is OhTrimWheels trw && trw.Grabbing) { RedrawFast(el); Update(); }   // amb el dit, es pinta al moment (si no, no es veu fins que el dit para)
-            else if ((el is OhSpeedBrake sbk && sbk.Grabbing) || (el is OhFlapsLever flk && flk.Grabbing)) RedrawFast(el);
-            else Redraw(TopDirty(el));
-            if (el.Animating) { _animating.Add(el); StartAnim(); }
+            else if ((el is OhSpeedBrake sbk && sbk.Grabbing) || (el is OhFlapsLever flk && flk.Grabbing)) RedrawFast(hel);
+            else Redraw(TopDirty(hel));
+            if (el.Animating) { _animating.Add(hel); StartAnim(); }
             ElementChanged?.Invoke(el.Id, el.State);
         }
 
@@ -5454,7 +5461,13 @@ namespace panelAIR1000
         Point DefaultPlusPos => BtnPos(3692, 2000);
         Rectangle ThRect => new(DefaultThPos, new Size(ZoomBtnSize, ZoomBtnSize));
         Rectangle McduRect => new(DefaultMcduPos, new Size(ZoomBtnSize, ZoomBtnSize));
-        Rectangle ModulesGroupRect => Rectangle.Inflate(Rectangle.Union(ThRect, McduRect), 9, 9);
+        // botó FLAP (mòdul de flaps), a l'esquerra del TH
+        Point DefaultFlapPos => BtnPos(3508, 1800);
+        Rectangle FlapRect => new(DefaultFlapPos, new Size(ZoomBtnSize, ZoomBtnSize));
+        // botó SPD BRK (mòdul d'speed brake), a l'esquerra del FLAP
+        Point DefaultSbPos => BtnPos(3416, 1800);
+        Rectangle SbRect => new(DefaultSbPos, new Size(ZoomBtnSize, ZoomBtnSize));
+        Rectangle ModulesGroupRect => Rectangle.Inflate(Rectangle.Union(Rectangle.Union(Rectangle.Union(SbRect, FlapRect), ThRect), McduRect), 9, 9);
         Rectangle LayersGroupRect => Rectangle.Inflate(Rectangle.Union(Rectangle.Union(PageRect, PedRect), Rectangle.Union(MinusRect, PlusRect)), 9, 9);
         /// <summary>Posició del botó TH (null = sota d'OVHD).</summary>
         public Point? ThLocation { get; set; }
@@ -5480,6 +5493,118 @@ namespace panelAIR1000
                 InvalidateButtons();
             }
         }
+        // ── mòdul FLAP del panell principal ──
+        OhFlapsModule? _flapMod;
+        RectangleF _flapDefault;
+        bool _flapShown;
+        /// <summary>Si es mostra el mòdul FLAP al panell principal (botó FLAP; opció de l'usuari).</summary>
+        public bool FlapsVisible
+        {
+            get => _flapShown;
+            set
+            {
+                if (_flapShown == value) return;
+                _flapShown = value;
+                if (_flapMod != null) { _flapMod.Shown = value; Redraw(_flapMod.DirtyBounds); }
+                InvalidateButtons();
+            }
+        }
+        /// <summary>L'usuari ha premut FLAP (per desar l'opció).</summary>
+        public event Action<bool>? FlapsVisibleChanged;
+        RectangleF? _flapBox;
+        /// <summary>Rectangle del mòdul FLAP (coordenades del panell principal; null = per defecte, a l'esquerra del TH).</summary>
+        public RectangleF? FlapModuleBox
+        {
+            get => _flapBox;
+            set
+            {
+                _flapBox = value;
+                if (_flapMod == null) return;
+                var old = _flapMod.DirtyBounds;
+                _flapMod.Box = value ?? _flapDefault;
+                if (_flapMod.Shown) { Redraw(old); Redraw(_flapMod.DirtyBounds); }
+            }
+        }
+        /// <summary>S'ha mogut o redimensionat el mòdul FLAP amb F12 (per desar-ho).</summary>
+        public event Action<RectangleF>? FlapModuleMoved;
+
+        // ── mòdul SPEED BRAKE del panell principal (botó SPD BRK), igual que el FLAP ──
+        OhSpeedBrakeModule? _sbMod;
+        RectangleF _sbDefault;
+        bool _sbShown;
+        /// <summary>Si es mostra el mòdul SPEED BRAKE al panell principal (botó SPD BRK; opció de l'usuari).</summary>
+        public bool SpeedBrakeVisible
+        {
+            get => _sbShown;
+            set
+            {
+                if (_sbShown == value) return;
+                _sbShown = value;
+                if (_sbMod != null) { _sbMod.Shown = value; Redraw(_sbMod.DirtyBounds); }
+                InvalidateButtons();
+            }
+        }
+        public event Action<bool>? SpeedBrakeVisibleChanged;
+        RectangleF? _sbBox;
+        /// <summary>Rectangle del mòdul SPEED BRAKE (coordenades del panell principal; null = per defecte).</summary>
+        public RectangleF? SpeedBrakeModuleBox
+        {
+            get => _sbBox;
+            set
+            {
+                _sbBox = value;
+                if (_sbMod == null) return;
+                var old = _sbMod.DirtyBounds;
+                _sbMod.Box = value ?? _sbDefault;
+                if (_sbMod.Shown) { Redraw(old); Redraw(_sbMod.DirtyBounds); }
+            }
+        }
+        public event Action<RectangleF>? SpeedBrakeModuleMoved;
+
+        int _modDrag;   // 0 res, 1 moure, 2 canviar la mida (amb F12)
+        IOhModule? _modEl;
+        PointF _modStart; RectangleF _modBox0;
+        IEnumerable<IOhModule> Modules { get { if (_sbMod != null) yield return _sbMod; if (_flapMod != null) yield return _flapMod; } }
+        /// <summary>Mòdul visible (FLAP, SPEED BRAKE) sota el punt, en mode F12.</summary>
+        IOhModule? ModuleAt(Point pt)
+        {
+            if (!CalibrationMode || _isOverlay) return null;
+            var lp = ToPanel(pt);
+            foreach (var m in Modules) if (m.IsShown && RectangleF.Inflate(m.Box, 4, 4).Contains(lp)) return m;
+            return null;
+        }
+        /// <summary>(F12) Comença a moure o redimensionar un mòdul si el punt hi és a sobre.</summary>
+        bool TryStartModuleDrag(Point pt)
+        {
+            if (ModuleAt(pt) is not IOhModule m) return false;
+            var lp = ToPanel(pt); var bx = m.Box;
+            float hs = Math.Max(bx.Width, bx.Height) * 0.12f;   // cantonada de baix a la dreta: canviar la mida
+            _modDrag = lp.X > bx.Right - hs && lp.Y > bx.Bottom - hs ? 2 : 1;
+            _modEl = m; _modStart = lp; _modBox0 = bx;
+            return true;
+        }
+        void ModuleDragTo(Point pt)
+        {
+            if (_modEl is not IOhModule m) return;
+            var lp = ToPanel(pt); float dx = lp.X - _modStart.X, dy = lp.Y - _modStart.Y;
+            var old = m.Elem.DirtyBounds;
+            if (_modDrag == 1) m.Box = new RectangleF(_modBox0.X + dx, _modBox0.Y + dy, 0, _modBox0.Height);
+            else
+            {
+                // la proporció no canvia mai: l'alçada nova surt de la mitjana dels dos desplaçaments
+                float h = Math.Max(60f, _modBox0.Height + (dx / m.Aspect + dy) / 2f);
+                m.Box = new RectangleF(_modBox0.X, _modBox0.Y, 0, h);
+            }
+            Redraw(RectangleF.Union(old, m.Elem.DirtyBounds));
+        }
+        void EndModuleDrag()
+        {
+            _modDrag = 0;
+            if (_modEl == _flapMod && _flapMod != null) { _flapBox = _flapMod.Box; FlapModuleMoved?.Invoke(_flapMod.Box); }
+            else if (_modEl == _sbMod && _sbMod != null) { _sbBox = _sbMod.Box; SpeedBrakeModuleMoved?.Invoke(_sbMod.Box); }
+            _modEl = null;
+        }
+
         /// <summary>Posició de les palanques de gas llegida del simulador (-1 REV FULL … 0 ralentí … 1 TO GA).</summary>
         public void SetThrottle(float left, float right)
         {
@@ -5552,7 +5677,7 @@ namespace panelAIR1000
         static bool s_showAreas;
         /// <summary>Color del botó "mostrar àrees": taronja, dibuixat molt subtil (poca opacitat) (a joc amb el panell A320).</summary>
         static readonly Color AreasColor = Color.White;
-        Rectangle BtnRect(int b) => b == 1 ? PlusRect : b == 2 ? MinusRect : b == 4 ? AreasRect : b == 5 ? ThRect : b == 6 ? PedRect : b == 7 ? McduRect : b == 8 ? AuxRect : PageRect;
+        Rectangle BtnRect(int b) => b == 1 ? PlusRect : b == 2 ? MinusRect : b == 4 ? AreasRect : b == 5 ? ThRect : b == 6 ? PedRect : b == 7 ? McduRect : b == 8 ? AuxRect : b == 9 ? FlapRect : b == 10 ? SbRect : PageRect;
         Rectangle AllBtnsRect => Rectangle.Union(ModulesGroupRect, LayersGroupRect);
 
         /// <summary>Posició dels botons de zoom (null = posició per defecte a baix a la dreta).</summary>
@@ -5599,7 +5724,18 @@ namespace panelAIR1000
             Invalidate();
         }
         /// <summary>Mode calibració (F12): els botons + / − es poden arrossegar.</summary>
-        public bool CalibrationMode { get; set; }
+        public bool CalibrationMode
+        {
+            get => _calib;
+            set
+            {
+                if (_calib == value) return; _calib = value;
+                // mòdul FLAP: amb F12 es mostra el marc per moure'l i la cantonada per canviar-ne la mida
+                if (_flapMod != null) { _flapMod.Calib = value; if (_flapMod.Shown) Redraw(_flapMod.DirtyBounds); }
+                if (_sbMod != null) { _sbMod.Calib = value; if (_sbMod.Shown) Redraw(_sbMod.DirtyBounds); }
+            }
+        }
+        bool _calib;
         /// <summary>Es dispara en deixar anar un botó de zoom arrossegat en calibració (per desar-ne la posició).</summary>
         public event Action? ZoomButtonsMoved;
 
@@ -5743,6 +5879,8 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                 g.DrawString(text, f, tb, r.X + r.Width / 2f, r.Y + r.Height / 2f, Oh.Center);
             }
             Module(ThRect, "TH", _throttleShown, _btnPressed == 5, 0.30f);
+            Module(FlapRect, "FLAP", _flapShown, _btnPressed == 9, 0.24f);
+            Module(SbRect, "SPD BRK", _sbShown, _btnPressed == 10, 0.15f);
             Module(McduRect, "MCDU", McduModOpen, _btnPressed == 7, 0.22f);
 
             // ── grup de capes (OVHD, PED) amb el seu zoom − / +: marc discontinu, botons quadrats ──
@@ -5790,7 +5928,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
 
         /// <summary>Zona del botó del dit: el botó i tot el que té a l'esquerra i a sobre, fins a la cantonada de la pantalla.</summary>
         Rectangle AreasHit => Rectangle.FromLTRB(0, 0, AreasRect.Right + 8, AreasRect.Bottom + 4);
-        int ZoomButtonAt(Point p) => _isOverlay ? 0 : AreasHit.Contains(p) ? 4 : AuxRect.Contains(p) ? 8 : PageRect.Contains(p) ? 3 : ThRect.Contains(p) ? 5 : PedRect.Contains(p) ? 6 : McduRect.Contains(p) ? 7 : !AnyOverlayOpen ? 0 : PlusRect.Contains(p) ? 1 : MinusRect.Contains(p) ? 2 : 0;
+        int ZoomButtonAt(Point p) => _isOverlay ? 0 : AreasHit.Contains(p) ? 4 : AuxRect.Contains(p) ? 8 : PageRect.Contains(p) ? 3 : ThRect.Contains(p) ? 5 : FlapRect.Contains(p) ? 9 : SbRect.Contains(p) ? 10 : PedRect.Contains(p) ? 6 : McduRect.Contains(p) ? 7 : !AnyOverlayOpen ? 0 : PlusRect.Contains(p) ? 1 : MinusRect.Contains(p) ? 2 : 0;
 
         void ToggleShowAreas()
         {
@@ -6081,6 +6219,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             base.OnMouseDown(e);
             if (e.Button != MouseButtons.Left) return;
             if (CornerBtnAt(e.Location) is int cb && cb != 0) { _cornerBtn = cb; return; }
+            if (TryStartModuleDrag(e.Location)) return;   // (F12) moure o redimensionar el mòdul FLAP
             int zb = ZoomButtonAt(e.Location);
             if (zb != 0)
             {
@@ -6111,6 +6250,8 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
 
         void BeginPress(Point pt)
         {
+            // (F12) el mòdul FLAP es mou o es redimensiona: la palanca no es toca
+            if (ModuleAt(pt) != null) return;
             if (_bmp == null || ElementAt(pt, out var pp) is not OhElement pe) return;
             _pressEl = pe;
             TouchKnobZones(pe);
@@ -6167,6 +6308,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                 if (_ped != null && _ped.Visible) _ped.UpdateOverlayRegion();
                 return;
             }
+            if (_modDrag != 0) { ModuleDragTo(e.Location); return; }   // (F12) mòdul FLAP
             // arrossegant una palanca de gas: no es desplaça el panell
             // (amb el dit, el WM_MOUSEMOVE que Windows fabrica arriba endarrerit els primers instants i faria tremolar
             // l'arrossegament endavant i enrere: amb el dit només compta el WM_POINTERUPDATE)
@@ -6202,6 +6344,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
         {
             base.OnMouseUp(e);
             if (_btnDrag != 0) { _btnDrag = 0; ZoomButtonsMoved?.Invoke(); return; }
+            if (_modDrag != 0) { EndModuleDrag(); return; }
             if (_cornerBtn != 0)
             {
                 int cb = _cornerBtn; _cornerBtn = 0;
@@ -6217,6 +6360,8 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                 {
                     if (b == 4) CornerClick(4);
                     else if (b == 5) { ThrottleVisible = !ThrottleVisible; ThrottleVisibleChanged?.Invoke(ThrottleVisible); }
+                    else if (b == 9) { FlapsVisible = !FlapsVisible; FlapsVisibleChanged?.Invoke(FlapsVisible); }
+                    else if (b == 10) { SpeedBrakeVisible = !SpeedBrakeVisible; SpeedBrakeVisibleChanged?.Invoke(SpeedBrakeVisible); }
                     else if (b == 3) ToggleOverlay();
                     else if (b == 6) TogglePed();
                     else if (b == 7) ToggleMcduMod();
@@ -6977,6 +7122,21 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             // (més gran: la carcassa comença just sota la llengüeta i tapa el cargol; l'espai de dalt de l'element
             //  només el fa servir el pom quan la palanca és a TO GA)
             _throttle = Add(new OhThrottle("MIP_THROTTLE", R(556, 742, 776, 1146)) { Shown = _throttleShown, FenixStyle = true, Compact = true });
+            // mòdul FLAP (botó FLAP): per defecte a l'esquerra del TH, de la mateixa alçada; amb F12 es mou i es redimensiona
+            {
+                var th = R(556, 742, 776, 1146);
+                _flapMod = Add(new OhFlapsModule("MIP_FLAPS_MOD", "PED_FLAPS") { Shown = _flapShown, Calib = _calib });
+                _flapDefault = new RectangleF(th.X - th.Width * 0.05f - th.Height * OhFlapsModule.Ratio, th.Y, 0, th.Height);
+                _flapMod.Box = FlapModuleBox ?? _flapDefault;
+                _flapMod.Lever.Owner = this;
+                _byId[_flapMod.Lever.Id] = _flapMod.Lever;   // SetFlaps i les ordres van a la palanca
+                // mòdul SPEED BRAKE (botó SPD BRK): per defecte a l'esquerra del FLAP, de la mateixa alçada
+                _sbMod = Add(new OhSpeedBrakeModule("MIP_SPEEDBRAKE_MOD", "PED_SPEEDBRAKE") { Shown = _sbShown, Calib = _calib });
+                _sbDefault = new RectangleF(_flapDefault.X - th.Width * 0.05f - th.Height * OhSpeedBrakeModule.Ratio, th.Y, 0, th.Height);
+                _sbMod.Box = SpeedBrakeModuleBox ?? _sbDefault;
+                _sbMod.Lever.Owner = this;
+                _byId[_sbMod.Lever.Id] = _sbMod.Lever;
+            }
 
             // TERR ON ND (capità)
             // DCDU, tapa cega, TERR ON ND i ISIS pujats en bloc: la vora de baix del DCDU alineada amb la de l'ECAM inferior

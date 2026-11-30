@@ -61,6 +61,8 @@ namespace SimConnect3
             ("MIP_ND_RANGE", "A32NX_FCU_EFIS_L_EFIS_RANGE", new[] { 0, 1, 2, 3, 4, 5 }), // 10 … 320 NM
             ("MIP_EFIS_ADFVOR1", "A32NX_FCU_EFIS_L_NAVAID_1_MODE", new[] { 1, 0, 2 }),
             ("MIP_EFIS_ADFVOR2", "A32NX_FCU_EFIS_L_NAVAID_2_MODE", new[] { 1, 0, 2 }),
+            ("PED_PARK_BRK", "A32NX_PARK_BRAKE_LEVER_POS", new[] { 0, 1 }),               // 0 OFF, 1 ON (només lectura: s'escriu amb PARKING_BRAKES)
+            ("PED_FLAPS", "A32NX_FLAPS_HANDLE_INDEX", new[] { 0, 1, 2, 3, 4 }),             // 0 … FULL (només lectura: s'escriu amb FLAPS_INCR / DECR)
         };
 
         /// <summary>Llums de tecles i polsadors: element → LVAR (0/1).</summary>
@@ -125,7 +127,7 @@ namespace SimConnect3
         };
 
         // lectura: pantalla + llums + selectors + variables de simulació, tot en un sol bloc de nombres
-        const int MsfsA320ReadCount = 49 + 17 + 4 + 6;
+        const int MsfsA320ReadCount = 49 + 17 + 6 + 6;
 
         /// <summary>
         /// DATE del rellotge al FBW: el FBW canvia entre hora i data a cada ordre i no té cap LVAR que ho digui. L'app envia
@@ -339,6 +341,22 @@ namespace SimConnect3
                     }
                 foreach (var w in MsfsA320Writes)
                     if (w.id == id && w.cmd == cmd) { WriteMsfsLvar(w.lvar, w.value); return true; }
+                // FLAPS: com la cabina 3D del FBW, tants FLAPS_INCR / FLAPS_DECR com posicions de diferència
+                if (id == "PED_FLAPS" && cmd.StartsWith("POS:") && int.TryParse(cmd.AsSpan(4), out int fp))
+                {
+                    fp = Math.Clamp(fp, 0, 4);
+                    int cur = _msPos.TryGetValue(id, out var fc) ? fc : 0;
+                    _msPos[id] = fp;
+                    if (fp != cur) SendGenericRpn(string.Concat(Enumerable.Repeat(fp > cur ? "(>K:FLAPS_INCR) " : "(>K:FLAPS_DECR) ", Math.Abs(fp - cur))).TrimEnd());
+                    return true;
+                }
+                // PARKING BRK: com la cabina 3D del FBW, l'ordre PARKING_BRAKES (commuta) només si no és ja on toca
+                if (id == "PED_PARK_BRK" && (cmd == "POS:1" || cmd == "POS:0"))
+                {
+                    _msPos[id] = cmd == "POS:1" ? 1 : 0;
+                    SendGenericRpn(cmd == "POS:1" ? "(L:A32NX_PARK_BRAKE_LEVER_POS, bool) ! if{ (>K:PARKING_BRAKES) }" : "(L:A32NX_PARK_BRAKE_LEVER_POS, bool) if{ (>K:PARKING_BRAKES) }");
+                    return true;
+                }
                 if (cmd.StartsWith("POS:") && int.TryParse(cmd.AsSpan(4), out int pos))
                     foreach (var p in MsfsA320Pos)
                         if (p.id == id && pos >= 0 && pos < p.toSim.Length)
