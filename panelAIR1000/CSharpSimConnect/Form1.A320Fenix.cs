@@ -298,8 +298,16 @@ namespace SimConnect3
             for (int u = 0; u < 2; u++)
             {
                 int o = u * FenixRmpPer; string p = "PED_RMP" + (u + 1);
-                ov.SetDisplay(p + "_ACTIVE", Freq(v[o]));
-                ov.SetDisplay(p + "_STBY", Freq(v[o + 1]));
+                // (mesurat al Fenix) amb NAV: ADF en desenes d'Hz (35000 = 350.0); VOR / ILS amb la pantalla STBY en mode rumb
+                // (valor de 0 a 359) es mostra "C-xxx"
+                bool lit(int i) => v[o + 4 + i] > 0.5;   // ordre de FenixRmpLights: 6 NAV, 7 VOR, 8 ILS, 10 ADF
+                bool navOn = lit(6), adf = navOn && lit(10), vorIls = navOn && (lit(7) || lit(8));
+                static string Adf(double x) => x <= 0 ? "" : (x / 100.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+                string act = adf ? Adf(v[o]) : Freq(v[o]);
+                double sbv = v[o + 1];
+                string sby = adf ? Adf(sbv) : vorIls && sbv >= 0 && sbv < 1000 ? $"C-{(int)Math.Round(sbv):000}" : Freq(sbv);
+                ov.SetDisplay(p + "_ACTIVE", act);
+                ov.SetDisplay(p + "_STBY", sby);
                 ov.SetPosition(p + "_ON_OFF", v[o + 2] > 0.5 ? 0 : 1);          // app 0 = ON (amunt)
                 ov.SetPosition(p + "_NAV_GUARD", v[o + 3] > 0.5 ? 1 : 0);       // 1 = tapa oberta
                 ov.SetKeyHidden(p + "_LOAD", true);                             // (LOAD només el té el FBW)
@@ -589,6 +597,15 @@ namespace SimConnect3
                     // finestra acabada de treure: les primeres captures encara poden ser la cabina o el cel de darrere (amb
                     // "cel" i "terra" semblaria l'ISIS i aniria a parar al forat de l'STBY): s'espera 2 s abans de mirar-la
                     if (!placed && _fxSeen.TryGetValue(h, out var seen) && (now - seen.t).TotalSeconds < 2) continue;
+                    // finestra massa petita per reconèixer-la (p.ex. MSFS la torna a obrir on era l'últim cop, al forat de l'STBY):
+                    // es fa gran i es mira al cap de 2 s. També les preses per MCDU (no es col·loquen mai i quedarien encallades)
+                    if ((!placed || cur == FxMcduSlot || cur == FxMcdu2Slot) && FxTooSmall(h))
+                    {
+                        FxGrow(h);
+                        if (placed) _fxSlots.Remove(h);
+                        _fxSeen[h] = (now, _fxSeq++);
+                        continue;
+                    }
                     int kind;
                     using (var bmp = XPlaneWindows.Capture(h)) kind = bmp == null ? -1 : ClassifyFenix(bmp);
                     if (kind < 0) continue;
@@ -660,6 +677,14 @@ namespace SimConnect3
             // (l'avís només compta les 4 pantalles principals; l'ISIS és opcional)
             UpdatePopoutMessage(4 - _fxSlots.Values.Count(s => s < 4), 4, _msfsSince, ref _fxPopoutMsgShown, FenixPopoutText);
         }
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h, out FxRect r);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+        [StructLayout(LayoutKind.Sequential)] struct FxRect { public int Left, Top, Right, Bottom; }
+        /// <summary>Finestra massa petita per reconèixer la pantalla (menys de 450 px físics d'amplada o d'alçada).</summary>
+        static bool FxTooSmall(IntPtr h) => GetClientRect(h, out var r) && (r.Right - r.Left < 450 || r.Bottom - r.Top < 450);
+        /// <summary>Fa la finestra gran (760 × 760) sense moure-la, perquè es pugui reconèixer.</summary>
+        static void FxGrow(IntPtr h) { try { SetWindowPos(h, IntPtr.Zero, 0, 0, 760, 760, 0x0002 | 0x0004 | 0x0010); } catch { } }   // NOMOVE | NOZORDER | NOACTIVATE
+
         /// <summary>"Forats" de les MCDU del pedestal (5 esquerra, 6 dreta): fora dels 5 vidres del panell principal.</summary>
         private const int FxMcduSlot = 5, FxMcdu2Slot = 6;
 

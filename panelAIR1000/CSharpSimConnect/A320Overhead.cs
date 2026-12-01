@@ -2891,7 +2891,7 @@ namespace panelAIR1000
         {
             ['0'] = "abcdef", ['1'] = "bc", ['2'] = "abged", ['3'] = "abgcd", ['4'] = "fgbc", ['5'] = "afgcd",
             ['6'] = "afgedc", ['7'] = "abc", ['8'] = "abcdefg", ['9'] = "abcdfg", ['-'] = "g", [' '] = "",
-            ['S'] = "afgcd", ['t'] = "fged", ['d'] = "bcdeg", ['o'] = "cdeg", ['L'] = "fed", ['r'] = "eg", ['a'] = "abcdeg", ['A'] = "abcefg"
+            ['S'] = "afgcd", ['t'] = "fged", ['d'] = "bcdeg", ['o'] = "cdeg", ['L'] = "fed", ['r'] = "eg", ['a'] = "abcdeg", ['A'] = "abcefg", ['C'] = "afed"
         };
         public OhSeg7(string id, RectangleF r, string text, int cells, string suffix)
         {
@@ -4937,7 +4937,7 @@ namespace panelAIR1000
             InvalidateButtons();
         }
 
-        void InvalidateButtons() { Invalidate(Rectangle.Inflate(AllBtnsRect, 16, 16)); Invalidate(Rectangle.Inflate(AreasRect, 6, 6)); }
+        void InvalidateButtons() { foreach (var gr in BtnGroups) Invalidate(Rectangle.Inflate(gr, 16, 16)); Invalidate(Rectangle.Inflate(AreasRect, 6, 6)); }
 
         /// <summary>(capa) S'obre amb la línia de tall a la vora de dalt de la pantalla.</summary>
         void OpenAtCut()
@@ -5036,7 +5036,7 @@ namespace panelAIR1000
             rg.Intersect(ClientRectangle);
             if (Parent is A320OverheadControl main && !_isMcduMod)
             {
-                rg.Exclude(Rectangle.Inflate(main.AllBtnsRect, 12, 12));
+                foreach (var gr in main.BtnGroups) rg.Exclude(Rectangle.Inflate(gr, 12, 12));
             }
             var old = Region;
             Region = rg;
@@ -5655,24 +5655,26 @@ namespace panelAIR1000
         //  - mòduls que s'afegeixen al panell principal: TH | MCDU
         //  - capes que pugen o baixen i el tapen: OVHD | PED, amb el seu zoom − | + a sota
         // (posicions fixes: les desades d'abans, d'un sol botó, ja no s'apliquen)
-        Point DefaultThPos => BtnPos(3600, 1800);
-        Point DefaultMcduPos => BtnPos(3692, 1800);
-        Point DefaultMinusPos => BtnPos(3600, 2000);
-        Point DefaultPlusPos => BtnPos(3692, 2000);
+        // (Pere 2026-12-01) mòduls a la cantonada de baix a l'esquerra, d'esquerra a dreta: SPD BRK, FLAP, TH, MCDU;
+        // capes a la cantonada de baix a la dreta, de baix a dalt: PED, −, +, OVHD
+        Point DefaultThPos => BtnPos(200, 2060);
+        Point DefaultMcduPos => BtnPos(290, 2060);
+        Point DefaultMinusPos => BtnPos(3740, 1970);
+        Point DefaultPlusPos => BtnPos(3740, 1880);
         Rectangle ThRect => new(DefaultThPos, new Size(ZoomBtnSize, ZoomBtnSize));
         Rectangle McduRect => new(DefaultMcduPos, new Size(ZoomBtnSize, ZoomBtnSize));
         // botó FLAP (mòdul de flaps), a l'esquerra del TH
-        Point DefaultFlapPos => BtnPos(3508, 1800);
+        Point DefaultFlapPos => BtnPos(110, 2060);
         Rectangle FlapRect => new(DefaultFlapPos, new Size(ZoomBtnSize, ZoomBtnSize));
         // botó SPD BRK (mòdul d'speed brake), a l'esquerra del FLAP
-        Point DefaultSbPos => BtnPos(3416, 1800);
+        Point DefaultSbPos => BtnPos(20, 2060);
         Rectangle SbRect => new(DefaultSbPos, new Size(ZoomBtnSize, ZoomBtnSize));
         Rectangle ModulesGroupRect => Rectangle.Inflate(Rectangle.Union(Rectangle.Union(Rectangle.Union(SbRect, FlapRect), ThRect), McduRect), 9, 9);
         Rectangle LayersGroupRect => Rectangle.Inflate(Rectangle.Union(Rectangle.Union(PageRect, PedRect), Rectangle.Union(MinusRect, PlusRect)), 9, 9);
         /// <summary>Posició del botó TH (null = sota d'OVHD).</summary>
         public Point? ThLocation { get; set; }
         // botó PED (pedestal), just a sota de TH
-        Point DefaultPedPos => BtnPos(3692, 1910);
+        Point DefaultPedPos => BtnPos(3740, 2060);
         Rectangle PedRect => new(DefaultPedPos, new Size(ZoomBtnSize, ZoomBtnSize));
         /// <summary>Posició del botó PED (null = sota de TH).</summary>
         public Point? PedLocation { get; set; }
@@ -5872,7 +5874,7 @@ namespace panelAIR1000
         public event Action<bool>? ThrottleVisibleChanged;
         Rectangle PlusRect => new(DefaultPlusPos, new Size(ZoomBtnSize, ZoomBtnSize));
         Rectangle MinusRect => new(DefaultMinusPos, new Size(ZoomBtnSize, ZoomBtnSize));
-        Point DefaultPagePos => BtnPos(3600, 1910);
+        Point DefaultPagePos => BtnPos(3740, 1790);
         Rectangle PageRect => new(DefaultPagePos, new Size(ZoomBtnSize, ZoomBtnSize));
         // botó taronja "mostrar àrees clicables" (com el de la banda G1000): cantonada de dalt a l'esquerra
         Point DefaultAreasPos => BtnPos(24, 48);
@@ -5894,6 +5896,8 @@ namespace panelAIR1000
         static readonly Color AreasColor = Color.White;
         Rectangle BtnRect(int b) => b == 1 ? PlusRect : b == 2 ? MinusRect : b == 4 ? AreasRect : b == 5 ? ThRect : b == 6 ? PedRect : b == 7 ? McduRect : b == 8 ? AuxRect : b == 9 ? FlapRect : b == 10 ? SbRect : PageRect;
         Rectangle AllBtnsRect => Rectangle.Union(ModulesGroupRect, LayersGroupRect);
+        /// <summary>Els dos grups de botons per separat (ara són a les dues cantonades de baix: no se n'ha de fer la unió).</summary>
+        IEnumerable<Rectangle> BtnGroups { get { yield return ModulesGroupRect; yield return LayersGroupRect; } }
 
         /// <summary>Posició dels botons de zoom (null = posició per defecte a baix a la dreta).</summary>
         public Point? PlusLocation { get; set; }
@@ -6063,7 +6067,7 @@ namespace panelAIR1000
 void DrawZoomButtons(Graphics g, Rectangle clip)
         {
             if (_isOverlay) return;
-            if (!Rectangle.Inflate(AllBtnsRect, 16, 16).IntersectsWith(clip)) return;
+            if (!BtnGroups.Any(gr => Rectangle.Inflate(gr, 16, 16).IntersectsWith(clip))) return;
             var oldMode = g.SmoothingMode;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             var oldHint = g.TextRenderingHint;
@@ -6096,7 +6100,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             }
             Module(ThRect, "TH", _throttleShown, _btnPressed == 5, 0.30f);
             Module(FlapRect, "FLAP", _flapShown, _btnPressed == 9, 0.24f);
-            Module(SbRect, "SPD BRK", _sbShown, _btnPressed == 10, 0.15f);
+            Module(SbRect, "SPD\nBRK", _sbShown, _btnPressed == 10, 0.2f);   // (dues línies)
             Module(McduRect, "MCDU", McduModOpen, _btnPressed == 7, 0.22f);
 
             // ── grup de capes (OVHD, PED) amb el seu zoom − / +: marc discontinu, botons quadrats ──
@@ -6399,7 +6403,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                 // Es repinta tota la franja vertical de cada botó (de dalt a baix): qualsevol còpia
                 // desplaçada, d'aquest pas o d'un d'anterior, queda esborrada.
                 if (!_isOverlay)
-                    foreach (var zr in new[] { AllBtnsRect })
+                    foreach (var zr in BtnGroups)
                         Invalidate(new Rectangle(zr.X - 3, 0, zr.Width + 6, Height));
             }
             else Invalidate();
@@ -6571,7 +6575,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             {
                 int b = _btnPressed;
                 _btnPressed = 0;
-                Invalidate(Rectangle.Inflate(AllBtnsRect, 16, 16)); Invalidate(Rectangle.Inflate(AreasRect, 6, 6)); Invalidate(Rectangle.Inflate(AuxRect, 6, 6));
+                foreach (var gr in BtnGroups) Invalidate(Rectangle.Inflate(gr, 16, 16)); Invalidate(Rectangle.Inflate(AreasRect, 6, 6)); Invalidate(Rectangle.Inflate(AuxRect, 6, 6));
                 if (ZoomButtonAt(e.Location) == b)
                 {
                     if (b == 4) CornerClick(4);

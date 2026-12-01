@@ -270,6 +270,7 @@ namespace SimConnect3
             foreach (var p in PosMap) yield return p.dataref;
             foreach (var l in LegendMap) yield return l.dataref;
             foreach (var n in ClockReads) yield return n;
+            foreach (var n in RmpReads) yield return n;
         }
 
         /// <summary>true = hi ha un ToLiss carregat a X-Plane i l'enllaç està connectat.</summary>
@@ -339,7 +340,7 @@ namespace SimConnect3
         /// <summary>Una sessió amb el ToLiss carregat: resol IDs, se subscriu i escolta fins que es tanca o canvia l'avió.</summary>
         async Task SessionAsync(CancellationToken ct)
         {
-            _cmdIds.Clear(); _drIds.Clear(); _drNames.Clear(); _values.Clear(); _lastBaro = null; _lastFcu = null; _lastAltStep = null; _lastLights.Clear(); _lastPos.Clear(); _lastThr = null; _lastLegends.Clear(); _lastClock = null; _lastGear = null; _lastBrakes = null; _pendingIsiRot = null; _lastTail = null; _lastTrim = null; _trimTarget = null; _lastFlaps = null;
+            _cmdIds.Clear(); _drIds.Clear(); _drNames.Clear(); _values.Clear(); _lastBaro = null; _lastFcu = null; _lastAltStep = null; _lastLights.Clear(); _lastPos.Clear(); _lastThr = null; _lastLegends.Clear(); _lastClock = null; _lastGear = null; _lastBrakes = null; _pendingIsiRot = null; _lastTail = null; _lastTrim = null; _trimTarget = null; _lastFlaps = null; _lastDisp.Clear();
             foreach (var name in AllReads())
                 if (!_drIds.ContainsKey(name) && await LookupId("datarefs", name, ct) is long id) { _drIds[name] = id; _drNames[id] = name; }
             foreach (var w in WriteMap.Values)
@@ -443,7 +444,7 @@ namespace SimConnect3
                 if (cr.IsSuccessStatusCode)
                 {
                     using var cdoc = JsonDocument.Parse(await cr.Content.ReadAsByteArrayAsync(ct));
-                    var want = new HashSet<string>(McduCmdMap.Values);
+                    var want = new HashSet<string>(McduCmdMap.Values); want.UnionWith(RmpCmdMap.Values);
                     if (cdoc.RootElement.TryGetProperty("data", out var carr) && carr.ValueKind == JsonValueKind.Array)
                         foreach (var e in carr.EnumerateArray())
                         {
@@ -560,6 +561,7 @@ namespace SimConnect3
                     if (max > double.MinValue) lock (_values) _values[name] = max;
                     continue;
                 }
+                if (HandleRmp(name, v)) continue;
                 if (name == TailDr)
                 {
                     // text en base64 (bytes acabats en zeros)
@@ -573,8 +575,114 @@ namespace SimConnect3
                 if (v.ValueKind == JsonValueKind.Array) { if (v.GetArrayLength() == 0) continue; v = v[0]; }
                 if (v.ValueKind == JsonValueKind.Number) lock (_values) _values[name] = v.GetDouble();
             }
-            lock (_values) { PublishBaro(); PublishFcu(); PublishLights(); PublishPositions(); PublishLegends(); PublishClock(); PublishGear(); PublishTrim(); PublishFlaps(); }
+            lock (_values) { PublishBaro(); PublishFcu(); PublishLights(); PublishPositions(); PublishLegends(); PublishClock(); PublishGear(); PublishTrim(); PublishFlaps(); PublishRmp(); }
             if (mcduDirty[0] || mcduDirty[1]) PublishMcdu(mcduDirty);
+        }
+
+        // ── RMP del ToLiss (provat al ToLiss 2026-12-01) ──
+        //  Pantalles: AirbusFBW/RMPn/ActiveWindowString i StandbyWindowString (text ja fet: "118.655", " dAtA ", " C/000", "  1050").
+        //  Llums AirbusFBW/RMPnLights: [1] VHF1 [2] VHF2 [3] VHF3 [4] HF1 [5] HF2 [6] AM [7] VOR [8] ILS [9] MLS [10] ADF [11] BFO
+        //  [12] SEL [13] NAV. Interruptor AirbusFBW/RMPnSwitch (1 = ON), tapa del NAV ckpt/radio/n/radioNavCover (1 = oberta).
+        //  Ordres: VHF1Capt … AMCapt (RMP1) / …Co (RMP2), RMPn/BackupNav(VOR|ILS|ADF|BFO)Press, RMPSwapCapt / Co,
+        //  RMPnFreqUp/Down Lrg / Sml.
+        static readonly string[] RmpReads =
+        {
+            "AirbusFBW/RMP1Switch", "AirbusFBW/RMP2Switch", "ckpt/radio/1/radioNavCover", "ckpt/radio/2/radioNavCover",
+            "AirbusFBW/RMP1Lights", "AirbusFBW/RMP2Lights",
+            "AirbusFBW/RMP1/ActiveWindowString", "AirbusFBW/RMP1/StandbyWindowString",
+            "AirbusFBW/RMP2/ActiveWindowString", "AirbusFBW/RMP2/StandbyWindowString",
+        };
+        static readonly string[] RmpLightKeys = { "", "VHF1", "VHF2", "VHF3", "HF1", "HF2", "AM", "VOR", "ILS", "MLS", "ADF", "BFO", "SEL", "NAV" };
+        static readonly Dictionary<string, string> RmpCmdMap = BuildRmpCmdMap();
+        static Dictionary<string, string> BuildRmpCmdMap()
+        {
+            var m = new Dictionary<string, string>();
+            for (int u = 1; u <= 2; u++)
+            {
+                string p = $"PED_RMP{u}_", s = u == 1 ? "Capt" : "Co";
+                foreach (var k in new[] { "VHF1", "VHF2", "VHF3", "HF1", "HF2", "AM" }) m[p + k + "|PUSH"] = $"AirbusFBW/{k}{s}";
+                m[p + "NAV|PUSH"] = $"AirbusFBW/RMP{u}/BackupNavPress";
+                foreach (var k in new[] { "VOR", "ILS", "ADF", "BFO" }) m[p + k + "|PUSH"] = $"AirbusFBW/RMP{u}/BackupNav{k}Press";
+                m[p + "XFER|PUSH"] = $"AirbusFBW/RMPSwap{s}";
+                m[p + "TUNING_KNOB|INC"] = $"AirbusFBW/RMP{u}FreqUpLrg"; m[p + "TUNING_KNOB|DEC"] = $"AirbusFBW/RMP{u}FreqDownLrg";
+                m[p + "TUNING_KNOB|INC_FINE"] = $"AirbusFBW/RMP{u}FreqUpSml"; m[p + "TUNING_KNOB|DEC_FINE"] = $"AirbusFBW/RMP{u}FreqDownSml";
+            }
+            return m;
+        }
+        /// <summary>Text d'una pantalla (p.ex. PED_RMP1_ACTIVE) (al fil de la interfície).</summary>
+        public event Action<string, string>? DisplayChanged;
+        readonly Dictionary<string, string> _lastDisp = new();
+
+        /// <summary>Pantalles i llums de l'RMP (true si el dataref era de l'RMP).</summary>
+        bool HandleRmp(string name, JsonElement v)
+        {
+            if (!name.StartsWith("AirbusFBW/RMP")) return false;
+            int u = name.Length > 13 && (name[13] == '1' || name[13] == '2') ? name[13] - '0' : 0;
+            if (u == 0) return false;
+            string p = $"PED_RMP{u}_";
+            if (name.EndsWith("WindowString"))
+            {
+                if (v.ValueKind != JsonValueKind.String) return true;
+                string t;
+                try { t = Encoding.ASCII.GetString(Convert.FromBase64String(v.GetString() ?? "")).Split('\0')[0].Trim().Replace('/', '-'); }
+                catch { return true; }
+                string id = p + (name.Contains("Active") ? "ACTIVE" : "STBY");
+                lock (_values) { if (_lastDisp.TryGetValue(id, out var old) && old == t) return true; _lastDisp[id] = t; }
+                Post(() => DisplayChanged?.Invoke(id, t));
+                return true;
+            }
+            if (name.EndsWith("Lights"))
+            {
+                if (v.ValueKind != JsonValueKind.Array) return true;
+                int n = Math.Min(v.GetArrayLength(), RmpLightKeys.Length);
+                for (int i = 1; i < n; i++)
+                {
+                    if (v[i].ValueKind != JsonValueKind.Number) continue;
+                    string id = p + RmpLightKeys[i]; bool on = v[i].GetDouble() > 0.5;
+                    lock (_values) { if (_lastLights.TryGetValue(id, out var was) && was == on) continue; _lastLights[id] = on; }
+                    Post(() => LightChanged?.Invoke(id, on));
+                }
+                return true;
+            }
+            return false;   // (RMPnSwitch: valor numèric normal)
+        }
+
+        void PublishRmp()
+        {
+            for (int u = 1; u <= 2; u++)
+            {
+                string p = $"PED_RMP{u}_";
+                foreach (var (dr, id, val) in new[] { ($"AirbusFBW/RMP{u}Switch", p + "ON_OFF", 0), ($"ckpt/radio/{u}/radioNavCover", p + "NAV_GUARD", 1) })
+                {
+                    if (!_values.TryGetValue(dr, out var x)) continue;
+                    int idx = id.EndsWith("ON_OFF") ? (x > 0.5 ? 0 : 1) : (x > 0.5 ? 1 : 0);   // app: ON_OFF 0 = ON; tapa 1 = oberta
+                    if (_lastPos.TryGetValue(id, out var was) && was == idx) continue;
+                    _lastPos[id] = idx;
+                    Post(() => PositionChanged?.Invoke(id, idx));
+                }
+            }
+        }
+
+        /// <summary>Ordre de l'RMP cap al ToLiss. Retorna true si l'ha gestionada.</summary>
+        bool SendRmp(string id, string cmd)
+        {
+            int u = id.Length > 7 ? id[7] - '0' : 0;
+            if (u != 1 && u != 2) return false;
+            string p = $"PED_RMP{u}_";
+            void SetDr(string dr, double val)
+            {
+                if (_drIds.TryGetValue(dr, out var did))
+                    _ = SendAsync(new { req_id = NextReq(), type = "dataref_set_values", @params = new { datarefs = new[] { new { id = did, value = val } } } });
+            }
+            if (id == p + "ON_OFF" && cmd.StartsWith("POS:") && int.TryParse(cmd.AsSpan(4), out var pp)) { lock (_values) _lastPos[id] = pp; SetDr($"AirbusFBW/RMP{u}Switch", pp == 0 ? 1 : 0); return true; }
+            if (id == p + "NAV_GUARD") { int o = cmd == "OPEN" ? 1 : 0; lock (_values) _lastPos[id] = o; SetDr($"ckpt/radio/{u}/radioNavCover", o); return true; }
+            if (RmpCmdMap.TryGetValue(id + "|" + cmd, out var c))
+            {
+                if (_cmdIds.TryGetValue(c, out var cid))
+                    _ = SendAsync(new { req_id = NextReq(), type = "command_set_is_active", @params = new { commands = new[] { new { id = cid, is_active = true, duration = 0.1 } } } });
+                return true;
+            }
+            return id.StartsWith(p);   // (p.ex. la tecla MLS / GLS: el ToLiss no en té ordre)
         }
 
         void PublishFlaps()
@@ -715,6 +823,8 @@ namespace SimConnect3
         public void SendCommand(string id, string cmd)
         {
             if (!A320Loaded || _ws == null) return;
+            // RMP abans que res (el bloc general de "POS:n" acaba sempre amb return i l'interruptor ON/OFF no hi arribava)
+            if (id.StartsWith("PED_RMP") && SendRmp(id, cmd)) return;
             if (id == "MIP_BARO" && (cmd == "INC" || cmd == "DEC") && TryBaroHpaStep(cmd == "INC" ? 1 : -1)) return;
             // pom del baròmetre de l'ISIS: AirbusFBW/ISISetSelRotation és un comptador (cada pas, ±1; comprovat al ToLiss)
             if (id == "MIP_ISIS_BARO" && (cmd == "INC" || cmd == "DEC"))

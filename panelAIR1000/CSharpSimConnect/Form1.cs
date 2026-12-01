@@ -963,6 +963,7 @@ namespace SimConnect3
         private (string chr, string utc, string et)? _xpClock;          // pantalles del rellotge des d'X-Plane
         private bool? _xpGear;                                          // palanca del tren des d'X-Plane
         private float? _xpTrim;                                         // trim de profunditat des d'X-Plane (graus, + UP)
+        private readonly Dictionary<string, string> _xpDisp = new();    // pantalles (RMP) des d'X-Plane
         private (float a, float l, float r)? _xpBrakes;                  // indicador ACCU / BRAKES des d'X-Plane
         private readonly panelAIR1000.McduScreen?[] _xpMcdu = new panelAIR1000.McduScreen?[2];   // pantalles de les MCDU des d'X-Plane
         private panelAIR1000.FenixMcduLink? _fxMcdu;                       // MCDU del Fenix (servidor GraphQL, port 8083)
@@ -5368,6 +5369,8 @@ namespace SimConnect3
             _xp.ClockChanged += (c, u, e) => { _xpClock = (c, u, e); _a320Overhead?.SetClock(c, u, e); };
             _xp.GearChanged += d => { _xpGear = d; _a320Overhead?.SetGearLever(d); };
             _xp.TrimChanged += t => { _xpTrim = t; _a320Overhead?.SetTrim(t); };
+            _xp.DisplayChanged += (id, t) => { _xpDisp[id] = t; _a320Overhead?.SetDisplay(id, t); };   // pantalles de l'RMP
+            _xp.A320Changed += on => { if (!on) _xpDisp.Clear(); };
             _xp.A320Changed += on => { if (!on) _xpTrim = null; };
             // la tecla LOAD de l'RMP només la té el FBW
             _xp.A320Changed += on => { if (on) { _a320Overhead?.SetKeyHidden("PED_RMP1_LOAD", true); _a320Overhead?.SetKeyHidden("PED_RMP2_LOAD", true); foreach (var rp in new[] { "PED_RMP1", "PED_RMP2" }) { _a320Overhead?.SetKeyLabel(rp + "_ADF", "ADF"); _a320Overhead?.SetKeyLabel(rp + "_BFO", "BFO"); } } };
@@ -6560,6 +6563,7 @@ namespace SimConnect3
                         if (_xpClock is var (xc, xu, xe)) _a320Overhead.SetClock(xc, xu, xe);
                         if (_xpGear is bool xg) _a320Overhead.SetGearLever(xg);
                         if (_xpTrim is float xt) _a320Overhead.SetTrim(xt);
+                        foreach (var kv in _xpDisp) _a320Overhead.SetDisplay(kv.Key, kv.Value);
                         if (_xpBrakes is var (xba, xbl, xbr)) _a320Overhead.SetBrakeGauge(xba, xbl, xbr);
                         if (_xpReg != null) _a320Overhead.SetRegistration(_xpReg);
                         for (int u = 0; u < 2; u++) if (_xpMcdu[u] is panelAIR1000.McduScreen ms) _a320Overhead.SetMcdu(u + 1, ms);
