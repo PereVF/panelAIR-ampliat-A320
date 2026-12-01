@@ -15,6 +15,8 @@ namespace panelAIR1000
 
     public sealed partial class A320OverheadControl
     {
+        /// <summary>(prova, disseny de l'RMP nou) true = es dibuixa l'RMP nou; l'app encara fa servir l'antic.</summary>
+        internal static bool RmpV2 = true;   // (Pere 2026-12-01: aprovat, ja és el de l'app)
         const float PedK = 0.625f;
         /// <summary>Escala de px de referència a unitats lògiques (per als elements del pedestal).</summary>
         public const float PedKPublic = PedK;
@@ -321,6 +323,7 @@ namespace panelAIR1000
             // ═══════════════ RMP ═══════════════
             void Rmp(string p, float dx, string act, string stby)
             {
+                if (RmpV2) { RmpNew(p, dx, act, stby); return; }
                 Pp(62 + dx, 866, 595 + dx, 1182, Y(915, 1130), Y(915, 1130));
                 Lb("ACTIVE", 190 + dx, 888, 15f); Lb("STBY/CRS", 452 + dx, 888, 15f);
                 Seg(p + "_ACTIVE", (118 + dx) * k, 906 * k, 152 * k, 48 * k, act, 6);
@@ -329,6 +332,7 @@ namespace panelAIR1000
                 Seg(p + "_STBY", (383 + dx) * k, 906 * k, 152 * k, 48 * k, stby, 6);
                 xf.OnChange = _ =>
                 {
+                    if (SimDriven) return;   // amb simulador, el canvi el fa l'avió (si no, la pantalla rebota)
                     var a = (OhSeg7)_byId[p + "_ACTIVE"]; var s = (OhSeg7)_byId[p + "_STBY"];
                     string t = a.Text; SetDisplay(p + "_ACTIVE", s.Text); SetDisplay(p + "_STBY", t);
                 };
@@ -357,6 +361,75 @@ namespace panelAIR1000
                 RKey(p + "_BFO", 468, 1144, "BFO", null);
                 Lb("ON", 532 + dx, 1110, 9f); Lb("OFF", 532 + dx, 1166, 9f);
                 TogS(p + "_ON_OFF", (532 + dx) * k, 1138 * k, 2, 0, ToggleStyle.Bat, 10f);
+            }
+            // RMP nou (disseny de Pere): rètols més petits, pantalles més amunt, LED en triangle a sobre de cada tecla, SEL com a
+            // indicació, rotatiu doble estriat, fila de NAV … BFO més avall i tapa a la tecla NAV
+            void RmpNew(string p, float dx, string act, string stby)
+            {
+                Pp(62 + dx, 866, 595 + dx, 1182, Y(915, 1130), Y(915, 1130));
+                Lb("ACTIVE", 190 + dx, 884, 11f); Lb("STBY/CRS", 452 + dx, 884, 11f);
+                Seg(p + "_ACTIVE", (118 + dx) * k, 896 * k, 152 * k, 48 * k, act, 6);
+                var xf = Key(p + "_XFER", (304.5f + dx) * k, 902 * k, 44 * k, 36 * k, "");   // (centrada entre les dues pantalles: 270 … 383)   // més petita, una fletxa amb dues puntes (Pere: +10% ample, -10% alt)
+                xf.ArrowDouble = true;
+                xf.Arrows = true; xf.Momentary = true;
+                Seg(p + "_STBY", (383 + dx) * k, 896 * k, 152 * k, 48 * k, stby, 6);
+                xf.OnChange = _ =>
+                {
+                    if (SimDriven) return;   // amb simulador, el canvi el fa l'avió (si no, la pantalla rebota)
+                    var a = (OhSeg7)_byId[p + "_ACTIVE"]; var s = (OhSeg7)_byId[p + "_STBY"];
+                    string t = a.Text; SetDisplay(p + "_ACTIVE", s.Text); SetDisplay(p + "_STBY", t);
+                };
+                OhKey RKey(string id, float cx, float cy, string label, string? group, bool on = false)
+                {
+                    // (Pere) un 10% més altes només cap amunt (la vora de baix no es mou), cantonades amb la meitat de radi, i tot
+                    // (tecles, triangles i SEL) pujat l'alçada d'un triangle (7 px de referència)
+                    const float up = 7f, hh = 32 * 1.1f;
+                    var kk = PK(id, cx + dx, cy + 16 - hh / 2 - up, 58, hh, label, null, 12f, false);
+                    kk.CornerR = 1.25f;
+                    kk.LedTri = true; kk.Group = group; kk.On = on;
+                    return kk;
+                }
+                RKey(p + "_VHF1", 117, 1004, "VHF1", p + "COM", true);
+                RKey(p + "_VHF2", 186, 1004, "VHF2", p + "COM");
+                RKey(p + "_VHF3", 259, 1004, "VHF3", p + "COM");
+                // LOAD (només el FBW el té): a la dreta de VHF3; amagada fins que es carrega el FBW
+                if (RmpV2) RKey(p + "_LOAD", 328, 1004, "LOAD", null).Hidden = true;
+                RKey(p + "_HF1", 117, 1064, "HF1", p + "COM");
+                Add(new OhSelInd(p + "_SEL", (186 + dx) * k, (1058 - 7) * k, 9.5f));
+                RKey(p + "_HF2", 259, 1064, "HF2", p + "COM");
+                RKey(p + "_AM", 328, 1064, "AM", null);
+                float[] dk = new float[12];
+                for (int i = 0; i < 12; i++) dk[i] = i * 30f;
+                // (Pere) mogut cap a la dreta un 20% del diàmetre de l'anell gran (0,4 · 34 = 13,6 → 21,8 px de referència) perquè les
+                // zones no toquin la tecla AM. Quatre zones a partir del centre: a dalt − / + dels enters (més grans), a baix
+                // − / + dels decimals.
+                var tk = Kn(p + "_TUNING_KNOB", 428 + 0.4f * 34f / k + dx, 1036, 34f, 0, dk, KnobStyle.Dual);
+                tk.Wrap = true; tk.DualZones = true;
+                // sense simulador, la pantalla STBY canvia sola: enters 118 … 136, decimals de 0,025 en 0,025
+                tk.OnStep = (dir, fine) =>
+                {
+                    if (SimDriven || _byId.GetValueOrDefault(p + "_STBY") is not OhSeg7 sd) return;
+                    if (!double.TryParse(sd.Text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double fq)) return;
+                    int mhz = (int)Math.Floor(fq), khz = (int)Math.Round((fq - mhz) * 1000);
+                    if (fine) khz = ((khz + dir * 25) % 1000 + 1000) % 1000;
+                    else mhz = 118 + ((mhz - 118 + dir) % 19 + 19) % 19;
+                    SetDisplay(p + "_STBY", $"{mhz}.{khz:000}");
+                };
+                _silk.Add(new OhTitle("STBY NAV", (316 + dx) * k, 1112 * k, (110 + dx) * k, (500 + dx) * k, 9f));
+                var nav = RKey(p + "_NAV", 137, 1160, "NAV", null);
+                RKey(p + "_VOR", 205, 1160, "VOR", p + "NAV");
+                RKey(p + "_ILS", 270, 1160, "LS", p + "NAV");
+                RKey(p + "_MLS", 337, 1160, "GLS", p + "NAV");
+                RKey(p + "_ADF", 402, 1160, "ADF", p + "NAV");
+                RKey(p + "_BFO", 468, 1160, "BFO", null);
+                // tapa de la tecla NAV (es pot obrir i tancar)
+                // la tapa cobreix la tecla i el seu LED de sobre
+                // (oberta uns 115°: no tant com les de l'overhead, perquè no tapi la tecla HF1 de sobre)
+                var ng = Guarded(nav, Color.FromArgb(150, 158, 166), 40);
+                ng.Cover = RectangleF.FromLTRB(nav.Bounds.X, nav.Bounds.Y - 11, nav.Bounds.Right, nav.Bounds.Bottom);
+                ng.OpenDeg = 115f;   // (Pere: oberta uns 115°)
+                Lb("ON", 532 + dx, 1108, 9f); Lb("OFF", 532 + dx, 1170, 9f);
+                TogS(p + "_ON_OFF", (532 + dx) * k, 1140 * k, 2, 0, ToggleStyle.Bat, 10f);
             }
             Rmp("PED_RMP1", 0, "123.750", "132.500");
             Rmp("PED_RMP2", 1334, "122.500", "132.750");

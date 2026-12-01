@@ -25,6 +25,8 @@ namespace SimConnect3
         public bool A320SpeedBrakeVisible { get; set; } = false;
         /// <summary>A320: rectangle del mòdul SPEED BRAKE al panell principal [x, y, w, h]; null = per defecte.</summary>
         public float[]? A320SpeedBrakeBox { get; set; }
+        /// <summary>A320: rectangle del TH al panell principal [x, y, w, h] (F12); null = per defecte.</summary>
+        public float[]? A320ThBox { get; set; }
         /// <summary>A320: en tocar un rotatiu se'n mostren les zones de toc (menú AUX, OPTIONS). Per defecte sí.</summary>
         public bool A320KnobZones { get; set; } = true;
 

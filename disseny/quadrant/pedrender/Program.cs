@@ -11,6 +11,7 @@ var t = typeof(panelAIR1000.A320OverheadControl);
 var ctor = t.GetConstructor(BindingFlags.NonPublic | BindingFlags.Instance, null, new[] { typeof(bool), typeof(bool), typeof(bool) }, null)!;
 // (prova) args[2] = "main": panell principal amb el TH visible, en lloc del pedestal
 bool mainPanel = args.Length > 2 && args[2] == "main";
+if (Environment.GetEnvironmentVariable("PEDR_RMPV2") == "1") t.GetField("RmpV2", BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null, true);
 var c = (Control)ctor.Invoke(new object[] { !mainPanel, !mainPanel, false });
 if (mainPanel) t.GetProperty("ThrottleVisible")!.SetValue(c, true);
 if (mainPanel) t.GetProperty("FlapsVisible")?.SetValue(c, true);

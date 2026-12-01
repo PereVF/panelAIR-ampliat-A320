@@ -254,6 +254,7 @@ namespace SimConnect3
             simconnect.RequestDataOnSimObject((REQUESTS)MsfsRegReq, regDef, SimConnect.SIMCONNECT_OBJECT_ID_USER,
                 SIMCONNECT_PERIOD.SECOND, SIMCONNECT_DATA_REQUEST_FLAG.CHANGED, 0, 0, 0);
 
+            RegisterMsfsRmp();
             // (calibratge del trim, PROVISIONAL) candidates de la posició del trim de profunditat; cada canvi va al registre
             var trimDef = (DEFINITIONS)MsfsTrimDef;
             foreach (var (name, unit) in MsfsTrimCand) simconnect.AddToDataDefinition(trimDef, name, unit, SIMCONNECT_DATATYPE.FLOAT64, 0.001f, SimConnect.SIMCONNECT_UNUSED);
@@ -313,6 +314,140 @@ namespace SimConnect3
             if (IsA320FBW()) _a320Overhead?.SetTrim((float)v[0]);
         }
 
+        // ── RMP del FBW (rmp.js i A32NX_Interior_RMP.xml del FBW instal·lat, 2026-12-01) ──
+        //  Mode triat L:A32NX_RMP_<L|R>_SELECTED_MODE: 1 VHF1, 2 VHF2, 3 VHF3, 4 HF1, 5 HF2, 11 AM, 6 VOR, 7 ILS, 8 GLS, 9 MLS,
+        //  10 ADF; NAV: L:A32NX_RMP_<s>_NAV_BUTTON_SELECTED; interruptor L:A32NX_RMP_<s>_TOGGLE_SWITCH.
+        //  Freqüències (Hz) en mode VHF n: activa = A:COM ACTIVE FREQUENCY:n; en espera = A:COM STANDBY FREQUENCY:n si és la
+        //  ràdio pròpia del costat (L amb VHF1, R amb VHF2), si no L:A32NX_RMP_<s>_VHFn_STANDBY_FREQUENCY.
+        //  Ordres: H:A32NX_RMP_<s>_<TECLA>_BUTTON_PRESSED, _TRANSFER_BUTTON_PRESSED, _OUTER/INNER_KNOB_TURNED_(ANTI)CLOCKWISE,
+        //  _TOGGLE_SWITCH (commuta). (Tecles de l'app ILS / MLS = LS / GLS → ILS / GLS del FBW.)
+        const uint MsfsRmpDef = 7112, MsfsRmpReq = 7112;
+        static readonly (string name, string unit)[] MsfsRmpReads =
+        {
+            ("L:A32NX_RMP_L_SELECTED_MODE", "Number"), ("L:A32NX_RMP_L_NAV_BUTTON_SELECTED", "Number"), ("L:A32NX_RMP_L_TOGGLE_SWITCH", "Number"),
+            ("L:A32NX_RMP_R_SELECTED_MODE", "Number"), ("L:A32NX_RMP_R_NAV_BUTTON_SELECTED", "Number"), ("L:A32NX_RMP_R_TOGGLE_SWITCH", "Number"),
+            ("COM ACTIVE FREQUENCY:1", "Hz"), ("COM ACTIVE FREQUENCY:2", "Hz"), ("COM ACTIVE FREQUENCY:3", "Hz"),
+            ("COM STANDBY FREQUENCY:1", "Hz"), ("COM STANDBY FREQUENCY:2", "Hz"),
+            ("L:A32NX_RMP_L_VHF2_STANDBY_FREQUENCY", "Number"), ("L:A32NX_RMP_L_VHF3_STANDBY_FREQUENCY", "Number"),
+            ("L:A32NX_RMP_R_VHF1_STANDBY_FREQUENCY", "Number"), ("L:A32NX_RMP_R_VHF3_STANDBY_FREQUENCY", "Number"),
+            ("L:XMLVAR_RMP_L_NavLockOff", "Number"), ("L:XMLVAR_RMP_R_NavLockOff", "Number"),   // tapa del NAV (1 = oberta)
+            // freqüències desades dels modes de navegació (actives i en espera de VOR, ILS i ADF), primer L i després R
+            ("L:A32NX_RMP_L_SAVED_ACTIVE_FREQUENCY_VOR", "Number"), ("L:A32NX_RMP_L_SAVED_ACTIVE_FREQUENCY_ILS", "Number"), ("L:A32NX_RMP_L_SAVED_ACTIVE_FREQUENCY_ADF", "Number"),
+            ("L:A32NX_RMP_L_SAVED_STANDBY_FREQUENCY_VOR", "Number"), ("L:A32NX_RMP_L_SAVED_STANDBY_FREQUENCY_ILS", "Number"), ("L:A32NX_RMP_L_SAVED_STANDBY_FREQUENCY_ADF", "Number"),
+            ("L:A32NX_RMP_R_SAVED_ACTIVE_FREQUENCY_VOR", "Number"), ("L:A32NX_RMP_R_SAVED_ACTIVE_FREQUENCY_ILS", "Number"), ("L:A32NX_RMP_R_SAVED_ACTIVE_FREQUENCY_ADF", "Number"),
+            ("L:A32NX_RMP_R_SAVED_STANDBY_FREQUENCY_VOR", "Number"), ("L:A32NX_RMP_R_SAVED_STANDBY_FREQUENCY_ILS", "Number"), ("L:A32NX_RMP_R_SAVED_STANDBY_FREQUENCY_ADF", "Number"),
+        };
+        [StructLayout(LayoutKind.Sequential, Pack = 1)]
+        struct MsfsRmpStruct { [MarshalAs(UnmanagedType.ByValArray, SizeConst = 29)] public double[] v; }
+        private double[]? _msRmp;
+        // (com el FBW) la vista de navegació només s'activa quan es tria VOR / ILS / GLS / MLS / ADF amb l'RMP engegat; en
+        // apagar-lo i tornar-lo a engegar torna a la vista VHF amb el mode de navegació desat, i mostra "dAtA" a les dues pantalles
+        private readonly bool[] _msRmpNavView = new bool[2];
+        private readonly int[] _msRmpPrevMode = { -1, -1 };
+        private readonly bool[] _msRmpPrevOn = new bool[2];
+        /// <summary>Tecles de l'app → nom del FBW i mode (0 = sense llum de mode).</summary>
+        static readonly (string key, string fbw, int mode)[] MsfsRmpKeys =
+        {
+            ("VHF1", "VHF1", 1), ("VHF2", "VHF2", 2), ("VHF3", "VHF3", 3), ("HF1", "HF1", 4), ("HF2", "HF2", 5), ("AM", "AM", 11),
+            // (al FBW la fila és NAV VOR ILS GLS MLS ADF: les dues últimes tecles de l'app diuen MLS i ADF)
+            ("VOR", "VOR", 6), ("ILS", "ILS", 7), ("MLS", "GLS", 8), ("ADF", "MLS", 9), ("NAV", "NAV", -1), ("BFO", "ADF", 10),
+            ("LOAD", "LOAD", 32),
+        };
+
+        private void RegisterMsfsRmp()
+        {
+            if (simconnect == null) return;
+            var def = (DEFINITIONS)MsfsRmpDef;
+            foreach (var (name, unit) in MsfsRmpReads) simconnect.AddToDataDefinition(def, name, unit, SIMCONNECT_DATATYPE.FLOAT64, 0, SimConnect.SIMCONNECT_UNUSED);
+            simconnect.RegisterDataDefineStruct<MsfsRmpStruct>(def);
+            simconnect.RequestDataOnSimObject((REQUESTS)MsfsRmpReq, def, SimConnect.SIMCONNECT_OBJECT_ID_USER,
+                SIMCONNECT_PERIOD.VISUAL_FRAME, SIMCONNECT_DATA_REQUEST_FLAG.CHANGED, 0, 0, 0);
+        }
+
+        private void OnMsfsRmp(double[] v) { _msRmp = v; ApplyMsfsRmp(); }
+
+        private void ApplyMsfsRmp()
+        {
+            var ov = _a320Overhead;
+            if (ov == null || _msRmp is not double[] v || !IsA320FBW()) return;
+            // (com el FBW: una freqüència VHF de 0 vol dir que la ràdio fa servir dades → "data")
+            static string Freq(double hz) { long k = (long)Math.Round(hz / 1000.0); return k <= 0 ? "dAtA" : $"{k / 1000}.{k % 1000:000}"; }
+            static string NavF(double hz, bool adf) { if (hz <= 0) return ""; if (adf) { double kh = hz / 1000.0; return kh.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture); } long k = (long)Math.Round(hz / 1000.0); return $"{k / 1000}.{k % 1000:000}"; }
+            int modeL = (int)Math.Round(v[0]), modeR = (int)Math.Round(v[3]);
+            for (int u = 0; u < 2; u++)
+            {
+                string p = "PED_RMP" + (u + 1), s = u == 0 ? "L" : "R";
+                int mode = u == 0 ? modeL : modeR; bool nav = v[u * 3 + 1] > 0.5, on = v[u * 3 + 2] > 0.5;
+                ov.SetPosition(p + "_ON_OFF", on ? 0 : 1);   // app 0 = ON (amunt)
+                ov.SetPosition(p + "_NAV_GUARD", v[15 + u] > 0.5 ? 1 : 0);   // tapa del NAV
+                ov.SetKeyHidden(p + "_LOAD", false);                        // LOAD: només el FBW
+                ov.SetKeyLabel(p + "_ADF", "MLS"); ov.SetKeyLabel(p + "_BFO", "ADF");   // rètols del FBW
+                string act = "", sby = "";
+                if (on && mode >= 1 && mode <= 3)
+                {
+                    act = Freq(v[6 + mode - 1]);
+                    bool own = (s == "L" && mode == 1) || (s == "R" && mode == 2);
+                    double sb = own ? v[9 + mode - 1]
+                        : s == "L" ? (mode == 2 ? v[11] : v[12])
+                        : (mode == 1 ? v[13] : v[14]);
+                    sby = Freq(sb);
+                }
+                // modes de navegació (amb NAV): VOR, ILS i ADF, les seves freqüències desades; GLS i MLS, "808.080" (com el FBW)
+                if (!on || (mode >= 1 && mode <= 3)) _msRmpNavView[u] = false;
+                else if (_msRmpPrevOn[u] && mode != _msRmpPrevMode[u] && mode >= 6 && mode <= 10) _msRmpNavView[u] = true;
+                _msRmpPrevMode[u] = mode; _msRmpPrevOn[u] = on;
+                if (on && mode >= 6 && mode <= 10 && !_msRmpNavView[u]) act = sby = "dAtA";
+                else if (on && mode >= 6 && mode <= 10)
+                {
+                    if (mode == 8 || mode == 9) act = sby = "808.080";
+                    else { int ix = mode == 6 ? 0 : mode == 7 ? 1 : 2, b = 17 + u * 6; act = NavF(v[b + ix], mode == 10); sby = NavF(v[b + 3 + ix], mode == 10); }
+                }
+                ov.SetDisplay(p + "_ACTIVE", act);
+                ov.SetDisplay(p + "_STBY", sby);
+                foreach (var (key, _, m) in MsfsRmpKeys)
+                    ov.SetLight(p + "_" + key, on && (m == -1 ? nav : m > 0 && mode == m));
+                // SEL (com el FBW): la ràdio d'aquest RMP es fa servir des de l'altre, o aquest fa servir la de l'altre o la VHF3
+                bool sel = u == 0 ? (modeL == 2 || modeL == 3 || modeR == 1) : (modeR == 1 || modeR == 3 || modeL == 2);
+                ov.SetLight(p + "_SEL", on && sel);
+            }
+        }
+
+        /// <summary>Ordre de l'RMP cap al FBW. Retorna true si l'ha gestionada.</summary>
+        private bool TrySendMsfsRmp(string id, string cmd)
+        {
+            if (!id.StartsWith("PED_RMP")) return false;
+            string side = id.StartsWith("PED_RMP1") ? "L" : "R", key = id.Length > 9 ? id[9..] : "", h = $"A32NX_RMP_{side}_";
+            if (key == "TUNING_KNOB")
+            {
+                string part = cmd.EndsWith("_FINE") ? "INNER" : "OUTER", dir = cmd.StartsWith("INC") ? "CLOCKWISE" : "ANTICLOCKWISE";
+                SendGenericRpn($"(>H:{h}{part}_KNOB_TURNED_{dir})");
+                return true;
+            }
+            if (key == "XFER" && cmd == "PUSH") { SendGenericRpn($"(>H:{h}TRANSFER_BUTTON_PRESSED)"); return true; }
+            if (key == "ON_OFF" && cmd.StartsWith("POS:") && int.TryParse(cmd.AsSpan(4), out int pp))
+            {
+                // app 0 = ON: l'interruptor del FBW commuta; només si no és ja on toca
+                // (com la cabina 3D: es posa la variable i s'envia l'esdeveniment)
+                int want = pp == 0 ? 1 : 0;
+                SendGenericRpn($"(L:A32NX_RMP_{side}_TOGGLE_SWITCH, bool) {want} != if{{ {want} (>L:A32NX_RMP_{side}_TOGGLE_SWITCH) (>H:{h}TOGGLE_SWITCH) }}");
+                return true;
+            }
+            if (cmd == "PUSH")
+                foreach (var (k, fbw, _) in MsfsRmpKeys)
+                    if (k == key)
+                    {
+                        SendGenericRpn($"(>H:{h}{fbw}_BUTTON_PRESSED)");
+                        // tecla de navegació premuda a l'app amb NAV triat i l'RMP engegat: el FBW passa a la vista de navegació
+                        // encara que el mode ja fos aquest (la cabina 3D no ho publica enlloc: ho sabem perquè l'ha premut l'app)
+                        int su = side == "L" ? 0 : 1;
+                        if (fbw is "VOR" or "ILS" or "GLS" or "MLS" or "ADF" && _msRmp is double[] rv && rv[su * 3 + 1] > 0.5 && rv[su * 3 + 2] > 0.5)
+                        { _msRmpNavView[su] = true; ApplyMsfsRmp(); }
+                        return true;
+                    }
+            if (key == "NAV_GUARD") { SendGenericRpn($"{(cmd == "OPEN" ? 1 : 0)} (>L:XMLVAR_RMP_{side}_NavLockOff)"); return true; }
+            return false;
+        }
+
         const uint MsfsRegDef = 7110, MsfsRegReq = 7110;
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi, Pack = 1)]
         struct MsfsRegStruct { [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string id; }
@@ -330,6 +465,7 @@ namespace SimConnect3
         private bool TrySendMsfsA320(string id, string cmd)
         {
             if (simconnect == null || !IsA320FBW()) return false;
+            if (TrySendMsfsRmp(id, cmd)) return true;
             try
             {
                 for (int i = 0; i < MsfsA320Events.Length; i++)
@@ -574,6 +710,7 @@ namespace SimConnect3
             var ov = _a320Overhead;
             if (ov == null || !_msA320Data || (_xp != null && _xp.A320Loaded)) return;
             ov.SimDriven = true;
+            ApplyMsfsRmp();
             if (_msReg != null) ov.SetRegistration(_msReg);
             if (_msFcu != null) ov.SetFcu(_msFcu);
             if (_msAltStep is bool st) ov.SetKnobRing("MIP_FCU_ALT", st);

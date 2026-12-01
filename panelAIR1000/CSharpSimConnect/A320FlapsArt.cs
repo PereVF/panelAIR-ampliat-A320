@@ -149,31 +149,33 @@ namespace panelAIR1000
         }
 
         // ── serigrafia: ratlla vertical, ratlletes i 0 / 1 / 2 / 3 / FULL a cada costat ──
+        // (Pere: mateixa mida que l'escala de l'SPEED BRAKE: lletres de 11 i ratlles d'1,3; FULL més petit perquè càpiga a
+        // la pletina. A 0 i a FULL la ratlleta i la vertical són un sol traç amb la cantonada tancada.)
         static void DrawMarks(Graphics g, Geo q, string[] lab)
         {
             var det = q.Det;
-            using var wp = new Pen(Color.FromArgb(240, 244, 247), 0.9f);
-            using var sp2 = new Pen(Color.FromArgb(120, 20, 26, 34), 0.9f);
-            using var font = new Font("Arial", 6.4f, FontStyle.Bold, GraphicsUnit.Pixel);
-            using var fontS = new Font("Arial", 4.8f, FontStyle.Bold, GraphicsUnit.Pixel);
-            using var shb = new SolidBrush(Color.FromArgb(150, 20, 26, 34));
-            using var wb = new SolidBrush(Color.FromArgb(244, 247, 250));
+            using var wp = new Pen(Oh.Silk, 1.3f) { LineJoin = LineJoin.Miter };
+            using var sp2 = new Pen(Color.FromArgb(120, 20, 26, 34), 1.3f) { LineJoin = LineJoin.Miter };
+            const float size = 11f, sizeFull = 8.5f;
             foreach (int sg in new[] { -1, 1 })
             {
                 float inner = q.Cx + sg * (q.SlotW / 2 + q.Gap);
                 float lineX = inner + sg * q.PlateW * 0.18f, tickL = q.PlateW * 0.16f;
-                g.DrawLine(sp2, lineX + 0.4f, det[0] - 1.5f + 0.4f, lineX + 0.4f, det[^1] + 0.4f);
-                g.DrawLine(wp, lineX, det[0] - 1.5f, lineX, det[^1]);
+                var frame = new[] { new PointF(lineX + sg * tickL, det[0]), new PointF(lineX, det[0]), new PointF(lineX, det[^1]), new PointF(lineX + sg * tickL, det[^1]) };
+                var st = g.Save(); g.TranslateTransform(0.4f, 0.4f); g.DrawLines(sp2, frame); g.Restore(st);
+                g.DrawLines(wp, frame);
                 for (int i = 0; i < det.Length; i++)
                 {
                     float ty = det[i];
-                    g.DrawLine(sp2, lineX + 0.4f, ty + 0.4f, lineX + sg * tickL + 0.4f, ty + 0.4f);
-                    g.DrawLine(wp, lineX, ty, lineX + sg * tickL, ty);
-                    var f = lab[i].Length > 2 ? fontS : font;
-                    var sz = g.MeasureString(lab[i], f);
-                    float tx = sg > 0 ? lineX + tickL + 0.8f : lineX - tickL - 0.8f - sz.Width, tyy = ty - sz.Height / 2;
-                    g.DrawString(lab[i], f, shb, tx + 0.4f, tyy + 0.4f);
-                    g.DrawString(lab[i], f, wb, tx, tyy);
+                    if (i > 0 && i < det.Length - 1)
+                    {
+                        g.DrawLine(sp2, lineX + 0.4f, ty + 0.4f, lineX + sg * tickL + 0.4f, ty + 0.4f);
+                        g.DrawLine(wp, lineX, ty, lineX + sg * tickL, ty);
+                    }
+                    float sz = lab[i].Length > 2 ? sizeFull : size;
+                    float w = g.MeasureString(lab[i], Oh.F(sz), PointF.Empty, StringFormat.GenericTypographic).Width * Oh.Condense;
+                    float cx = sg > 0 ? lineX + tickL + 1.5f + w / 2 : lineX - tickL - 1.5f - w / 2;
+                    Oh.Text(g, lab[i], cx, ty, sz, Oh.Silk);
                 }
             }
         }

@@ -1,17 +1,17 @@
 {
   "format": 1,
   "restore": {
-    "c:\\Users\\usuario\\Desktop\\panelAIR1000-j - copia\\disseny\\eines\\sbrender\\sbrender.csproj": {}
+    "C:\\Users\\usuario\\Desktop\\panelAIR1000-j - copia\\disseny\\eines\\sbrender\\sbrender.csproj": {}
   },
   "projects": {
-    "c:\\Users\\usuario\\Desktop\\panelAIR1000-j - copia\\disseny\\eines\\sbrender\\sbrender.csproj": {
+    "C:\\Users\\usuario\\Desktop\\panelAIR1000-j - copia\\disseny\\eines\\sbrender\\sbrender.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "c:\\Users\\usuario\\Desktop\\panelAIR1000-j - copia\\disseny\\eines\\sbrender\\sbrender.csproj",
+        "projectUniqueName": "C:\\Users\\usuario\\Desktop\\panelAIR1000-j - copia\\disseny\\eines\\sbrender\\sbrender.csproj",
         "projectName": "sbrender",
-        "projectPath": "c:\\Users\\usuario\\Desktop\\panelAIR1000-j - copia\\disseny\\eines\\sbrender\\sbrender.csproj",
+        "projectPath": "C:\\Users\\usuario\\Desktop\\panelAIR1000-j - copia\\disseny\\eines\\sbrender\\sbrender.csproj",
         "packagesPath": "C:\\Users\\usuario\\.nuget\\packages\\",
-        "outputPath": "c:\\Users\\usuario\\Desktop\\panelAIR1000-j - copia\\disseny\\eines\\sbrender\\obj\\",
+        "outputPath": "C:\\Users\\usuario\\Desktop\\panelAIR1000-j - copia\\disseny\\eines\\sbrender\\obj\\",
         "projectStyle": "PackageReference",
         "fallbackFolders": [
           "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"

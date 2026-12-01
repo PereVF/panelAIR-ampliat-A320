@@ -1088,9 +1088,20 @@ namespace panelAIR1000
     /// REV / FULL i les dues palanques (pom cilíndric + base plana amb la mosca). Coordenades internes: 451 x 830
     /// unitats (de y = -110 a 720), escalades al rectangle de l'element.
     /// </summary>
-    internal sealed class OhThrottle : OhElement, IOhDraggable
+    internal sealed class OhThrottle : OhElement, IOhDraggable, IOhModule
     {
         public bool Shown;
+        // (panell principal, Compact) es pot moure i redimensionar amb F12 com els mòduls FLAP i SPEED BRAKE
+        public bool Calib;
+        float _aspect;
+        public RectangleF Box
+        {
+            get => Bounds;
+            set { if (_aspect <= 0) _aspect = Bounds.Width / Math.Max(1e-3f, Bounds.Height); float h = value.Height > 0 ? value.Height : value.Width / _aspect; Bounds = new RectangleF(value.X, value.Y, h * _aspect, h); }
+        }
+        public bool IsShown => Shown && Compact;
+        public float Aspect { get { if (_aspect <= 0) _aspect = Bounds.Width / Math.Max(1e-3f, Bounds.Height); return _aspect; } }
+        public OhElement Elem => this;
         /// <summary>Posició de cada palanca: -1 REV FULL … 0 ralentí … 1 TO GA.</summary>
         public float PosL, PosR;
         /// <summary>true (per defecte): arrossegant una palanca es mouen les dues juntes. Només afecta el que s'envia al simulador.</summary>
@@ -1425,10 +1436,20 @@ namespace panelAIR1000
         static void Line(Graphics g, float x1, float y1, float x2, float y2, float w, Color c) { using var p = new Pen(c, w); g.DrawLine(p, x1, y1, x2, y2); }
         static void Tri(Graphics g, Color c, params PointF[] pts) { using var b = new SolidBrush(c); g.FillPolygon(b, pts); }
 
+        /// <summary>(F12) marc taronja per moure'l i cantonada de baix a la dreta per canviar-ne la mida.</summary>
+        void DrawCalib(Graphics g)
+        {
+            if (!Calib || !Compact) return;
+            float ps = Math.Max(0.01f, Oh.PixelScale), w = 2f / ps, hs = Math.Max(Bounds.Width, Bounds.Height) * 0.12f;
+            using var pe = new Pen(Color.FromArgb(230, 255, 140, 0), w) { DashPattern = new[] { 4f, 3f } };
+            g.DrawRectangle(pe, Bounds.X, Bounds.Y, Bounds.Width, Bounds.Height);
+            using var hb = new SolidBrush(Color.FromArgb(200, 255, 140, 0));
+            g.FillPolygon(hb, new[] { new PointF(Bounds.Right, Bounds.Bottom - hs), new PointF(Bounds.Right, Bounds.Bottom), new PointF(Bounds.Right - hs, Bounds.Bottom) });
+        }
         public override void Draw(Graphics g)
         {
             if (!Shown) return;
-            if (FenixStyle) { FxDraw(g); return; }
+            if (FenixStyle) { FxDraw(g); DrawCalib(g); return; }
             var st = g.Save();
             float sc = Bounds.Height / 830f;
             g.TranslateTransform(Bounds.X + (Bounds.Width - 451 * sc) / 2f, Bounds.Y + 110 * sc);
@@ -1897,7 +1918,12 @@ namespace panelAIR1000
             Id = inner.Id + "_GUARD"; Z = 10; Bounds = G;
         }
 
-        RectangleF G => RectangleF.Inflate(Inner.Bounds, 3.5f, 3.5f);
+        RectangleF? _cover;
+        /// <summary>Zona que tapa (null = la tecla). P.ex. la tecla NAV de l'RMP: tecla + el seu LED de sobre.</summary>
+        public RectangleF? Cover { get => _cover; set { _cover = value; Bounds = G; } }
+        /// <summary>Angle d'obertura (168 = gairebé plana a sobre; la del NAV de l'RMP s'atura 5° abans de quedar dreta).</summary>
+        public float OpenDeg = 168f;
+        RectangleF G => RectangleF.Inflate(_cover ?? Inner.Bounds, 3.5f, 3.5f);
         RectangleF OpenRect { get { var g = G; return RectangleF.FromLTRB(g.Left - 2, g.Top - g.Height, g.Right + 2, g.Top); } }
 
         public override RectangleF DirtyBounds
@@ -1915,8 +1941,8 @@ namespace panelAIR1000
 
         public override void Tap(PointF p)
         {
-            if (!Open) { Open = true; Changed(); return; }
-            if (OpenRect.Contains(p) && !Inner.HitTest(p)) { Open = false; Changed(); return; }
+            if (!Open) { Open = true; Owner.RaiseCommand(Id, "OPEN"); Changed(); return; }
+            if (OpenRect.Contains(p) && !Inner.HitTest(p)) { Open = false; Owner.RaiseCommand(Id, "CLOSE"); Changed(); return; }
             Inner.Tap(p);
         }
 
@@ -1924,7 +1950,7 @@ namespace panelAIR1000
         {
             Inner.Draw(g);
             var gr = G;
-            double th = _a * 168.0 * Math.PI / 180.0;
+            double th = _a * OpenDeg * Math.PI / 180.0;
             float c = (float)Math.Cos(th), s = (float)Math.Sin(th);
             float w = gr.Width * (1f + 0.12f * s);
             float x = gr.X + (gr.Width - w) / 2f;
@@ -1956,7 +1982,7 @@ namespace panelAIR1000
     }
 
     /// <summary>Arrow: només una fletxa allargada sense base rodona (selectors GPS / RUN del rellotge).</summary>
-    internal enum KnobStyle { Pointer, Round, Fluted, Arrow }
+    internal enum KnobStyle { Pointer, Round, Fluted, Arrow, Dual }
 
     /// <summary>Rotatiu amb posicions discretes. Tocar la meitat esquerra = gira a l'esquerra; dreta = a la dreta.</summary>
     internal sealed class OhKnob : OhElement
@@ -1971,13 +1997,25 @@ namespace panelAIR1000
         public float ZoneHalfWidth, ZoneUp, ZoneDown;
         /// <summary>Tres zones en lloc de dues: − (terç esquerre), PUSH (terç del mig, envia "PUSH") i + (terç dret).</summary>
         public bool PushZone;
+        /// <summary>
+        /// Quatre zones (rotatiu doble de l'RMP): a dalt − / + dels enters (més grans), a baix − / + dels decimals, totes a partir
+        /// del centre. Envia "DEC" / "INC" (enters) i "DEC_FINE" / "INC_FINE" (decimals). Mides en radis.
+        /// </summary>
+        public bool DualZones; public float IntHalfW = 1.43f, IntUp = 1.43f, DecHalfW = 1.155f, DecDown = 1.1f;   // (Pere: un 10% més grans)
+        /// <summary>(DualZones) pas fet: direcció (−1 / +1) i si és dels decimals (per actualitzar la pantalla sense simulador).</summary>
+        public Action<int, bool>? OnStep;
+        RectangleF ZIntL => RectangleF.FromLTRB(_cx - _r * IntHalfW, _cy - _r * IntUp, _cx, _cy);
+        RectangleF ZIntR => RectangleF.FromLTRB(_cx, _cy - _r * IntUp, _cx + _r * IntHalfW, _cy);
+        RectangleF ZDecL => RectangleF.FromLTRB(_cx - _r * DecHalfW, _cy, _cx, _cy + _r * DecDown);
+        RectangleF ZDecR => RectangleF.FromLTRB(_cx, _cy, _cx + _r * DecHalfW, _cy + _r * DecDown);
         RectangleF Zone => RectangleF.FromLTRB(_cx - _r * ZoneHalfWidth, _cy - _r * ZoneUp, _cx + _r * ZoneHalfWidth, _cy + _r * ZoneDown);
         float PushHalf => _r * ZoneHalfWidth / 3f;
-        public override bool HitTest(PointF p) => ZoneHalfWidth > 0 ? Zone.Contains(p) : base.HitTest(p);
+        public override bool HitTest(PointF p) => DualZones ? ZIntL.Contains(p) || ZIntR.Contains(p) || ZDecL.Contains(p) || ZDecR.Contains(p) : ZoneHalfWidth > 0 ? Zone.Contains(p) : base.HitTest(p);
         public override IEnumerable<RectangleF> HitAreas
         {
             get
             {
+                if (DualZones) { yield return ZIntL; yield return ZIntR; yield return ZDecL; yield return ZDecR; yield break; }
                 if (ZoneHalfWidth <= 0) { yield return RectangleF.Inflate(Bounds, 3, 3); yield break; }
                 var z = Zone;
                 if (PushZone)
@@ -1991,7 +2029,7 @@ namespace panelAIR1000
                 yield return RectangleF.FromLTRB(_cx, z.Top, z.Right, z.Bottom);   // +
             }
         }
-        public override int ZoneSign(int index) => ZoneHalfWidth <= 0 ? 0 : PushZone ? (index == 0 ? -1 : index == 2 ? 1 : 0) : (index == 0 ? -1 : 1);
+        public override int ZoneSign(int index) => DualZones ? (index % 2 == 0 ? -1 : 1) : ZoneHalfWidth <= 0 ? 0 : PushZone ? (index == 0 ? -1 : index == 2 ? 1 : 0) : (index == 0 ? -1 : 1);
         public OhKnob(string id, float cx, float cy, float r, int index, float[] angles, KnobStyle style)
         {
             Id = id; _cx = cx; _cy = cy; _r = r; _angles = angles; Index = index; Style = style;
@@ -2004,9 +2042,10 @@ namespace panelAIR1000
         /// <summary>Molla als dos costats (p.ex. RUD TRIM): qualsevol posició que no sigui MomentaryReturn hi torna sola.</summary>
         public bool SpringCenter;
         float _momT;
-        public override bool Animating => Math.Abs(_ang - _angles[Index]) > 0.05f || _momT > 0 || _pushT > 0;
+        public override bool Animating => Math.Abs(_ang - _angles[Index]) > 0.05f || _momT > 0 || _pushT > 0 || _rpDir != 0;
         public override void Tick(float dt)
         {
+            RepeatTick();
             _ang = Approach(_ang, _angles[Index], dt * 600f);
             if (_pushT > 0) _pushT = Math.Max(0, _pushT - dt);
             if (_momT > 0 && (_momT -= dt) <= 0 && (Index == MomentaryIndex || (SpringCenter && Index != MomentaryReturn)) && MomentaryReturn >= 0)
@@ -2026,6 +2065,12 @@ namespace panelAIR1000
         {
             if (PushZone && Math.Abs(p.X - _cx) < PushHalf) { Owner.RaiseCommand(Id, "PUSH"); _pushT = 0.5f; Changed(); return; }
             int dir = p.X < _cx ? -1 : 1;
+            if (DualZones)
+            {
+                if (_rpSkip) { _rpSkip = false; return; }   // ja ha anat sumant mentre es mantenia el dit
+                DualStep(dir, p.Y >= _cy);                   // a dalt enters, a baix decimals
+                return;
+            }
             if (SendSteps) Owner.RaiseCommand(Id, dir > 0 ? "INC" : "DEC");
             int ni = Index + dir;
             if (Wrap) ni = (ni + _angles.Length) % _angles.Length;
@@ -2037,6 +2082,36 @@ namespace panelAIR1000
             if (!SendSteps) Owner.RaiseCommand(Id, "POS:" + ni);   // posició nova cap a l'avió
             Changed();
         }
+        /// <summary>(DualZones) Un pas: ordre cap a l'avió, pantalla sense simulador i gir del rotatiu.</summary>
+        void DualStep(int dir, bool fine)
+        {
+            Owner.RaiseCommand(Id, (dir > 0 ? "INC" : "DEC") + (fine ? "_FINE" : ""));
+            OnStep?.Invoke(dir, fine);
+            int di = (Index + dir + _angles.Length) % _angles.Length;
+            if (Math.Abs(_angles[di] - _ang) > 180) _ang += _angles[di] > _ang ? 360 : -360;
+            Index = di; Changed();
+        }
+        // (DualZones) mantenint el dit a una zona més de 0,6 s: passos seguits, 10 per segon, fins que s'aixeca (com el HDG,
+        // el SPD… del FCU). Temps real, no dt.
+        static readonly System.Diagnostics.Stopwatch s_rpClock = System.Diagnostics.Stopwatch.StartNew();
+        int _rpDir; bool _rpFine, _rpSkip; double _rpStart; int _rpDone;
+        const double RpDelay = 0.6, RpRate = 10;
+        public override void PressStart(PointF p)
+        {
+            _rpDir = 0;
+            if (!DualZones || !HitTest(p)) return;
+            _rpDir = p.X < _cx ? -1 : 1; _rpFine = p.Y >= _cy; _rpStart = s_rpClock.Elapsed.TotalSeconds; _rpDone = 0; _rpSkip = false;
+        }
+        public override void PressEnd() { if (_rpDone > 0) _rpSkip = true; _rpDir = 0; }
+        void RepeatTick()
+        {
+            if (_rpDir == 0) return;
+            double t = s_rpClock.Elapsed.TotalSeconds - _rpStart - RpDelay;
+            if (t < 0) return;
+            int due = 1 + (int)Math.Floor(t * RpRate);
+            while (_rpDone < due) { _rpDone++; DualStep(_rpDir, _rpFine); }
+        }
+
         /// <summary>Posició llegida del simulador (sense enviar cap ordre). Retorna true si ha canviat.</summary>
         public bool SetIndex(int ni)
         {
@@ -2354,9 +2429,53 @@ namespace panelAIR1000
             g.Restore(st);
         }
 
+        /// <summary>
+        /// Rotatiu doble de l'RMP: anell gran i pom petit al mig, de metall clar, sense marques ni serigrafia; tots dos amb
+        /// el perímetre estriat (unes 100 estries en U a l'anell gran, 60 al petit). Les estries giren amb el rotatiu.
+        /// </summary>
+        void DrawDual(Graphics g)
+        {
+            // perímetre fet de les estries: arcs arrodonits cap enfora i valls estretes (com una "m" a l'inrevés), sense
+            // marques ni ratlles; l'anell gran en té 100 i el pom petit 60, i giren amb el rotatiu
+            float R = _r, r2 = _r * 0.62f;
+            GraphicsPath Knurl(float rr, int n, float depth)
+            {
+                var gp = new GraphicsPath();
+                int m = n * 10;
+                var pts = new PointF[m];
+                for (int i = 0; i < m; i++)
+                {
+                    float a = (i / (float)m) * MathF.PI * 2 + _ang * MathF.PI / 180f;
+                    float hump = MathF.Sqrt(MathF.Abs(MathF.Sin(a * n / 2f)));   // 0 a la vall, 1 al cim (arrodonit)
+                    float rad = rr - depth + depth * hump;
+                    pts[i] = new PointF(_cx + rad * MathF.Sin(a), _cy - rad * MathF.Cos(a));
+                }
+                gp.AddPolygon(pts);
+                return gp;
+            }
+            using (var outer = Knurl(R, 100, R * 0.05f))
+            {
+                Oh.SoftShadow(g, outer, 1.6f, 2.4f, 2.8f, 130);
+                var rect = new RectangleF(_cx - R, _cy - R, R * 2, R * 2);
+                using (var lg = new LinearGradientBrush(rect, Color.FromArgb(240, 242, 244), Color.FromArgb(140, 146, 152), 50f)) g.FillPath(lg, outer);
+                using var pe = new Pen(Color.FromArgb(120, 80, 86, 92), 0.4f); g.DrawPath(pe, outer);
+            }
+            // gorja fosca entre l'anell i el pom petit
+            var gap = new RectangleF(_cx - r2 * 1.1f, _cy - r2 * 1.1f, r2 * 2.2f, r2 * 2.2f);
+            using (var gb = new SolidBrush(Color.FromArgb(150, 50, 54, 60))) g.FillEllipse(gb, gap);
+            using (var inner = Knurl(r2, 60, r2 * 0.07f))
+            {
+                Oh.SoftShadow(g, inner, 1.0f, 1.6f, 2f, 120);
+                var rect = new RectangleF(_cx - r2, _cy - r2, r2 * 2, r2 * 2);
+                using (var lg = new LinearGradientBrush(rect, Color.FromArgb(250, 251, 252), Color.FromArgb(150, 156, 162), 50f)) g.FillPath(lg, inner);
+                using var pe = new Pen(Color.FromArgb(120, 80, 86, 92), 0.4f); g.DrawPath(pe, inner);
+            }
+        }
+
         void DrawKnob(Graphics g)
         {
             if (Style == KnobStyle.Arrow) { DrawArrow(g); return; }
+            if (Style == KnobStyle.Dual) { DrawDual(g); return; }
             var rect = new RectangleF(_cx - _r, _cy - _r, _r * 2, _r * 2);
             if (Style == KnobStyle.Fluted)
             {
@@ -2772,7 +2891,7 @@ namespace panelAIR1000
         {
             ['0'] = "abcdef", ['1'] = "bc", ['2'] = "abged", ['3'] = "abgcd", ['4'] = "fgbc", ['5'] = "afgcd",
             ['6'] = "afgedc", ['7'] = "abc", ['8'] = "abcdefg", ['9'] = "abcdfg", ['-'] = "g", [' '] = "",
-            ['S'] = "afgcd", ['t'] = "fged", ['d'] = "bcdeg", ['o'] = "cdeg", ['L'] = "fed", ['r'] = "eg"
+            ['S'] = "afgcd", ['t'] = "fged", ['d'] = "bcdeg", ['o'] = "cdeg", ['L'] = "fed", ['r'] = "eg", ['a'] = "abcdeg", ['A'] = "abcefg"
         };
         public OhSeg7(string id, RectangleF r, string text, int cells, string suffix)
         {
@@ -2838,6 +2957,17 @@ namespace panelAIR1000
     internal sealed class OhKey : OhElement
     {
         public string Label; public bool Led; public bool LedWide; public bool On; public string? Group; public bool LitText; public bool Arrows; public bool Momentary;
+        /// <summary>LED en triangle apuntant avall a sobre de la tecla (tecles de l'RMP), en lloc del LED dins la tecla.</summary>
+        public bool LedTri;
+        /// <summary>Tecla amagada (p.ex. LOAD de l'RMP, que només té el FBW): no es dibuixa ni es pot tocar.</summary>
+        public bool Hidden;
+        public override bool HitTest(PointF p) => !Hidden && base.HitTest(p);
+        public override IEnumerable<RectangleF> HitAreas { get { if (!Hidden) foreach (var r in base.HitAreas) yield return r; } }
+        /// <summary>Radi de les cantonades de la tecla (2,5 = el de sempre).</summary>
+        public float CornerR = 2.5f;
+        /// <summary>Una sola fletxa amb dues puntes (tecla de canvi ACTIVE ↔ STBY de l'RMP nou) en lloc de dues fletxes.</summary>
+        public bool ArrowDouble;
+        public override RectangleF DirtyBounds => LedTri ? RectangleF.FromLTRB(Bounds.X - 4, Bounds.Y - 14, Bounds.Right + 4, Bounds.Bottom + 4) : RectangleF.Inflate(Bounds, 4, 4);
         float _hold;
         public OhKey(string id, RectangleF r, string label) { Id = id; Bounds = r; Label = label; }
         public override int State => On ? 1 : 0;
@@ -2871,6 +3001,7 @@ namespace panelAIR1000
 
         public override void Draw(Graphics g)
         {
+            if (Hidden) return;
             var r = Bounds;
             bool pressed = _hold > 0;
             if (Orange && !Mip)
@@ -2920,13 +3051,29 @@ namespace panelAIR1000
                 }
                 return;
             }
-            using (var sp = Oh.RoundRect(new RectangleF(r.X + 1, r.Y + 1.5f, r.Width, r.Height), 2.5f))
+            using (var sp = Oh.RoundRect(new RectangleF(r.X + 1, r.Y + 1.5f, r.Width, r.Height), CornerR))
             using (var sb = new SolidBrush(Color.FromArgb(100, 15, 25, 35))) g.FillPath(sb, sp);
             var f = pressed ? RectangleF.Inflate(r, -0.6f, -0.6f) : r;
-            using (var bp = Oh.RoundRect(f, 2.5f))
+            using (var bp = Oh.RoundRect(f, CornerR))
             {
                 using (var bb = new LinearGradientBrush(f, Color.FromArgb(70, 74, 78), Color.FromArgb(20, 22, 24), 90f)) g.FillPath(bb, bp);
                 using var pe = new Pen(Color.FromArgb(12, 12, 12), 0.6f); g.DrawPath(pe, bp);
+            }
+            if (LedTri)
+            {
+                // LED de l'RMP: triangle petit apuntant avall, a sobre de la tecla (verd encès, gris fosc apagat)
+                float tw = Math.Min(7f, r.Width * 0.2f), th = tw * 0.62f, tx = r.X + r.Width / 2, tyb = r.Y - 3.2f;
+                var tri = new[] { new PointF(tx - tw / 2, tyb - th), new PointF(tx + tw / 2, tyb - th), new PointF(tx, tyb) };
+                if (On)
+                {
+                    using (var gl = new Pen(Color.FromArgb(90, 92, 240, 138), 2.2f) { LineJoin = LineJoin.Round }) g.DrawPolygon(gl, tri);
+                    using (var lb = new SolidBrush(Color.FromArgb(110, 245, 150))) g.FillPolygon(lb, tri);
+                }
+                else
+                {
+                    using (var lb = new SolidBrush(Color.FromArgb(52, 66, 62))) g.FillPolygon(lb, tri);
+                    using (var pe = new Pen(Color.FromArgb(120, 20, 24, 26), 0.4f)) g.DrawPolygon(pe, tri);
+                }
             }
             if (Led)
             {
@@ -2936,7 +3083,15 @@ namespace panelAIR1000
                 using var lb = new SolidBrush(On ? Oh.Green : Color.FromArgb(40, 70, 50));
                 g.FillRectangle(lb, led);
             }
-            if (Arrows)
+            if (Arrows && ArrowDouble)
+            {
+                using var ap = new Pen(Oh.Green, 3.2f);
+                float cx = f.X + f.Width / 2, cy = f.Y + f.Height / 2, hw = f.Width * 0.273f;   // (la mateixa llargada que abans de fer la tecla un 10% més ampla)
+                using var cap = new AdjustableArrowCap(2.4f, 1.6f);   // (base de cada punta més alta: 2,4; llargada la mateixa)
+                ap.CustomStartCap = cap; ap.CustomEndCap = cap;
+                g.DrawLine(ap, cx - hw, cy, cx + hw, cy);
+            }
+            else if (Arrows)
             {
                 using var ap = new Pen(Oh.Green, 1.6f);
                 float cx = f.X + f.Width / 2, cy = f.Y + f.Height / 2, hw = f.Width * 0.3f;
@@ -4412,8 +4567,16 @@ namespace panelAIR1000
         /// <summary>Posició d'un selector (rotatiu o palanca) llegida del simulador.</summary>
         public void SetPosition(string id, int index)
         {
+            if (!_isOverlay) _pedPos[id] = index;
             // FLAPS (FBW i ToLiss el llegeixen com un selector): la palanca té el seu propi camí (pedestal i mòdul FLAP)
             if (id == "PED_FLAPS") { SetFlaps(index); return; }
+            // tapa d'una tecla (p.ex. NAV de l'RMP): 1 = oberta
+            if (_byId.TryGetValue(id, out var ge) && ge is OhGuard gd)
+            {
+                if (gd.Open != (index == 1)) { gd.Open = index == 1; Redraw(gd.DirtyBounds); if (gd.Animating) { _animating.Add(gd); StartAnim(); } }
+                _ov?.SetPosition(id, index); _ped?.SetPosition(id, index);
+                return;
+            }
             if (_byId.TryGetValue(id, out var e))
             {
                 bool ch = e is OhKnob kn ? kn.SetIndex(index) : e is OhParkBrake pk ? pk.SetIndex(index) : e is OhToggle tg && tg.SetIndex(index);
@@ -4430,9 +4593,11 @@ namespace panelAIR1000
         /// <summary>Llum d'una tecla o polsador llegit del simulador.</summary>
         public void SetLight(string id, bool on)
         {
+            if (!_isOverlay) _pedLight[id] = on;
             if (_byId.TryGetValue(id, out var e))
             {
                 if (e is OhKey key) { if (key.On != on) { key.On = on; Redraw(key.DirtyBounds); } }
+                else if (e is OhSelInd si) { if (si.On != on) { si.On = on; Redraw(si.DirtyBounds); } }
                 else if (e is OhPushButton pb)
                 {
                     float lv = on ? 1f : 0f;
@@ -4640,6 +4805,7 @@ namespace panelAIR1000
 
         void ToggleOverlay()
         {
+            if (!Licence.Ovh) return;   // (llicència OVH: Licence.cs)
             CreateOverlay();
             if (_ov == null) return;
             if (OverlayOpen) _ov.BeginClose();
@@ -4736,12 +4902,24 @@ namespace panelAIR1000
             Controls.Add(_ped);
             // pantalles de les MCDU que ja han arribat del simulador abans de crear el pedestal
             for (int u = 0; u < 2; u++) if (_mcduCache[u] is McduScreen ms) _ped.SetMcdu(u + 1, ms);
+            // pantalles, llums i posicions que han arribat del simulador abans de crear el pedestal (p.ex. l'RMP)
+            foreach (var kv in _pedDisp) _ped.SetDisplay(kv.Key, kv.Value);
+            foreach (var kv in _pedLight) _ped.SetLight(kv.Key, kv.Value);
+            foreach (var kv in _pedPos) _ped.SetPosition(kv.Key, kv.Value);
+            foreach (var kv in _pedHidden) _ped.SetKeyHidden(kv.Key, kv.Value);
+            foreach (var kv in _pedLabel) _ped.SetKeyLabel(kv.Key, kv.Value);
             BeginInvoke(new Action(() => { if (_ped != null && !_ped.IsDisposed) _ped.EnsureBitmap(); }));
         }
         readonly McduScreen?[] _mcduCache = new McduScreen?[2];
+        readonly Dictionary<string, string> _pedDisp = new();
+        readonly Dictionary<string, bool> _pedLight = new();
+        readonly Dictionary<string, int> _pedPos = new();
+        readonly Dictionary<string, bool> _pedHidden = new();
+        readonly Dictionary<string, string> _pedLabel = new();
 
         void TogglePed()
         {
+            if (!Licence.Ped) return;   // (llicència PED: Licence.cs)
             CreatePed();
             if (_ped == null) return;
             if (PedOpen) _ped.BeginClose();
@@ -4950,9 +5128,31 @@ namespace panelAIR1000
             if (changed) Redraw(TopDirty(el));
         }
 
+        /// <summary>Amaga o mostra una tecla (p.ex. LOAD de l'RMP segons l'avió).</summary>
+        /// <summary>Canvia el rètol d'una tecla (p.ex. les de l'RMP, que diuen coses diferents segons l'avió).</summary>
+        public void SetKeyLabel(string id, string label)
+        {
+            if (!_isOverlay) _pedLabel[id] = label;
+            if (_byId.TryGetValue(id, out var el) && el is OhKey k && k.Label != label) { k.Label = label; Redraw(k.DirtyBounds); }
+            _ov?.SetKeyLabel(id, label);
+            _ped?.SetKeyLabel(id, label);
+        }
+
+        public void SetKeyHidden(string id, bool hidden)
+        {
+            if (!_isOverlay) _pedHidden[id] = hidden;
+            if (_byId.TryGetValue(id, out var el) && el is OhKey k && k.Hidden != hidden) { k.Hidden = hidden; Redraw(k.DirtyBounds); }
+            _ov?.SetKeyHidden(id, hidden);
+            _ped?.SetKeyHidden(id, hidden);
+        }
+
         public void SetDisplay(string id, string text)
         {
             if (_byId.TryGetValue(id, out var el) && el is OhSeg7 s && s.Text != text) { s.Text = text; Redraw(el.DirtyBounds); }
+            // (també a l'overhead i al pedestal, p.ex. les pantalles de l'RMP; si el pedestal encara no existeix, es guarda)
+            if (!_isOverlay) _pedDisp[id] = text;
+            _ov?.SetDisplay(id, text);
+            _ped?.SetDisplay(id, text);
         }
 
         public int GetState(string id) => _byId.TryGetValue(id, out var el) ? el.State : -1;
@@ -5564,7 +5764,21 @@ namespace panelAIR1000
         int _modDrag;   // 0 res, 1 moure, 2 canviar la mida (amb F12)
         IOhModule? _modEl;
         PointF _modStart; RectangleF _modBox0;
-        IEnumerable<IOhModule> Modules { get { if (_sbMod != null) yield return _sbMod; if (_flapMod != null) yield return _flapMod; } }
+        IEnumerable<IOhModule> Modules { get { if (_sbMod != null) yield return _sbMod; if (_flapMod != null) yield return _flapMod; if (_throttle != null) yield return _throttle; } }
+        RectangleF? _thBox;
+        /// <summary>Rectangle del TH al panell principal (null = per defecte); es mou i es redimensiona amb F12.</summary>
+        public RectangleF? ThModuleBox
+        {
+            get => _thBox;
+            set
+            {
+                _thBox = value;
+                if (_throttle is not { Compact: true } t || value is not RectangleF v) return;
+                var old = t.DirtyBounds; t.Box = v;
+                if (t.Shown) { Redraw(old); Redraw(t.DirtyBounds); }
+            }
+        }
+        public event Action<RectangleF>? ThModuleMoved;
         /// <summary>Mòdul visible (FLAP, SPEED BRAKE) sota el punt, en mode F12.</summary>
         IOhModule? ModuleAt(Point pt)
         {
@@ -5602,6 +5816,7 @@ namespace panelAIR1000
             _modDrag = 0;
             if (_modEl == _flapMod && _flapMod != null) { _flapBox = _flapMod.Box; FlapModuleMoved?.Invoke(_flapMod.Box); }
             else if (_modEl == _sbMod && _sbMod != null) { _sbBox = _sbMod.Box; SpeedBrakeModuleMoved?.Invoke(_sbMod.Box); }
+            else if (_modEl == _throttle && _throttle != null) { _thBox = _throttle.Box; ThModuleMoved?.Invoke(_throttle.Box); }
             _modEl = null;
         }
 
@@ -5733,6 +5948,7 @@ namespace panelAIR1000
                 // mòdul FLAP: amb F12 es mostra el marc per moure'l i la cantonada per canviar-ne la mida
                 if (_flapMod != null) { _flapMod.Calib = value; if (_flapMod.Shown) Redraw(_flapMod.DirtyBounds); }
                 if (_sbMod != null) { _sbMod.Calib = value; if (_sbMod.Shown) Redraw(_sbMod.DirtyBounds); }
+                if (_throttle is { Compact: true } tc) { tc.Calib = value; if (tc.Shown) Redraw(tc.DirtyBounds); }
             }
         }
         bool _calib;
@@ -7121,7 +7337,8 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             // quadrant de gas (mòdul opcional, botó TH): a sota del rectangle que hi ha sota l'ND, centrat amb ell
             // (més gran: la carcassa comença just sota la llengüeta i tapa el cargol; l'espai de dalt de l'element
             //  només el fa servir el pom quan la palanca és a TO GA)
-            _throttle = Add(new OhThrottle("MIP_THROTTLE", R(556, 742, 776, 1146)) { Shown = _throttleShown, FenixStyle = true, Compact = true });
+            _throttle = Add(new OhThrottle("MIP_THROTTLE", R(556, 742, 776, 1146)) { Shown = _throttleShown, FenixStyle = true, Compact = true, Calib = _calib });
+            if (_thBox is RectangleF thb) _throttle.Box = thb;   // (moure'l i redimensionar-lo amb F12)
             // mòdul FLAP (botó FLAP): per defecte a l'esquerra del TH, de la mateixa alçada; amb F12 es mou i es redimensiona
             {
                 var th = R(556, 742, 776, 1146);

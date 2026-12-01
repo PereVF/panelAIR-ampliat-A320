@@ -232,6 +232,7 @@ namespace SimConnect3
             simconnect.RequestDataOnSimObject((REQUESTS)FenixReadReq, def, SimConnect.SIMCONNECT_OBJECT_ID_USER,
                 SIMCONNECT_PERIOD.VISUAL_FRAME, SIMCONNECT_DATA_REQUEST_FLAG.CHANGED, 0, 0, 0);
 
+            RegisterFenixRmp();
             // trim de profunditat (a part: canvia a cada fotograma mentre es mou i no ha de fer repassar tota la resta)
             var tdef = (DEFINITIONS)FenixTrimDef;
             simconnect.AddToDataDefinition(tdef, "L:" + FenixTrimLvar, "Number", SIMCONNECT_DATATYPE.FLOAT64, 1f, SimConnect.SIMCONNECT_UNUSED);
@@ -252,6 +253,84 @@ namespace SimConnect3
         private float? _fxTrimTarget;
         private DateTime _fxTrimLastSend;
         private System.Windows.Forms.Timer? _fxTrimTimer;
+
+        // ── RMP (mesurat al Fenix, 2026-12-01): N_PED_RMPn_ACTIVE / _STDBY en kHz (121500 = 121.500); tecles momentànies
+        //    S_PED_RMPn_<tecla> (comptador: +1 en prémer i +1 en deixar anar), llums I_PED_RMPn_<tecla> i I_PED_RMPn_SEL,
+        //    S_PED_RMPn_POWER (1 = ON), tapa de NAV S_PED_RMPn_NAV_Cover (1 = oberta), rotatiu E_PED_RMPn_OUTER (enters) i
+        //    E_PED_RMPn_INNER (decimals), ++ / --. (Tecles de l'app ILS / MLS = LS / GLS.)
+        static readonly string[] FenixRmpKeys = { "VHF1", "VHF2", "VHF3", "HF1", "HF2", "AM", "NAV", "VOR", "ILS", "MLS", "ADF", "BFO", "XFER" };
+        static readonly string[] FenixRmpLights = { "VHF1", "VHF2", "VHF3", "HF1", "HF2", "AM", "NAV", "VOR", "ILS", "MLS", "ADF", "BFO", "SEL" };
+        const int FenixRmpPer = 4 + 13;   // ACTIVE, STDBY, POWER, NAV_Cover + llums
+        const uint FenixRmpDef = 7302, FenixRmpReq = 7302;
+        [StructLayout(LayoutKind.Sequential, Pack = 1)]
+        struct FenixRmpStruct { [MarshalAs(UnmanagedType.ByValArray, SizeConst = FenixRmpPer * 2)] public double[] v; }
+        private double[]? _fxRmp;
+
+        private void RegisterFenixRmp()
+        {
+            if (simconnect == null) return;
+            var def = (DEFINITIONS)FenixRmpDef;
+            for (int u = 1; u <= 2; u++)
+            {
+                string p = "PED_RMP" + u + "_";
+                foreach (var n in new[] { "N_" + p + "ACTIVE", "N_" + p + "STDBY", "S_" + p + "POWER", "S_" + p + "NAV_Cover" })
+                    simconnect.AddToDataDefinition(def, "L:" + n, "Number", SIMCONNECT_DATATYPE.FLOAT64, 0, SimConnect.SIMCONNECT_UNUSED);
+                foreach (var l in FenixRmpLights)
+                    simconnect.AddToDataDefinition(def, "L:I_" + p + l, "Number", SIMCONNECT_DATATYPE.FLOAT64, 0, SimConnect.SIMCONNECT_UNUSED);
+            }
+            simconnect.RegisterDataDefineStruct<FenixRmpStruct>(def);
+            simconnect.RequestDataOnSimObject((REQUESTS)FenixRmpReq, def, SimConnect.SIMCONNECT_OBJECT_ID_USER,
+                SIMCONNECT_PERIOD.VISUAL_FRAME, SIMCONNECT_DATA_REQUEST_FLAG.CHANGED, 0, 0, 0);
+        }
+
+        private void OnFenixRmp(double[] v)
+        {
+            if (_xp != null && _xp.A320Loaded) return;
+            _fxRmp = v;
+            ApplyFenixRmp();
+        }
+
+        private void ApplyFenixRmp()
+        {
+            var ov = _a320Overhead;
+            if (ov == null || _fxRmp is not double[] v || !IsA320Fenix() || (_xp != null && _xp.A320Loaded)) return;
+            static string Freq(double khz) { long k = (long)Math.Round(khz); return k <= 0 ? "" : $"{k / 1000}.{k % 1000:000}"; }
+            for (int u = 0; u < 2; u++)
+            {
+                int o = u * FenixRmpPer; string p = "PED_RMP" + (u + 1);
+                ov.SetDisplay(p + "_ACTIVE", Freq(v[o]));
+                ov.SetDisplay(p + "_STBY", Freq(v[o + 1]));
+                ov.SetPosition(p + "_ON_OFF", v[o + 2] > 0.5 ? 0 : 1);          // app 0 = ON (amunt)
+                ov.SetPosition(p + "_NAV_GUARD", v[o + 3] > 0.5 ? 1 : 0);       // 1 = tapa oberta
+                ov.SetKeyHidden(p + "_LOAD", true);                             // (LOAD només el té el FBW)
+                ov.SetKeyLabel(p + "_ADF", "ADF"); ov.SetKeyLabel(p + "_BFO", "BFO");   // rètols del Fenix
+                for (int i = 0; i < FenixRmpLights.Length; i++) ov.SetLight(p + "_" + FenixRmpLights[i], v[o + 4 + i] > 0.5);
+            }
+        }
+
+        /// <summary>Ordre de l'RMP cap al Fenix. Retorna true si l'ha gestionada.</summary>
+        private bool TrySendFenixRmp(string id, string cmd)
+        {
+            if (!id.StartsWith("PED_RMP")) return false;
+            string p = id.Length > 8 ? id[..8] : id;   // "PED_RMP1"
+            string key = id.Length > 9 ? id[9..] : "";
+            if (key == "TUNING_KNOB")
+            {
+                string lv = "E_" + p + (cmd.EndsWith("_FINE") ? "_INNER" : "_OUTER");
+                SendGenericRpn(cmd.StartsWith("INC") ? Inc(lv) : Dec(lv));
+                return true;
+            }
+            if (key == "NAV_GUARD") { SendGenericRpn(Set("S_" + p + "_NAV_Cover", cmd == "OPEN" ? 1 : 0)); return true; }
+            if (key == "ON_OFF" && cmd.StartsWith("POS:") && int.TryParse(cmd.AsSpan(4), out int pp)) { SendGenericRpn(Set("S_" + p + "_POWER", pp == 0 ? 1 : 0)); return true; }
+            if (cmd == "PUSH" && Array.IndexOf(FenixRmpKeys, key) >= 0)
+            {
+                string lv = "S_" + p + "_" + key;
+                SendGenericRpn(Inc(lv));
+                Task.Delay(150).ContinueWith(_ => { try { BeginInvoke(new Action(() => SendGenericRpn(Even(lv)))); } catch { } });
+                return true;
+            }
+            return false;
+        }
 
         private void OnFenixTrim(double v)
         {
@@ -321,6 +400,7 @@ namespace SimConnect3
                 return true;
             }
             if (id == "PED_TRIM") { FenixTrimCmd(cmd); return true; }
+            if (TrySendFenixRmp(id, cmd)) return true;
             // FLAPS: posició 0 … 4 (provisional: S_FC_FLAPS)
             if (id == "PED_FLAPS")
             {
@@ -438,6 +518,7 @@ namespace SimConnect3
             if (_fxGearDown is bool gd) ov.SetGearLever(gd);
             if (_fxSpdBrk is var (sbp, sba)) ov.SetSpeedBrake(sbp, sba);
             if (_fxFlaps is int fxf) ov.SetFlaps(fxf);
+            ApplyFenixRmp();
         }
 
         // ── Pantalles pop-out del Fenix: totes es diuen "WASMINSTRUMENT" → s'assignen per ordre de sortida ──
@@ -505,6 +586,9 @@ namespace SimConnect3
                     bool tentative = _fxTentative.Contains(h);
                     bool placed = _fxSlots.TryGetValue(h, out int cur);
                     if (placed && !tentative && !verify) continue;
+                    // finestra acabada de treure: les primeres captures encara poden ser la cabina o el cel de darrere (amb
+                    // "cel" i "terra" semblaria l'ISIS i aniria a parar al forat de l'STBY): s'espera 2 s abans de mirar-la
+                    if (!placed && _fxSeen.TryGetValue(h, out var seen) && (now - seen.t).TotalSeconds < 2) continue;
                     int kind;
                     using (var bmp = XPlaneWindows.Capture(h)) kind = bmp == null ? -1 : ClassifyFenix(bmp);
                     if (kind < 0) continue;
@@ -515,7 +599,11 @@ namespace SimConnect3
                     // pàgina plena de text on les files queden enganxades) i una MCDU no s'ha de veure mai al MFD. Només en
                     // surt si ara té una signatura clara d'una altra pantalla (PFD, ISIS, ECAM o el GS / TAS del ND).
                     if (!ndSure && kind == 1 && placed && (cur == FxMcduSlot || cur == FxMcdu2Slot)) kind = cur;
+                    int prevKind = _fxLastKind.GetValueOrDefault(h, -99);
                     _fxLastKind[h] = kind;
+                    // ISIS: el seu forat és petit i, un cop encongida, una finestra ja no es pot reconèixer bé (p.ex. l'ECAM
+                    // superior s'hi quedava): només hi va si ho ha semblat dues revisions seguides
+                    if (kind == 4 && !(placed && cur == 4) && prevKind != 4) continue;
                     // MCDU: dos forats (esquerra / dreta). Si ja és en un dels dos, hi continua; si no, va al primer lliure
                     if (kind == FxMcduSlot)
                     {

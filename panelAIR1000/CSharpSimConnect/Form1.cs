@@ -5369,6 +5369,8 @@ namespace SimConnect3
             _xp.GearChanged += d => { _xpGear = d; _a320Overhead?.SetGearLever(d); };
             _xp.TrimChanged += t => { _xpTrim = t; _a320Overhead?.SetTrim(t); };
             _xp.A320Changed += on => { if (!on) _xpTrim = null; };
+            // la tecla LOAD de l'RMP només la té el FBW
+            _xp.A320Changed += on => { if (on) { _a320Overhead?.SetKeyHidden("PED_RMP1_LOAD", true); _a320Overhead?.SetKeyHidden("PED_RMP2_LOAD", true); foreach (var rp in new[] { "PED_RMP1", "PED_RMP2" }) { _a320Overhead?.SetKeyLabel(rp + "_ADF", "ADF"); _a320Overhead?.SetKeyLabel(rp + "_BFO", "BFO"); } } };
             _xp.BrakesChanged += (a, l, r) => { _xpBrakes = (a, l, r); _a320Overhead?.SetBrakeGauge(a, l, r); };
             // pantalles de les MCDU del pedestal (text dels datarefs del ToLiss)
             _xp.McduChanged += (u, s) => { _xpMcdu[u - 1] = s; _a320Overhead?.SetMcdu(u, s); };
@@ -6525,13 +6527,15 @@ namespace SimConnect3
                         FlapsVisible = AppSettings.Instance.A320FlapsVisible,
                         FlapModuleBox = AppSettings.Instance.A320FlapsBox is { Length: 4 } fb ? new RectangleF(fb[0], fb[1], fb[2], fb[3]) : null,
                         SpeedBrakeVisible = AppSettings.Instance.A320SpeedBrakeVisible,
-                        SpeedBrakeModuleBox = AppSettings.Instance.A320SpeedBrakeBox is { Length: 4 } sbb ? new RectangleF(sbb[0], sbb[1], sbb[2], sbb[3]) : null
+                        SpeedBrakeModuleBox = AppSettings.Instance.A320SpeedBrakeBox is { Length: 4 } sbb ? new RectangleF(sbb[0], sbb[1], sbb[2], sbb[3]) : null,
+                        ThModuleBox = AppSettings.Instance.A320ThBox is { Length: 4 } thb ? new RectangleF(thb[0], thb[1], thb[2], thb[3]) : null
                     };
                     _a320Overhead.AuxButtonClicked += () => _toggleAux?.Invoke();
                     _a320Overhead.FlapsVisibleChanged += on => { AppSettings.Instance.A320FlapsVisible = on; try { AppSettings.Instance.Save(); } catch { } };
                     _a320Overhead.FlapModuleMoved += r => { AppSettings.Instance.A320FlapsBox = new[] { r.X, r.Y, r.Width, r.Height }; try { AppSettings.Instance.Save(); } catch { } };
                     _a320Overhead.SpeedBrakeVisibleChanged += on => { AppSettings.Instance.A320SpeedBrakeVisible = on; try { AppSettings.Instance.Save(); } catch { } };
                     _a320Overhead.SpeedBrakeModuleMoved += r => { AppSettings.Instance.A320SpeedBrakeBox = new[] { r.X, r.Y, r.Width, r.Height }; try { AppSettings.Instance.Save(); } catch { } };
+                    _a320Overhead.ThModuleMoved += r => { AppSettings.Instance.A320ThBox = new[] { r.X, r.Y, r.Width, r.Height }; try { AppSettings.Instance.Save(); } catch { } };
                     _a320Overhead.ThrottleVisibleChanged += on =>
                     {
                         AppSettings.Instance.A320ThrottleVisible = on;
@@ -9291,6 +9295,16 @@ namespace SimConnect3
             if (data.dwRequestID == MsfsRegReq)
             {
                 OnMsfsReg(((MsfsRegStruct)data.dwData[0]).id ?? "");
+                return;
+            }
+            if (data.dwRequestID == MsfsRmpReq)
+            {
+                OnMsfsRmp(((MsfsRmpStruct)data.dwData[0]).v);
+                return;
+            }
+            if (data.dwRequestID == FenixRmpReq)
+            {
+                OnFenixRmp(((FenixRmpStruct)data.dwData[0]).v);
                 return;
             }
             if (data.dwRequestID == FenixTrimReq)
