@@ -129,6 +129,7 @@ namespace SimConnect3
             TailDr,                                                         // matrícula
             TrimDr,                                                         // trim de profunditat (graus)
             FlapsDr,                                                        // palanca de flaps (0 … 1)
+            SpdBrkDr,                                                       // speed brake (−0,5 armat, 0 RET … 1 FULL)
         };
         /// <summary>
         /// Trim de profunditat del ToLiss: AirbusFBW/PitchTrimPosition, en graus de l'indicador (+ UP, − DN; comprovat
@@ -137,6 +138,11 @@ namespace SimConnect3
         const string TrimDr = "AirbusFBW/PitchTrimPosition";
         /// <summary>Palanca de flaps (estàndard d'X-Plane): 0, 0,25, 0,5, 0,75, 1 = 0, 1, 2, 3, FULL (per comprovar amb el ToLiss).</summary>
         const string FlapsDr = "sim/cockpit2/controls/flap_ratio";
+        /// <summary>Palanca de l'speed brake (estàndard d'X-Plane, provat al ToLiss): −0,5 = armat, 0 = RET … 1 = FULL.</summary>
+        const string SpdBrkDr = "sim/cockpit2/controls/speedbrake_ratio";
+        /// <summary>Speed brake: posició 0 (RET) … 1 (FULL) i armat (al fil de la interfície).</summary>
+        public event Action<float, bool>? SpeedBrakeChanged;
+        (float, bool)? _lastSpdBrk;
         int? _lastFlaps;
         /// <summary>Trim de profunditat (graus, + UP) (al fil de la interfície).</summary>
         public event Action<float>? TrimChanged;
@@ -340,7 +346,7 @@ namespace SimConnect3
         /// <summary>Una sessió amb el ToLiss carregat: resol IDs, se subscriu i escolta fins que es tanca o canvia l'avió.</summary>
         async Task SessionAsync(CancellationToken ct)
         {
-            _cmdIds.Clear(); _drIds.Clear(); _drNames.Clear(); _values.Clear(); _lastBaro = null; _lastFcu = null; _lastAltStep = null; _lastLights.Clear(); _lastPos.Clear(); _lastThr = null; _lastLegends.Clear(); _lastClock = null; _lastGear = null; _lastBrakes = null; _pendingIsiRot = null; _lastTail = null; _lastTrim = null; _trimTarget = null; _lastFlaps = null; _lastDisp.Clear();
+            _cmdIds.Clear(); _drIds.Clear(); _drNames.Clear(); _values.Clear(); _lastBaro = null; _lastFcu = null; _lastAltStep = null; _lastLights.Clear(); _lastPos.Clear(); _lastThr = null; _lastLegends.Clear(); _lastClock = null; _lastGear = null; _lastBrakes = null; _pendingIsiRot = null; _lastTail = null; _lastTrim = null; _trimTarget = null; _lastFlaps = null; _lastDisp.Clear(); _lastSpdBrk = null;
             foreach (var name in AllReads())
                 if (!_drIds.ContainsKey(name) && await LookupId("datarefs", name, ct) is long id) { _drIds[name] = id; _drNames[id] = name; }
             foreach (var w in WriteMap.Values)
@@ -575,7 +581,7 @@ namespace SimConnect3
                 if (v.ValueKind == JsonValueKind.Array) { if (v.GetArrayLength() == 0) continue; v = v[0]; }
                 if (v.ValueKind == JsonValueKind.Number) lock (_values) _values[name] = v.GetDouble();
             }
-            lock (_values) { PublishBaro(); PublishFcu(); PublishLights(); PublishPositions(); PublishLegends(); PublishClock(); PublishGear(); PublishTrim(); PublishFlaps(); PublishRmp(); }
+            lock (_values) { PublishBaro(); PublishFcu(); PublishLights(); PublishPositions(); PublishLegends(); PublishClock(); PublishGear(); PublishTrim(); PublishFlaps(); PublishRmp(); PublishSpdBrk(); }
             if (mcduDirty[0] || mcduDirty[1]) PublishMcdu(mcduDirty);
         }
 
@@ -683,6 +689,16 @@ namespace SimConnect3
                 return true;
             }
             return id.StartsWith(p);   // (p.ex. la tecla MLS / GLS: el ToLiss no en té ordre)
+        }
+
+        void PublishSpdBrk()
+        {
+            if (!_values.TryGetValue(SpdBrkDr, out var v)) return;
+            bool armed = v < -0.25;
+            var s = (armed ? 0f : (float)Math.Round(Math.Clamp(v, 0, 1), 3), armed);
+            if (_lastSpdBrk == s) return;
+            _lastSpdBrk = s;
+            Post(() => SpeedBrakeChanged?.Invoke(s.Item1, s.Item2));
         }
 
         void PublishFlaps()
@@ -836,6 +852,14 @@ namespace SimConnect3
                 double next = cur + (cmd == "INC" ? 1 : -1);
                 _pendingIsiRot = next; _pendingIsiTicks = now;
                 _ = SendAsync(new { req_id = NextReq(), type = "dataref_set_values", @params = new { datarefs = new[] { new { id = rid, value = next } } } });
+                return;
+            }
+            if (id == "PED_SPEEDBRAKE")
+            {
+                // palanca de l'app: POS:x (0 RET … 1 FULL), ARM (−0,5) i DISARM (0, RET)
+                if (!_drIds.TryGetValue(SpdBrkDr, out var sid)) return;
+                double val = cmd == "ARM" ? -0.5 : cmd == "DISARM" ? 0 : cmd.StartsWith("POS:") && double.TryParse(cmd.AsSpan(4), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var sp) ? Math.Clamp(sp, 0, 1) : double.NaN;
+                if (!double.IsNaN(val)) _ = SendAsync(new { req_id = NextReq(), type = "dataref_set_values", @params = new { datarefs = new[] { new { id = sid, value = val } } } });
                 return;
             }
             if (id == "PED_FLAPS")

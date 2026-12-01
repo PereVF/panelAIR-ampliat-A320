@@ -5036,7 +5036,8 @@ namespace panelAIR1000
             rg.Intersect(ClientRectangle);
             if (Parent is A320OverheadControl main && !_isMcduMod)
             {
-                foreach (var gr in main.BtnGroups) rg.Exclude(Rectangle.Inflate(gr, 12, 12));
+                // (el pedestal tapa els botons de mòduls de l'esquerra: només en deixa a la vista els de capes)
+                foreach (var gr in main.BtnGroups) if (!_isPed || gr == main.LayersGroupRect) rg.Exclude(Rectangle.Inflate(gr, 12, 12));
             }
             var old = Region;
             Region = rg;
@@ -6089,7 +6090,8 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             {
                 using (var path = Oh.RoundRect(r, r.Width * 0.38f))
                 {
-                    var fill = active ? Color.FromArgb(pressed ? 220 : 190, 70, 130, 150) : Color.FromArgb(pressed ? 170 : 110, 0, 0, 0);
+                    // (Pere) no seleccionat: negre (opac, abans era translúcid i es veia gris-blau pel panell); seleccionat: gris-blau
+                    var fill = active ? Color.FromArgb(pressed ? 235 : 215, 95, 108, 122) : Color.FromArgb(pressed ? 245 : 230, 10, 12, 14);
                     using (var b = new SolidBrush(fill)) g.FillPath(b, path);
                     using var p = new Pen(edge, Math.Max(2f, r.Width / 30f));
                     g.DrawPath(p, path);
@@ -6100,17 +6102,11 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             }
             Module(ThRect, "TH", _throttleShown, _btnPressed == 5, 0.30f);
             Module(FlapRect, "FLAP", _flapShown, _btnPressed == 9, 0.24f);
-            Module(SbRect, "SPD\nBRK", _sbShown, _btnPressed == 10, 0.2f);   // (dues línies)
+            Module(SbRect, "SPD\nBRK", _sbShown, _btnPressed == 10, 0.24f);   // (dues línies, lletra com la de FLAP)
             Module(McduRect, "MCDU", McduModOpen, _btnPressed == 7, 0.22f);
 
             // ── grup de capes (OVHD, PED) amb el seu zoom − / +: marc discontinu, botons quadrats ──
-            var lg = LayersGroupRect;
-            using (var gp = Oh.RoundRect(lg, bs * 0.24f))
-            {
-                using (var gb = new SolidBrush(Color.FromArgb(70, 0, 0, 0))) g.FillPath(gb, gp);
-                using var pe = new Pen(Color.FromArgb(120, 255, 255, 255), Math.Max(1.5f, bs / 40f)) { DashPattern = new[] { 3f, 2f } };
-                g.DrawPath(pe, gp);
-            }
+            // (Pere: el grup de capes, a la dreta, ja no porta marc discontinu ni fons fosc)
             void Layer(Rectangle r, string text, bool active, bool pressed, float textK)
             {
                 using (var path = Oh.RoundRect(r, r.Width * 0.12f))

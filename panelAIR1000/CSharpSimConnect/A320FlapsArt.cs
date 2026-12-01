@@ -81,6 +81,8 @@ namespace panelAIR1000
             SbSlot(g, q.Slot, q.Cx, q.SlotW / 2);
             DrawMarks(g, q, lab);
             float gcy = q.GripCy(y), gBottom0 = gcy + q.Gh / 2;   // (coll i llengüetes: sense l'ajust del pom)
+            // indicador de posició: primer la peça i a sobre el coll (la peça surt de sota el coll, una ala a cada costat)
+            if (PointerStyle == 0) DrawPointers(g, q, y);
             SbNeck(g, q.Slot, q.Cx, q.SlotW / 2, q.SlotW * 0.28f, gBottom0 - q.Gh * 0.12f, gBottom0 + q.Gh * 0.44f, q.Gw);
             foreach (int sg in new[] { -1, 1 })
             {
@@ -89,10 +91,178 @@ namespace panelAIR1000
                 using var eb = new LinearGradientBrush(new RectangleF(0, ear.Y - 0.01f, 1, ear.Height + 0.02f), Color.FromArgb(70, 72, 76), Color.FromArgb(12, 12, 14), 90f);
                 g.FillPath(eb, ep);
             }
+            if (PointerStyle == 1) DrawCollar(g, q, y);   // (proposta: la peça forma part del coll)
+            if (PointerStyle == 2) DrawWings(g, q, y, gBottom0 + q.Gh * 0.44f);    // (proposta 2: només les ales, el coll igual)
+            if (PointerStyle == 3) DrawCustomWings(g, q, y);   // (proposta 3: l'aleta dibuixada pel Pere a la calca)
             float gBottom = gBottom0 + PomDy;
             DrawSub(g, q, gBottom);
             DrawPom(g, q, gBottom);
             g.SmoothingMode = sm; g.TextRenderingHint = th;
+        }
+
+        /// <summary>
+        /// Indicador de posició (foto de Pere): una peça plana i fosca que surt del coll cap als dos costats, per sobre de la
+        /// ranura, amb una mosca (osca en V) a cada extrem a l'alçada exacta de la posició (la de les ratlletes de l'escala).
+        /// Es pot treure posant-ho a false.
+        /// </summary>
+        public static bool Pointers = true;
+        /// <summary>0 = la peça surt de sota el coll (el que hi ha a l'app); 1 = proposta: forma part del coll (en prova a la URL).</summary>
+        public static int PointerStyle = 3;   // 3: l'aleta de la calca del Pere (0: la primera versió)
+
+        /// <summary>
+        /// Proposta: la peça forma part del coll. Per sobre de les gomes de la ranura, dues ales planes surten del coll (una a cada
+        /// costat, amb la mosca a l'extrem); al mig, la peça abraça el coll com un collaret i en segueix la forma rodona (vores
+        /// corbades i la mateixa llum de cilindre que el coll).
+        /// </summary>
+        /// <summary>
+        /// Proposta 2 (Pere): només dues ales que surten dels costats del coll, per sobre de les gomes; el coll queda igual. La
+        /// punta de dins de cada ala entra una mica dins del coll amb un arrodoniment a dalt i a baix (sense cap línia: semblen
+        /// la mateixa peça) i la de fora porta la mosca.
+        /// </summary>
+        public static Action<PointF[]>? WingDump;   // (proves: contorn de les ales en píxels)
+        static void DrawWings(Graphics g, Geo q, float y, float stemBot)
+        {
+            if (!Pointers) return;
+            float s = q.SlotW * 0.28f;                                     // mig ample del coll
+            float half = q.SlotW / 2 + q.Gap + q.PlateW * 0.10f;
+            float h = q.SlotW * 0.34f, rad = h * 0.22f, n = h * 0.32f, nh = h * 0.22f, f = h * 0.5f, fb2 = h * 0.7f;   // f, fb2: arrodoniment de la unió (dalt, baix), gran com a la foto
+            float t = y - h / 2, b = y + h / 2;
+            float wT = s * 1.4f, wB = s * 1.4f;   // (a l'alçada de l'indicador el coll és la tija recta)
+            foreach (int sg in new[] { -1, 1 })
+            {
+                float xin = q.Cx + sg * s * 1.28f, xn = q.Cx + sg * wT, xnb = q.Cx + sg * wB, xo = q.Cx + sg * half;   // dins del coll, vora del coll, punta
+                PointF P(float x, float yy) => new(x, yy);
+                // contorn: unió amb el coll (arrodonida cap enfora a dalt i a baix), vora de dalt, punta amb la mosca, vora de baix
+                var top = new List<PointF> { P(xin, t - f) };
+                for (int i = 1; i <= 8; i++) { float u = i / 8f; float a = u * MathF.PI / 2; top.Add(P(xn + sg * f * (1 - MathF.Cos(a)), t - f + f * MathF.Sin(a))); }
+                top.Add(P(xo - sg * rad, t));
+                var outer = new List<PointF>();
+                for (int i = 0; i <= 4; i++) { float a = i / 4f * MathF.PI / 2; outer.Add(P(xo - sg * rad + sg * rad * MathF.Sin(a), t + rad - rad * MathF.Cos(a))); }
+                for (int i = 0; i <= 8; i++) { float a = -MathF.PI / 2 + i / 8f * MathF.PI; outer.Add(P(xo - sg * n * MathF.Cos(a), y + nh * MathF.Sin(a))); }   // mosca: osca arrodonida (foto)
+                for (int i = 0; i <= 4; i++) { float a = i / 4f * MathF.PI / 2; outer.Add(P(xo - sg * rad + sg * rad * MathF.Cos(a), b - rad + rad * MathF.Sin(a))); }
+                var bot = new List<PointF> { P(xo - sg * rad, b) };
+                for (int i = 0; i <= 8; i++) { float u = i / 8f; float a = (1 - u) * MathF.PI / 2; bot.Add(P(xnb + sg * fb2 * (1 - MathF.Cos(a)), b + fb2 - fb2 * MathF.Sin(a))); }
+                bot.Add(P(xin, b + fb2));
+                var all = new List<PointF>(top); all.AddRange(outer); all.AddRange(bot);
+                using var gp = new GraphicsPath(); gp.AddPolygon(all.ToArray());
+                if (WingDump != null && sg < 0) { var dp = all.ToArray(); g.Transform.TransformPoints(dp); WingDump(dp); }
+                var st = g.Save(); g.TranslateTransform(0.8f, 1.4f);
+                using (var sb = new SolidBrush(Color.FromArgb(110, 0, 0, 0))) g.FillPath(sb, gp);
+                g.Restore(st);
+                // mateixos colors que el coll: a la unió, el to de la vora del coll; cap a fora, fosc amb una mica de llum a dalt
+                using (var fb = new LinearGradientBrush(new RectangleF(Math.Min(xin, xo) - 0.01f, t - f, Math.Abs(xo - xin) + 0.02f, h + f + fb2), Color.FromArgb(36, 38, 43), Color.FromArgb(12, 13, 16), 90f)) g.FillPath(fb, gp);   // el to de la tija del coll
+                // vora clara només per fora (la unió amb el coll no porta cap línia)
+                var edge = new List<PointF>(top.Skip(5)); edge.AddRange(outer); edge.AddRange(bot.Take(bot.Count - 5));
+                using (var ep = new Pen(Color.FromArgb(55, 150, 165, 180), 0.5f) { LineJoin = LineJoin.Round }) g.DrawLines(ep, edge.ToArray());
+            }
+        }
+
+        /// <summary>Proposta 3: contorn de l'aleta esquerra (calca del Pere) relatiu a (Cx, y) en unitats lògiques; la dreta és el mirall.</summary>
+        public static PointF[]? CustomWingRel = { new(-5.913f, -1.462f), new(-5.995f, -2.479f), new(-5.954f, -3.659f), new(-12.359f, -3.732f), new(-13.856f, -3.732f), new(-14.491f, -3.618f), new(-15.012f, -3.260f), new(-15.370f, -2.723f), new(-15.500f, -2.088f), new(-15.500f, -1.649f), new(-14.589f, -1.518f), new(-13.807f, -1.160f), new(-13.286f, -0.623f), new(-13.107f, -0.005f), new(-13.286f, 0.630f), new(-13.807f, 1.167f), new(-14.589f, 1.525f), new(-15.500f, 1.639f), new(-15.500f, 2.095f), new(-15.370f, 2.730f), new(-15.012f, 3.250f), new(-14.491f, 3.609f), new(-13.856f, 3.739f), new(-12.831f, 3.836f), new(0.027f, 4.276f), new(-1.315f, 4.072f), new(-2.455f, 3.665f), new(-3.309f, 3.096f), new(-4.123f, 2.485f), new(-4.774f, 1.712f), new(-5.466f, 0.573f), new(-5.710f, -0.444f) };
+        /// <summary>(proves) el mateix contorn en píxels de dispositiu de la captura; es converteix a CustomWingRel al primer dibuix.</summary>
+        public static PointF[]? CustomWingDev;
+        static void DrawCustomWings(Graphics g, Geo q, float y)
+        {
+            if (!Pointers) return;
+            if (CustomWingRel == null && CustomWingDev != null)
+            {
+                var pts = (PointF[])CustomWingDev.Clone();
+                using var inv = g.Transform.Clone(); inv.Invert(); inv.TransformPoints(pts);
+                for (int i = 0; i < pts.Length; i++) pts[i] = new PointF(pts[i].X - q.Cx, pts[i].Y - y);
+                CustomWingRel = pts;
+                WingDump?.Invoke(pts);
+            }
+            if (CustomWingRel == null) return;
+            float s = q.SlotW * 0.28f;
+            using var gp = new GraphicsPath(FillMode.Winding);
+            var left = CustomWingRel.Select(p => new PointF(q.Cx + p.X, y + p.Y)).ToArray();
+            var right = CustomWingRel.Select(p => new PointF(q.Cx - p.X, y + p.Y)).ToArray();
+            gp.AddPolygon(left); gp.AddPolygon(right);
+            var b = gp.GetBounds();
+            var st = g.Save(); g.TranslateTransform(0.8f, 1.4f);
+            using (var sb = new SolidBrush(Color.FromArgb(110, 0, 0, 0))) g.FillPath(sb, gp);
+            g.Restore(st);
+            using (var fb = new LinearGradientBrush(new RectangleF(b.X, b.Y - 0.01f, b.Width, b.Height + 0.02f), Color.FromArgb(36, 38, 43), Color.FromArgb(12, 13, 16), 90f)) g.FillPath(fb, gp);
+            // vora suau només a la part de fora del coll
+            using var ep = new Pen(Color.FromArgb(55, 150, 165, 180), 0.5f) { LineJoin = LineJoin.Round };
+            foreach (var poly in new[] { left, right })
+                for (int i = 0; i < poly.Length; i++)
+                {
+                    var a = poly[i]; var c = poly[(i + 1) % poly.Length];
+                    if (Math.Abs(a.X - q.Cx) > s * 1.3f && Math.Abs(c.X - q.Cx) > s * 1.3f) g.DrawLine(ep, a, c);
+                }
+        }
+
+        static void DrawCollar(Graphics g, Geo q, float y)
+        {
+            if (!Pointers) return;
+            float s = q.SlotW * 0.28f;                                     // mig ample del coll
+            float half = q.SlotW / 2 + q.Gap + q.PlateW * 0.10f;
+            float h = q.SlotW * 0.34f, rad = h * 0.22f, n = h * 0.32f, nh = h * 0.22f, bow = h * 0.28f;   // bow: corba del collaret
+            float l = q.Cx - half, r = q.Cx + half, t = y - h / 2, b = y + h / 2;
+            // contorn sencer: ales rectes i, damunt del coll, vores de dalt i de baix corbades cap avall (forma rodona vista des de dalt)
+            using var gp = new GraphicsPath();
+            gp.AddLine(l + rad, t, q.Cx - s, t);
+            gp.AddBezier(q.Cx - s, t, q.Cx - s * 0.45f, t + bow, q.Cx + s * 0.45f, t + bow, q.Cx + s, t);
+            gp.AddLine(q.Cx + s, t, r - rad, t);
+            gp.AddArc(r - 2 * rad, t, 2 * rad, 2 * rad, 270, 90);
+            gp.AddLines(new[] { new PointF(r, y - nh), new PointF(r - n, y), new PointF(r, y + nh) });
+            gp.AddArc(r - 2 * rad, b - 2 * rad, 2 * rad, 2 * rad, 0, 90);
+            gp.AddLine(r - rad, b, q.Cx + s, b);
+            gp.AddBezier(q.Cx + s, b, q.Cx + s * 0.45f, b + bow, q.Cx - s * 0.45f, b + bow, q.Cx - s, b);
+            gp.AddLine(q.Cx - s, b, l + rad, b);
+            gp.AddArc(l, b - 2 * rad, 2 * rad, 2 * rad, 90, 90);
+            gp.AddLines(new[] { new PointF(l, y + nh), new PointF(l + n, y), new PointF(l, y - nh) });
+            gp.AddArc(l, t, 2 * rad, 2 * rad, 180, 90);
+            gp.CloseFigure();
+            var st = g.Save(); g.TranslateTransform(0.8f, 1.4f);
+            using (var sb = new SolidBrush(Color.FromArgb(110, 0, 0, 0))) g.FillPath(sb, gp);
+            g.Restore(st);
+            // ales: fosc amb una mica de llum a dalt
+            using (var fb = new LinearGradientBrush(new RectangleF(l, t - 0.01f, r - l, h + bow + 0.02f), Color.FromArgb(52, 55, 61), Color.FromArgb(10, 11, 13), 90f)) g.FillPath(fb, gp);
+            // collaret: llum de cilindre com el coll (fosc als costats, reflex a l'esquerra del mig)
+            var cs = g.Save();
+            g.SetClip(gp, CombineMode.Intersect);
+            g.SetClip(RectangleF.FromLTRB(q.Cx - s, t - 1, q.Cx + s, b + bow + 1), CombineMode.Intersect);
+            using (var cb = new LinearGradientBrush(new RectangleF(q.Cx - s - 0.01f, t, 2 * s + 0.02f, h + bow), Color.Black, Color.Black, 0f))
+            {
+                cb.InterpolationColors = new ColorBlend
+                {
+                    Colors = new[] { Color.FromArgb(8, 9, 11), Color.FromArgb(46, 49, 55), Color.FromArgb(96, 101, 108), Color.FromArgb(34, 36, 41), Color.FromArgb(6, 7, 8) },
+                    Positions = new[] { 0f, 0.25f, 0.38f, 0.62f, 1f }
+                };
+                g.FillRectangle(cb, q.Cx - s, t - 1, 2 * s, h + bow + 2);
+            }
+            g.Restore(cs);
+            using (var ep = new Pen(Color.FromArgb(90, 160, 175, 190), 0.6f) { LineJoin = LineJoin.Round }) g.DrawPath(ep, gp);
+            using var np = new Pen(Color.FromArgb(200, 230, 236, 242), 0.8f) { LineJoin = LineJoin.Round };
+            g.DrawLines(np, new[] { new PointF(r, y - nh), new PointF(r - n, y), new PointF(r, y + nh) });
+            g.DrawLines(np, new[] { new PointF(l, y - nh), new PointF(l + n, y), new PointF(l, y + nh) });
+        }
+        static void DrawPointers(Graphics g, Geo q, float y)
+        {
+            if (!Pointers) return;
+            float half = q.SlotW / 2 + q.Gap + q.PlateW * 0.10f;   // dels dos costats, fins a tocar les ratlletes de l'escala
+            float h = q.SlotW * 0.34f, rad = h * 0.22f, n = h * 0.32f, nh = h * 0.22f;   // alçada, cantonades, fondària i mig alt de la mosca
+            float l = q.Cx - half, r = q.Cx + half, t = y - h / 2, b = y + h / 2;
+            using var gp = new GraphicsPath();
+            gp.AddLine(l + rad, t, r - rad, t);
+            gp.AddArc(r - 2 * rad, t, 2 * rad, 2 * rad, 270, 90);
+            gp.AddLines(new[] { new PointF(r, y - nh), new PointF(r - n, y), new PointF(r, y + nh) });   // mosca dreta
+            gp.AddArc(r - 2 * rad, b - 2 * rad, 2 * rad, 2 * rad, 0, 90);
+            gp.AddArc(l, b - 2 * rad, 2 * rad, 2 * rad, 90, 90);
+            gp.AddLines(new[] { new PointF(l, y + nh), new PointF(l + n, y), new PointF(l, y - nh) });   // mosca esquerra
+            gp.AddArc(l, t, 2 * rad, 2 * rad, 180, 90);
+            gp.CloseFigure();
+            // ombra sobre la placa, peça fosca amb una mica de llum a dalt, vora clara fina i les mosques marcades
+            var st = g.Save(); g.TranslateTransform(0.8f, 1.4f);
+            using (var sb = new SolidBrush(Color.FromArgb(110, 0, 0, 0))) g.FillPath(sb, gp);
+            g.Restore(st);
+            using (var fb = new LinearGradientBrush(new RectangleF(l, t - 0.01f, r - l, h + 0.02f), Color.FromArgb(52, 55, 61), Color.FromArgb(10, 11, 13), 90f)) g.FillPath(fb, gp);   // (els colors del coll)
+            using (var ep = new Pen(Color.FromArgb(90, 160, 175, 190), 0.6f) { LineJoin = LineJoin.Round }) g.DrawPath(ep, gp);
+            using var np = new Pen(Color.FromArgb(200, 230, 236, 242), 0.8f) { LineJoin = LineJoin.Round };
+            g.DrawLines(np, new[] { new PointF(r, y - nh), new PointF(r - n, y), new PointF(r, y + nh) });
+            g.DrawLines(np, new[] { new PointF(l, y - nh), new PointF(l + n, y), new PointF(l, y + nh) });
         }
 
         // ── ombra del voltant: només als costats (ni a dalt ni a baix), més ampla on el bombat és més alt ──

@@ -17,6 +17,7 @@ namespace panelAIR1000
     {
         /// <summary>(prova, disseny de l'RMP nou) true = es dibuixa l'RMP nou; l'app encara fa servir l'antic.</summary>
         internal static bool RmpV2 = true;   // (Pere 2026-12-01: aprovat, ja és el de l'app)
+        internal static bool EngNew = true;   // (Pere 2026-12-01: aprovat) panell ENG retallat, placa "1 2" estreta sota el gas i ENG MASTER nous
         const float PedK = 0.625f;
         /// <summary>Escala de px de referència a unitats lògiques (per als elements del pedestal).</summary>
         public const float PedKPublic = PedK;
@@ -607,11 +608,14 @@ namespace panelAIR1000
                 var a = ThrArt.MapCalc(20, 131); var b = ThrArt.MapCalc(912, 1070);   // (dalt i baix simètrics respecte el centre de les rodes, 600.5)
                 _noScroll = RectangleF.FromLTRB(a.X, a.Y, b.X, b.Y);
             }
-            Pp(790, 1612, 1195, 1672);
+            if (EngNew)   // (proposta a la URL) estreta com l'ENG i per sota del quadrant del gas
+                _silk.Insert(_silk.FindIndex(e => e is OhQuadrant), new OhPanel(R(SideX(799), 1612, SideX(1185), 1672), Sk(null), Sk(null), 1.5f, 2.5f, Sk(null), Sk(null)));
+            else Pp(790, 1612, 1195, 1672);
             Lb("1", 909, 1644, 12f); Lb("2", 1086, 1644, 12f);
 
             // ═══════════════ ENG ═══════════════
-            Pp(795, 1675, 1192, 1960, null, null, Y(1693, 1941), Y(1693, 1941));   // ENG: estrelles grans
+            if (EngNew) Pp(799, 1683, 1185, 1956, null, null, Y(1713, 1928), Y(1713, 1928));   // (proposta a la URL: més marge amb els veïns)
+            else Pp(795, 1675, 1192, 1960, null, null, Y(1693, 1941), Y(1693, 1941));   // ENG: estrelles grans
 
             Lb("ENG", 1003, 1700, 15f);
             Lb("MASTER 1", 917, 1702, 9f); Lb("MASTER 2", 1095, 1702, 9f);
@@ -622,7 +626,7 @@ namespace panelAIR1000
             Lb("MODE", 997, 1783, 9f); Lb("NORM", 997, 1798, 9f);
             Lb("CRANK", 920, 1834, 9f); Lb("IGN", 1062, 1815, 9f); Lb("START", 1066, 1830, 9f);
             _silk.Add(new OhArcDial(995 * k, 1886 * k, 60 * k, -55, 55, new float[] { -50, 0, 50 }, false));
-            Kn("PED_ENG_MODE", 995, 1886, 30f, 1, new float[] { -50, 0, 50 });
+            { var em = Kn("PED_ENG_MODE", 995, 1886, 30f, 1, new float[] { -50, 0, 50 }); em.ZoneHalfWidth = 1.5f; em.ZoneUp = 1.1f; em.ZoneDown = 1.3f; }   // dues zones: esquerra (CRANK) i dreta (IGN START)
             Add(new OhAnnunciator("PED_ENG_FIRE_1", R(848, 1846, 912, 1914), "FIRE", "FAULT"));
             Add(new OhAnnunciator("PED_ENG_FIRE_2", R(1078, 1846, 1142, 1914), "FIRE", "FAULT"));
             Lb("1", 880, 1932, 10f); Lb("2", 1110, 1932, 10f);
@@ -715,7 +719,7 @@ namespace panelAIR1000
             // FLOOD LT / INTEG LT i radar
             ScP(513, 1622, 120, 1712, 120, 1878, 520, 1713, 520, 1879);
             // franges de sobre el throttle i "1 2": cargols de ranura grans, sense osca
-            ScL(820, 860, 1165, 860, 820, 1642, 1165, 1642);
+            ScL(820, 860, 1165, 860); if (EngNew) ScL(836, 1642, 1148, 1642); else ScL(820, 1642, 1165, 1642);
             // SPEED BRAKE
             ScS(365, 1992, 375, 2297, 767, 2110, 767, 2218);
             // (Pere, 2026-11-28: sense els 2 cargols "+" de sobre i sota del rètol SPEED BRAKE: abans ScP(522, 2070, 522, 2235))
@@ -1507,15 +1511,119 @@ namespace panelAIR1000
     /// <summary>ENG MASTER: palanca quadrada fosca amb "ENG 1/2" que s'aixeca (ON) o s'abaixa (OFF) dins el seu sòcol.</summary>
     internal sealed class OhEngMaster : OhElement
     {
+        /// <summary>(proposta a la URL, Pere 2026-12-01) aspecte com la foto: pala quadrada translúcida amb vora clara, tija i sòcol rodó metàl·lic.</summary>
+        public static bool NewLook => A320OverheadControl.EngNew;
+        void DrawNew(Graphics g)
+        {
+            // Proporcions preses de la foto de Pere: el sòcol (forat negre amb l'anell estriat) és més ample que la pala;
+            // a ON la pala queda a sobre, tapant la part de dalt del forat, i la tija gruixuda baixa fins al mig del forat.
+            var r = Bounds; float w = r.Width, cx = r.X + w / 2;
+            float rb = w * 0.42f, cy = r.Y + r.Height * 0.78f;                // sòcol
+            float ps = 1 + Pull * _pull;                                        // (s'estira: es fa una mica més gran)
+            float pw = w * 0.74f * ps, ph = w * 0.68f * ps;                     // pala
+            // angle del coll (des de la vertical): la pala surt del mig del forat a una distància L·sin(angle), amunt a ON i avall a OFF
+            float L = w * 0.72f, off = L * MathF.Sin(Ang * MathF.PI / 180f);
+            float pc = (cy + off) + ((cy - off) - (cy + off)) * _o, top = pc - ph / 2;
+            float bot = top + ph;
+
+            // ── sòcol: ombra, forat negre, vora i anell estriat de dins
+            var hole = new RectangleF(cx - rb, cy - rb, 2 * rb, 2 * rb);
+            using (var sh = new SolidBrush(Color.FromArgb(70, 0, 0, 0))) g.FillEllipse(sh, RectangleF.Inflate(hole, w * 0.025f, w * 0.025f));
+            using (var b = new SolidBrush(Color.FromArgb(10, 11, 13))) g.FillEllipse(b, hole);
+            using (var pe = new Pen(Color.FromArgb(150, 70, 76, 86), w * 0.012f)) g.DrawArc(pe, hole, 200, 140);      // vora de dalt, una mica de llum
+            float r1 = rb * 0.70f, r2 = rb * 0.90f;
+            for (int i = 0; i < 6; i++)
+            {
+                float a0 = i * 60 + 8, sw = 44;
+                using var seg = new GraphicsPath();
+                seg.AddArc(cx - r2, cy - r2, 2 * r2, 2 * r2, a0, sw);
+                seg.AddArc(cx - r1, cy - r1, 2 * r1, 2 * r1, a0 + sw, -sw);
+                seg.CloseFigure();
+                using (var b = new SolidBrush(Color.FromArgb(24, 26, 29))) g.FillPath(b, seg);
+                using (var pe = new Pen(Color.FromArgb(80, 62, 66, 74), w * 0.006f)) g.DrawPath(pe, seg);
+            }
+            using (var b = new SolidBrush(Color.FromArgb(6, 6, 7))) g.FillEllipse(b, cx - r1 * 0.96f, cy - r1 * 0.96f, 2 * r1 * 0.96f, 2 * r1 * 0.96f);
+
+            // ── tija: cilindre gruixut, gris fosc amb llum a dalt, acabat en rodó dins del forat (només a ON i entremig)
+            {
+                // tija: del mig del forat a la pala; l'extrem del forat és rodó i s'enfosqueix (entra al forat)
+                float tw = pw * 0.62f; bool up = pc < cy;
+                float hEnd = up ? cy + rb * 0.22f : cy - rb * 0.22f;
+                var tr = RectangleF.FromLTRB(cx - tw / 2, Math.Min(pc, hEnd), cx + tw / 2, Math.Max(pc, hEnd));
+                if (tr.Height > tw * 0.5f)
+                {
+                    using var tp = new GraphicsPath();
+                    if (up)
+                    {
+                        tp.AddLine(tr.Left, tr.Top, tr.Right, tr.Top);
+                        tp.AddLine(tr.Right, tr.Top, tr.Right, tr.Bottom - tw / 2);
+                        tp.AddArc(tr.Left, tr.Bottom - tw, tw, tw, 0, 180);
+                    }
+                    else
+                    {
+                        tp.AddArc(tr.Left, tr.Top, tw, tw, 180, 180);
+                        tp.AddLine(tr.Right, tr.Top + tw / 2, tr.Right, tr.Bottom);
+                        tp.AddLine(tr.Right, tr.Bottom, tr.Left, tr.Bottom);
+                    }
+                    tp.CloseFigure();
+                    using (var b = new LinearGradientBrush(tr, Color.Black, Color.Black, 0f)
+                    { InterpolationColors = new ColorBlend { Colors = new[] { Color.FromArgb(22, 24, 27), Color.FromArgb(72, 77, 85), Color.FromArgb(92, 97, 106), Color.FromArgb(52, 56, 62), Color.FromArgb(16, 17, 19) }, Positions = new[] { 0f, 0.25f, 0.45f, 0.75f, 1f } } })
+                        g.FillPath(b, tp);
+                    using (var b = new LinearGradientBrush(RectangleF.Inflate(tr, 0, 0.01f), up ? Color.FromArgb(0, 0, 0, 0) : Color.FromArgb(120, 0, 0, 0), up ? Color.FromArgb(120, 0, 0, 0) : Color.FromArgb(0, 0, 0, 0), 90f)) g.FillPath(b, tp);
+                    float my = up ? hEnd + rb * 0.06f : hEnd - rb * 0.10f;
+                    using (var b = new SolidBrush(Color.FromArgb(140, 150, 156, 164))) g.FillRectangle(b, cx - tw * 0.08f, my, tw * 0.16f, rb * 0.04f);
+                }
+            }
+            // ── pala: marc gris amb cantells aixamfranats i cara gairebé negra; text clar
+            var lr = new RectangleF(cx - pw / 2, top, pw, ph);
+            using var lp = Oh.RoundRect(lr, pw * 0.07f);
+            Oh.SoftShadow(g, lp, w * 0.015f * (1 + 2 * _pull), w * 0.035f * (1 + 2 * _pull), w * 0.05f * (1 + _pull), 170);
+            using (var b = new LinearGradientBrush(lr, Color.FromArgb(92, 97, 105), Color.FromArgb(52, 55, 61), 90f)) g.FillPath(b, lp);
+            using (var pe = new Pen(Color.FromArgb(8, 9, 10), w * 0.01f)) g.DrawPath(pe, lp);
+            float ins = pw * 0.065f;
+            var face = RectangleF.FromLTRB(lr.Left + ins, lr.Top + ins, lr.Right - ins, lr.Bottom - ins * 1.35f);
+            using (var fp = Oh.RoundRect(face, pw * 0.04f))
+            {
+                using (var b = new LinearGradientBrush(face, Color.FromArgb(30, 32, 35), Color.FromArgb(16, 17, 19), 90f)) g.FillPath(b, fp);
+                using (var pe = new Pen(Color.FromArgb(120, 0, 0, 0), w * 0.008f)) g.DrawPath(pe, fp);
+            }
+            // llum al cantell de dalt del marc
+            using (var pe = new Pen(Color.FromArgb(150, 150, 156, 166), w * 0.008f))
+                g.DrawLine(pe, lr.Left + pw * 0.08f, lr.Top + w * 0.008f, lr.Right - pw * 0.08f, lr.Top + w * 0.008f);
+            var tc = Color.FromArgb(214, 222, 232);
+            Oh.Text(g, "ENG", cx, face.Top + face.Height * 0.30f, face.Height * 0.40f, tc, false);
+            Oh.Text(g, _num, cx, face.Top + face.Height * 0.74f, face.Height * 0.38f, tc, false);
+        }
         readonly string _num; public bool On; float _o;
-        public OhEngMaster(string id, RectangleF r, string num) { Id = id; Bounds = r; _num = num; }
-        public override RectangleF DirtyBounds => RectangleF.Inflate(Bounds, Bounds.Width * 0.12f + 4, Bounds.Height * 0.45f + 4);
+        public static bool TestOn;   // (proves: dibuixar-les a ON)
+        public static float Ang = 25f;   // (Pere 2026-12-01) angle del coll respecte la base
+        public OhEngMaster(string id, RectangleF r, string num) { Id = id; Bounds = r; _num = num; if (TestOn) { On = true; _o = 1; } }
+        public override RectangleF DirtyBounds => NewLook ? RectangleF.FromLTRB(Bounds.X - Bounds.Width * 0.12f - 4, Bounds.Y - Bounds.Height * 0.6f - 4, Bounds.Right + Bounds.Width * 0.12f + 4, Bounds.Bottom + Bounds.Height * 1.0f + 4) : RectangleF.Inflate(Bounds, Bounds.Width * 0.12f + 4, Bounds.Height * 0.45f + 4);
         public override int State => On ? 1 : 0;
-        public override bool Animating => Math.Abs(_o - (On ? 1 : 0)) > 0.001f;
-        public override void Tick(float dt) => _o = Approach(_o, On ? 1 : 0, dt * 6f);
+        /// <summary>(Pere 2026-12-01) zona de toc quadrada (costat = amplada) centrada al sòcol rodó, no a la pala.</summary>
+        RectangleF Square { get { float w = Bounds.Width, cx = Bounds.X + w / 2, cy = Bounds.Y + Bounds.Height * 0.78f; return new RectangleF(cx - w / 2, cy - w / 2, w, w); } }
+        public override bool HitTest(PointF p) => NewLook ? Square.Contains(p) : base.HitTest(p);
+        public override IEnumerable<RectangleF> HitAreas { get { if (NewLook) { yield return Square; yield break; } yield return RectangleF.Inflate(Bounds, 3, 3); } }
+        // enclavament mecànic (Pere 2026-12-01): primer s'estira (la pala es fa gran), després bascula i en acabat torna a la mida
+        const float T1 = 0.18f, T2 = 0.32f, T3 = 0.18f, Pull = 0.03f;   // (Pere: la meitat)
+        float _anim = -1, _from, _pull;
+        public override bool Animating => _anim >= 0 || Math.Abs(_o - (On ? 1 : 0)) > 0.001f;
+        public override void Tick(float dt)
+        {
+            float tg = On ? 1 : 0;
+            if (!NewLook) { _o = Approach(_o, tg, dt * 6f); return; }
+            if (_anim < 0) { if (Math.Abs(_o - tg) <= 0.001f) { _o = tg; _pull = 0; return; } _anim = 0; _from = _o; }
+            _anim += dt; float t = _anim;
+            static float E(float u) => u * u * (3 - 2 * u);
+            if (t < T1) { _pull = E(t / T1); }
+            else if (t < T1 + T2) { _pull = 1; _o = _from + (tg - _from) * E((t - T1) / T2); }
+            else if (t < T1 + T2 + T3) { _o = tg; _pull = 1 - E((t - T1 - T2) / T3); }
+            else { _o = tg; _pull = 0; _anim = -1; }
+        }
         public override void Tap(PointF p) { On = !On; Owner.RaiseCommand(Id, On ? "ON" : "OFF"); Changed(); }
         public override void Draw(Graphics g)
         {
+            if (NewLook) { DrawNew(g); return; }
             var r = Bounds;
             // sòcol rodó fosc (es veu per sota de la palanca)
             var sock = new RectangleF(r.X + r.Width * 0.08f, r.Y + r.Height * 0.32f, r.Width * 0.84f, r.Height * 0.95f);
@@ -1661,6 +1769,10 @@ namespace panelAIR1000
         }
         // (de costat només 2: si no, en repintar el pom es menjava un tros dels rètols RET / 1/2 / FULL de la dreta)
         public override RectangleF DirtyBounds => RectangleF.Inflate(Bounds, 2, 12);
+        /// <summary>Zona lliscant (Pere): la de sempre, allargada un 15% per sota.</summary>
+        RectangleF Zone { get { var b = RectangleF.Inflate(Bounds, 3, 3); return RectangleF.FromLTRB(b.Left, b.Top, b.Right, b.Bottom + b.Height * 0.15f); } }
+        public override bool HitTest(PointF p) => Zone.Contains(p);
+        public override IEnumerable<RectangleF> HitAreas { get { yield return Zone; } }
         float Y(float p) => _y0 + (_y1 - _y0) * p;
         RectangleF Grip(float p) => new(_cx - _gw / 2, Y(p) - _gh / 2, _gw, _gh);
         public override int State => (int)Math.Round(Pos * 100);
@@ -1687,7 +1799,7 @@ namespace panelAIR1000
         public override void PressStart(PointF p)
         {
             _grab = RectangleF.Inflate(Grip(Pos), 4, 4).Contains(p);
-            _hold = !_grab && Bounds.Contains(p); _holdY = p.Y;
+            _hold = !_grab && Zone.Contains(p); _holdY = p.Y;
             _moved = false; _grabDy = p.Y - Y(Pos); _startPos = Pos;
         }
         public void DragTo(PointF p)
@@ -1927,6 +2039,10 @@ namespace panelAIR1000
             Bounds = FlapsArt.Extent(_q);
         }
         public override RectangleF DirtyBounds => RectangleF.Inflate(Bounds, 2, 2);
+        /// <summary>Zona lliscant (Pere): la meitat d'ampla (centrada) i allargada un 15% per sota.</summary>
+        RectangleF Zone { get { var b = RectangleF.Inflate(Bounds, 3, 3); float hw = b.Width * 0.25f, cx = b.X + b.Width / 2; return RectangleF.FromLTRB(cx - hw, b.Top, cx + hw, b.Bottom + b.Height * 0.15f); } }
+        public override bool HitTest(PointF p) => Zone.Contains(p);
+        public override IEnumerable<RectangleF> HitAreas { get { yield return Zone; } }
         RectangleF Grip(float y) => FlapsArt.PomRect(_q, y);
         public override int State => Index;
         public override bool Animating => !_grab && Math.Abs(_y - _det[Index]) > 0.05f;
@@ -1937,7 +2053,7 @@ namespace panelAIR1000
         public override void PressStart(PointF p)
         {
             _grab = RectangleF.Inflate(Grip(_y), 4, 4).Contains(p);
-            _hold = !_grab && Bounds.Contains(p); _holdY = p.Y;
+            _hold = !_grab && Zone.Contains(p); _holdY = p.Y;
             _moved = false; _grabDy = p.Y - _y;
         }
         /// <summary>Posició (0 … 4) llegida del simulador. No es toca mentre l'usuari l'arrossega ni just després
