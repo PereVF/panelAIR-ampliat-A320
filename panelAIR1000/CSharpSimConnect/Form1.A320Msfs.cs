@@ -68,6 +68,27 @@ namespace SimConnect3
             ("PED_ENG_MASTER_1", "A:FUELSYSTEM VALVE SWITCH:1", new[] { 0, 1 }),
             ("PED_ENG_MASTER_2", "A:FUELSYSTEM VALVE SWITCH:2", new[] { 0, 1 }),
             ("PED_ENG_MODE", "XMLVAR_ENG_MODE_SEL", new[] { 0, 1, 2 }),
+            // SWITCHING (A32NX_AIRBUS_DATA_SWITCHING_TEMPLATE, 3 posicions; 0 CAPT, 1 NORM, 2 F/O per comprovar)
+            ("PED_SW_ATT_HDG", "A32NX_ATT_HDG_SWITCHING_KNOB", new[] { 0, 1, 2 }),
+            ("PED_SW_AIR_DATA", "A32NX_AIR_DATA_SWITCHING_KNOB", new[] { 0, 1, 2 }),
+            ("PED_SW_EIS_DMC", "A32NX_EIS_DMC_SWITCHING_KNOB", new[] { 0, 1, 2 }),
+            ("PED_SW_ECAM_ND_XFR", "A32NX_ECAM_ND_XFR_SWITCHING_KNOB", new[] { 0, 1, 2 }),
+            // RADAR (al FBW GAIN i TILT no fan res): MODE 0 … 3, SYS (0 = 1, 1 OFF, 2 = 2), MULTISCAN / GCS / PWS (1 = AUTO)
+            ("PED_WX_MODE", "XMLVAR_A320_WeatherRadar_Mode", new[] { 0, 1, 2, 3 }),
+            ("PED_WX_SYS", "XMLVAR_A320_WeatherRadar_Sys", new[] { 0, 1, 2 }),
+            ("PED_WX_MULTISCAN", "A32NX_RADAR_MULTISCAN_AUTO", new[] { 0, 1 }),
+            ("PED_WX_GCS", "A32NX_RADAR_GCS_AUTO", new[] { 0, 1 }),
+            ("PED_WX_PWS", "A32NX_SWITCH_RADAR_PWS_Position", new[] { 0, 1 }),
+        };
+
+        /// <summary>Tecles de l'ECAM (A32NX_ECP.xml): app → nom del FBW (H:A32NX_ECP_x_PRESSED / _RELEASED, llum L:A32NX_ECP_LIGHT_x).</summary>
+        static readonly (string id, string fbw)[] MsfsEcp =
+        {
+            ("PED_ECP_TOCONFIG", "TO_CONF_TEST"), ("PED_ECP_EMERCANC", "EMER_CANCEL"), ("PED_ECP_ENG", "ENG"),
+            ("PED_ECP_BLEED", "BLEED"), ("PED_ECP_PRESS", "PRESS"), ("PED_ECP_ELEC", "ELEC"), ("PED_ECP_HYD", "HYD"),
+            ("PED_ECP_FUEL", "FUEL"), ("PED_ECP_APU", "APU"), ("PED_ECP_COND", "COND"), ("PED_ECP_DOOR", "DOOR"),
+            ("PED_ECP_WHEEL", "BRAKES"), ("PED_ECP_FCTL", "FLT_CTL"), ("PED_ECP_ALL", "ALL"), ("PED_ECP_CLR_L", "CLR_1"),
+            ("PED_ECP_STS", "STS"), ("PED_ECP_RCL", "RCL"), ("PED_ECP_CLR_R", "CLR_2"),
         };
 
         /// <summary>Llums de tecles i polsadors: element → LVAR (0/1).</summary>
@@ -83,6 +104,15 @@ namespace SimConnect3
             ("MIP_MASTER_WARN", "A32NX_MASTER_WARNING"), ("MIP_MASTER_CAUT", "A32NX_MASTER_CAUTION"),
             // TERR ON ND (capità / primer oficial): la mateixa LVAR és el llum i l'ordre (es canvia)
             ("MIP_TERR_ON_ND_1", "A32NX_EFIS_TERR_L_ACTIVE"), ("MIP_TERR_ON_ND_2", "A32NX_EFIS_TERR_R_ACTIVE"),
+            // tecles de l'ECAM amb llum
+            ("PED_ECP_EMERCANC", "A32NX_ECP_LIGHT_EMER_CANCEL"), ("PED_ECP_ENG", "A32NX_ECP_LIGHT_ENG"),
+            ("PED_ECP_BLEED", "A32NX_ECP_LIGHT_BLEED"), ("PED_ECP_PRESS", "A32NX_ECP_LIGHT_PRESS"),
+            ("PED_ECP_ELEC", "A32NX_ECP_LIGHT_ELEC"), ("PED_ECP_HYD", "A32NX_ECP_LIGHT_HYD"),
+            ("PED_ECP_FUEL", "A32NX_ECP_LIGHT_FUEL"), ("PED_ECP_APU", "A32NX_ECP_LIGHT_APU"),
+            ("PED_ECP_COND", "A32NX_ECP_LIGHT_COND"), ("PED_ECP_DOOR", "A32NX_ECP_LIGHT_DOOR"),
+            ("PED_ECP_WHEEL", "A32NX_ECP_LIGHT_BRAKES"), ("PED_ECP_FCTL", "A32NX_ECP_LIGHT_FLT_CTL"),
+            ("PED_ECP_CLR_L", "A32NX_ECP_LIGHT_CLR_1"), ("PED_ECP_STS", "A32NX_ECP_LIGHT_STS"),
+            ("PED_ECP_CLR_R", "A32NX_ECP_LIGHT_CLR_2"),
         };
 
         /// <summary>Pantalla del FCU (en aquest ordre a la lectura).</summary>
@@ -129,10 +159,11 @@ namespace SimConnect3
             ("ANTISKID BRAKES ACTIVE", "Bool"), ("ZULU TIME", "Seconds"),   // (amb el prefix "E:" SimConnect torna 0)
             ("ZULU MONTH OF YEAR", "Number"), ("ZULU DAY OF MONTH", "Number"), ("ZULU YEAR", "Number"),   // data del DATE
             ("GEAR HANDLE POSITION", "Bool"),   // maneta del tren (canvia de cop; la LVAR del FBW és l'animació 3D)
+            ("LIGHT POTENTIOMETER:92", "Percent"), ("LIGHT POTENTIOMETER:93", "Percent"),   // lluminositat ECAM de dalt / de baix
         };
 
         // lectura: pantalla + llums + selectors + variables de simulació, tot en un sol bloc de nombres
-        const int MsfsA320ReadCount = 49 + 17 + 9 + 6;
+        const int MsfsA320ReadCount = 49 + 32 + 18 + 8;
 
         /// <summary>
         /// DATE del rellotge al FBW: el FBW canvia entre hora i data a cada ordre i no té cap LVAR que ho digui. L'app envia
@@ -512,6 +543,22 @@ namespace SimConnect3
                     SendGenericRpn($"{em} (>L:XMLVAR_ENG_MODE_SEL) {em} (>K:TURBINE_IGNITION_SWITCH_SET1) {em} (>K:TURBINE_IGNITION_SWITCH_SET2)" + (em == 2 ? " (>H:A320_Neo_EICAS_2_Ignition_Start)" : ""));
                     return true;
                 }
+                // tecles de l'ECAM: H event en prémer i en deixar anar (com la cabina 3D)
+                if (cmd == "PUSH")
+                    foreach (var (eid, fbw) in MsfsEcp)
+                        if (eid == id)
+                        {
+                            SendGenericRpn($"(>H:A32NX_ECP_{fbw}_PRESSED)");
+                            System.Threading.Tasks.Task.Delay(150).ContinueWith(_ => { try { BeginInvoke(new Action(() => SendGenericRpn($"(>H:A32NX_ECP_{fbw}_RELEASED)"))); } catch { } });
+                            return true;
+                        }
+                // lluminositat de l'ECAM: potenciòmetres 92 (dalt) i 93 (baix), posició 0 … 4 → 0 … 100 %
+                if ((id == "PED_ECAM_UPPER_BRT" || id == "PED_ECAM_LOWER_BRT") && cmd.StartsWith("POS:") && int.TryParse(cmd.AsSpan(4), out int bp))
+                {
+                    _msPos[id] = bp;
+                    SendGenericRpn($"{Math.Clamp(bp, 0, 4) * 25} {(id == "PED_ECAM_UPPER_BRT" ? 92 : 93)} (>K:2:LIGHT_POTENTIOMETER_SET)");
+                    return true;
+                }
                 if (cmd.StartsWith("POS:") && int.TryParse(cmd.AsSpan(4), out int pos))
                     foreach (var p in MsfsA320Pos)
                         if (p.id == id && pos >= 0 && pos < p.toSim.Length)
@@ -714,6 +761,9 @@ namespace SimConnect3
             // a terra) i l'app torna enrere. (La palanca 3D es dona per moguda en quan surt un 5% del seu extrem.)
             // (mesurat en vol: la petició, v[45], salta 0/1 a cada lectura mentre el tren es mou; no es fa servir)
             double gAnim = v[46]; k++;   // (GEAR HANDLE POSITION: tarda uns 5 s, no es fa servir)
+            // lluminositat de l'ECAM (0 … 100 %) → posició del rotatiu de l'app (0 … 4)
+            _msPos["PED_ECAM_UPPER_BRT"] = (int)Math.Round(Math.Clamp(v[k++], 0, 100) / 25);
+            _msPos["PED_ECAM_LOWER_BRT"] = (int)Math.Round(Math.Clamp(v[k++], 0, 100) / 25);
             bool ad = _msGearAnimDown ?? gAnim > 0.5;
             if (ad && gAnim < 0.95) ad = false; else if (!ad && gAnim > 0.05) ad = true;
             _msGearAnimDown = ad;

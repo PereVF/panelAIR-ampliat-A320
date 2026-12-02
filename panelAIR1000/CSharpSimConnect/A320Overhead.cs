@@ -2042,11 +2042,15 @@ namespace panelAIR1000
         /// <summary>Molla als dos costats (p.ex. RUD TRIM): qualsevol posició que no sigui MomentaryReturn hi torna sola.</summary>
         public bool SpringCenter;
         float _momT;
-        public override bool Animating => Math.Abs(_ang - _angles[Index]) > 0.05f || _momT > 0 || _pushT > 0 || _rpDir != 0;
+        public override bool Animating => Math.Abs(_ang - _angles[Index]) > 0.05f || Math.Abs(_fine - _fineT) > 0.05f || _momT > 0 || _pushT > 0 || _rpDir != 0;
+        // (Dual) el pom petit (decimals) gira pel seu compte; tots dos més a poc a poc perquè es vegi girar l'estriat (Pere)
+        float _fine, _fineT;
         public override void Tick(float dt)
         {
             RepeatTick();
-            _ang = Approach(_ang, _angles[Index], dt * 600f);
+            float sp = Style == KnobStyle.Dual ? 90f : 600f;   // (estries de 3,6°: menys de mitja estria per fotograma, si no sembla que giri al revés)
+            _ang = Approach(_ang, _angles[Index], dt * sp);
+            _fine = Approach(_fine, _fineT, dt * sp);
             if (_pushT > 0) _pushT = Math.Max(0, _pushT - dt);
             if (_momT > 0 && (_momT -= dt) <= 0 && (Index == MomentaryIndex || (SpringCenter && Index != MomentaryReturn)) && MomentaryReturn >= 0)
             {
@@ -2087,6 +2091,7 @@ namespace panelAIR1000
         {
             Owner.RaiseCommand(Id, (dir > 0 ? "INC" : "DEC") + (fine ? "_FINE" : ""));
             OnStep?.Invoke(dir, fine);
+            if (fine) { _fineT += dir * 30f; Changed(); return; }   // decimals: només el pom petit
             int di = (Index + dir + _angles.Length) % _angles.Length;
             if (Math.Abs(_angles[di] - _ang) > 180) _ang += _angles[di] > _ang ? 360 : -360;
             Index = di; Changed();
@@ -2438,14 +2443,14 @@ namespace panelAIR1000
             // perímetre fet de les estries: arcs arrodonits cap enfora i valls estretes (com una "m" a l'inrevés), sense
             // marques ni ratlles; l'anell gran en té 100 i el pom petit 60, i giren amb el rotatiu
             float R = _r, r2 = _r * 0.62f;
-            GraphicsPath Knurl(float rr, int n, float depth)
+            GraphicsPath Knurl(float rr, int n, float depth, float rot)
             {
                 var gp = new GraphicsPath();
                 int m = n * 10;
                 var pts = new PointF[m];
                 for (int i = 0; i < m; i++)
                 {
-                    float a = (i / (float)m) * MathF.PI * 2 + _ang * MathF.PI / 180f;
+                    float a = (i / (float)m) * MathF.PI * 2 + rot * MathF.PI / 180f;
                     float hump = MathF.Sqrt(MathF.Abs(MathF.Sin(a * n / 2f)));   // 0 a la vall, 1 al cim (arrodonit)
                     float rad = rr - depth + depth * hump;
                     pts[i] = new PointF(_cx + rad * MathF.Sin(a), _cy - rad * MathF.Cos(a));
@@ -2453,7 +2458,7 @@ namespace panelAIR1000
                 gp.AddPolygon(pts);
                 return gp;
             }
-            using (var outer = Knurl(R, 100, R * 0.05f))
+            using (var outer = Knurl(R, 100, R * 0.05f, _ang))
             {
                 Oh.SoftShadow(g, outer, 1.6f, 2.4f, 2.8f, 130);
                 var rect = new RectangleF(_cx - R, _cy - R, R * 2, R * 2);
@@ -2463,7 +2468,7 @@ namespace panelAIR1000
             // gorja fosca entre l'anell i el pom petit
             var gap = new RectangleF(_cx - r2 * 1.1f, _cy - r2 * 1.1f, r2 * 2.2f, r2 * 2.2f);
             using (var gb = new SolidBrush(Color.FromArgb(150, 50, 54, 60))) g.FillEllipse(gb, gap);
-            using (var inner = Knurl(r2, 60, r2 * 0.07f))
+            using (var inner = Knurl(r2, 60, r2 * 0.07f, _fine))
             {
                 Oh.SoftShadow(g, inner, 1.0f, 1.6f, 2f, 120);
                 var rect = new RectangleF(_cx - r2, _cy - r2, r2 * 2, r2 * 2);
@@ -4619,7 +4624,7 @@ namespace panelAIR1000
             }
             if (_byId.TryGetValue(id, out var e))
             {
-                bool ch = e is OhKnob kn ? kn.SetIndex(index) : e is OhParkBrake pk ? pk.SetIndex(index) : e is OhEngMaster em ? em.SetIndex(index) : e is OhToggle tg && tg.SetIndex(index);
+                bool ch = e is OhKnob kn ? kn.SetIndex(index) : e is OhParkBrake pk ? pk.SetIndex(index) : e is OhEngMaster em ? em.SetIndex(index) : e is IOhSetIndex si ? si.SetIndex(index) : e is OhToggle tg && tg.SetIndex(index);
                 if (ch)
                 {
                     Redraw(TopDirty(e));
@@ -5236,7 +5241,7 @@ namespace panelAIR1000
         // (les zones de toc no canvien: només es dibuixen)
         readonly Dictionary<OhElement, double> _knobZones = new();
         const double KnobZonesHold = 2.0;
-        static bool IsRotary(OhElement el) => el is OhKnob || el is OhBaroKnob;
+        static bool IsRotary(OhElement el) => el is OhKnob || el is OhBaroKnob || el is OhWxKnob;
 
         /// <summary>Opció de l'usuari (menú AUX, OPTIONS): mostrar les zones d'un rotatiu en tocar-lo.</summary>
         public static bool ShowKnobZones = true;
@@ -5727,7 +5732,10 @@ namespace panelAIR1000
         // botó ENG MASTER (mòdul del panell ENG), a la dreta del MCDU
         Point DefaultEngPos => BtnPos(380, 2060);
         Rectangle EngRect => new(DefaultEngPos, new Size(ZoomBtnSize, ZoomBtnSize));
-        Rectangle ModulesGroupRect => Rectangle.Inflate(Rectangle.Union(Rectangle.Union(Rectangle.Union(Rectangle.Union(SbRect, FlapRect), ThRect), McduRect), EngRect), 9, 9);
+        // botó ECAM CP (mòdul de les tecles de l'ECAM), a la dreta de l'ENG MASTER
+        Point DefaultEcpPos => BtnPos(470, 2060);
+        Rectangle EcpRect => new(DefaultEcpPos, new Size(ZoomBtnSize, ZoomBtnSize));
+        Rectangle ModulesGroupRect => Rectangle.Inflate(Rectangle.Union(Rectangle.Union(Rectangle.Union(Rectangle.Union(Rectangle.Union(SbRect, FlapRect), ThRect), McduRect), EngRect), EcpRect), 9, 9);
         Rectangle LayersGroupRect => Rectangle.Inflate(Rectangle.Union(Rectangle.Union(PageRect, PedRect), Rectangle.Union(MinusRect, PlusRect)), 9, 9);
         /// <summary>Posició del botó TH (null = sota d'OVHD).</summary>
         public Point? ThLocation { get; set; }
@@ -5856,10 +5864,44 @@ namespace panelAIR1000
         }
         public event Action<RectangleF>? EngModuleMoved;
 
+        // ── mòdul ECAM CP del panell principal (botó ECAM CP): les tecles de l'ECAM, igual que l'ENG MASTER ──
+        OhEcpModule? _ecpMod;
+        RectangleF _ecpDefault;
+        bool _ecpShown;
+        /// <summary>Si es mostra el mòdul ECAM CP al panell principal (opció de l'usuari).</summary>
+        public bool EcpVisible
+        {
+            get => _ecpShown;
+            set
+            {
+                if (_ecpShown == value) return;
+                _ecpShown = value;
+                if (_ecpMod != null) { _ecpMod.Shown = value; Redraw(_ecpMod.DirtyBounds); }
+                if (!_isOverlay) HolesChanged?.Invoke();
+                InvalidateButtons();
+            }
+        }
+        public event Action<bool>? EcpVisibleChanged;
+        RectangleF? _ecpBox;
+        /// <summary>Rectangle del mòdul ECAM CP (coordenades del panell principal; null = per defecte).</summary>
+        public RectangleF? EcpModuleBox
+        {
+            get => _ecpBox;
+            set
+            {
+                _ecpBox = value;
+                if (_ecpMod == null) return;
+                var old = _ecpMod.DirtyBounds;
+                _ecpMod.Box = value ?? _ecpDefault;
+                if (_ecpMod.Shown) { Redraw(old); Redraw(_ecpMod.DirtyBounds); }
+            }
+        }
+        public event Action<RectangleF>? EcpModuleMoved;
+
         int _modDrag;   // 0 res, 1 moure, 2 canviar la mida (amb F12)
         IOhModule? _modEl;
         PointF _modStart; RectangleF _modBox0;
-        IEnumerable<IOhModule> Modules { get { if (_engMod != null) yield return _engMod; if (_sbMod != null) yield return _sbMod; if (_flapMod != null) yield return _flapMod; if (_throttle != null) yield return _throttle; } }
+        IEnumerable<IOhModule> Modules { get { if (_ecpMod != null) yield return _ecpMod; if (_engMod != null) yield return _engMod; if (_sbMod != null) yield return _sbMod; if (_flapMod != null) yield return _flapMod; if (_throttle != null) yield return _throttle; } }
         RectangleF? _thBox;
         /// <summary>Rectangle del TH al panell principal (null = per defecte); es mou i es redimensiona amb F12.</summary>
         public RectangleF? ThModuleBox
@@ -5912,6 +5954,7 @@ namespace panelAIR1000
             if (_modEl == _flapMod && _flapMod != null) { _flapBox = _flapMod.Box; FlapModuleMoved?.Invoke(_flapMod.Box); }
             else if (_modEl == _sbMod && _sbMod != null) { _sbBox = _sbMod.Box; SpeedBrakeModuleMoved?.Invoke(_sbMod.Box); }
             else if (_modEl == _engMod && _engMod != null) { _engBox = _engMod.Box; EngModuleMoved?.Invoke(_engMod.Box); }
+            else if (_modEl == _ecpMod && _ecpMod != null) { _ecpBox = _ecpMod.Box; EcpModuleMoved?.Invoke(_ecpMod.Box); }
             if (!_isOverlay) HolesChanged?.Invoke();   // (el mòdul tapa un altre tros de pantalla)
             else if (_modEl == _throttle && _throttle != null) { _thBox = _throttle.Box; ThModuleMoved?.Invoke(_throttle.Box); }
             _modEl = null;
@@ -5989,7 +6032,7 @@ namespace panelAIR1000
         static bool s_showAreas;
         /// <summary>Color del botó "mostrar àrees": taronja, dibuixat molt subtil (poca opacitat) (a joc amb el panell A320).</summary>
         static readonly Color AreasColor = Color.White;
-        Rectangle BtnRect(int b) => b == 11 ? EngRect : b == 1 ? PlusRect : b == 2 ? MinusRect : b == 4 ? AreasRect : b == 5 ? ThRect : b == 6 ? PedRect : b == 7 ? McduRect : b == 8 ? AuxRect : b == 9 ? FlapRect : b == 10 ? SbRect : PageRect;
+        Rectangle BtnRect(int b) => b == 12 ? EcpRect : b == 11 ? EngRect : b == 1 ? PlusRect : b == 2 ? MinusRect : b == 4 ? AreasRect : b == 5 ? ThRect : b == 6 ? PedRect : b == 7 ? McduRect : b == 8 ? AuxRect : b == 9 ? FlapRect : b == 10 ? SbRect : PageRect;
         Rectangle AllBtnsRect => Rectangle.Union(ModulesGroupRect, LayersGroupRect);
         /// <summary>Els dos grups de botons per separat (ara són a les dues cantonades de baix: no se n'ha de fer la unió).</summary>
         IEnumerable<Rectangle> BtnGroups { get { yield return ModulesGroupRect; yield return LayersGroupRect; } }
@@ -6048,6 +6091,7 @@ namespace panelAIR1000
                 if (_flapMod != null) { _flapMod.Calib = value; if (_flapMod.Shown) Redraw(_flapMod.DirtyBounds); }
                 if (_sbMod != null) { _sbMod.Calib = value; if (_sbMod.Shown) Redraw(_sbMod.DirtyBounds); }
                 if (_engMod != null) { _engMod.Calib = value; if (_engMod.Shown) Redraw(_engMod.DirtyBounds); }
+                if (_ecpMod != null) { _ecpMod.Calib = value; if (_ecpMod.Shown) Redraw(_ecpMod.DirtyBounds); }
                 if (_throttle is { Compact: true } tc) { tc.Calib = value; if (tc.Shown) Redraw(tc.DirtyBounds); }
             }
         }
@@ -6200,6 +6244,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             Module(SbRect, "SPD\nBRK", _sbShown, _btnPressed == 10, 0.24f);   // (dues línies, lletra com la de FLAP)
             Module(McduRect, "MCDU", McduModOpen, _btnPressed == 7, 0.22f);
             Module(EngRect, "ENG\nMSTR", _engShown, _btnPressed == 11, 0.24f);   // (lletra com la de SPD BRK)
+            Module(EcpRect, "ECAM\nCP", _ecpShown, _btnPressed == 12, 0.24f);   // (ECAM Control Panel, el nom de l'Airbus)
 
             // ── grup de capes (OVHD, PED) amb el seu zoom − / +: marc discontinu, botons quadrats ──
             // (Pere: el grup de capes, a la dreta, ja no porta marc discontinu ni fons fosc)
@@ -6240,7 +6285,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
 
         /// <summary>Zona del botó del dit: el botó i tot el que té a l'esquerra i a sobre, fins a la cantonada de la pantalla.</summary>
         Rectangle AreasHit => Rectangle.FromLTRB(0, 0, AreasRect.Right + 8, AreasRect.Bottom + 4);
-        int ZoomButtonAt(Point p) => _isOverlay ? 0 : AreasHit.Contains(p) ? 4 : AuxRect.Contains(p) ? 8 : PageRect.Contains(p) ? 3 : ThRect.Contains(p) ? 5 : FlapRect.Contains(p) ? 9 : SbRect.Contains(p) ? 10 : EngRect.Contains(p) ? 11 : PedRect.Contains(p) ? 6 : McduRect.Contains(p) ? 7 : !AnyOverlayOpen ? 0 : PlusRect.Contains(p) ? 1 : MinusRect.Contains(p) ? 2 : 0;
+        int ZoomButtonAt(Point p) => _isOverlay ? 0 : AreasHit.Contains(p) ? 4 : AuxRect.Contains(p) ? 8 : PageRect.Contains(p) ? 3 : ThRect.Contains(p) ? 5 : FlapRect.Contains(p) ? 9 : SbRect.Contains(p) ? 10 : EngRect.Contains(p) ? 11 : EcpRect.Contains(p) ? 12 : PedRect.Contains(p) ? 6 : McduRect.Contains(p) ? 7 : !AnyOverlayOpen ? 0 : PlusRect.Contains(p) ? 1 : MinusRect.Contains(p) ? 2 : 0;
 
         void ToggleShowAreas()
         {
@@ -6675,6 +6720,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                     else if (b == 9) { FlapsVisible = !FlapsVisible; FlapsVisibleChanged?.Invoke(FlapsVisible); }
                     else if (b == 10) { SpeedBrakeVisible = !SpeedBrakeVisible; SpeedBrakeVisibleChanged?.Invoke(SpeedBrakeVisible); }
                     else if (b == 11) { EngVisible = !EngVisible; EngVisibleChanged?.Invoke(EngVisible); }
+                    else if (b == 12) { EcpVisible = !EcpVisible; EcpVisibleChanged?.Invoke(EcpVisible); }
                     else if (b == 3) ToggleOverlay();
                     else if (b == 6) TogglePed();
                     else if (b == 7) ToggleMcduMod();
@@ -7434,28 +7480,33 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             // quadrant de gas (mòdul opcional, botó TH): a sota del rectangle que hi ha sota l'ND, centrat amb ell
             // (més gran: la carcassa comença just sota la llengüeta i tapa el cargol; l'espai de dalt de l'element
             //  només el fa servir el pom quan la palanca és a TO GA)
-            _throttle = Add(new OhThrottle("MIP_THROTTLE", R(556, 742, 776, 1146)) { Shown = _throttleShown, FenixStyle = true, Compact = true, Calib = _calib });
+            _throttle = Add(new OhThrottle("MIP_THROTTLE", R(556, 742, 776, 1146)) { Shown = _throttleShown, FenixStyle = true, Compact = true, Calib = _calib, Z = ModZ });
             if (_thBox is RectangleF thb) _throttle.Box = thb;   // (moure'l i redimensionar-lo amb F12)
             // mòdul FLAP (botó FLAP): per defecte a l'esquerra del TH, de la mateixa alçada; amb F12 es mou i es redimensiona
             {
                 var th = R(556, 742, 776, 1146);
-                _flapMod = Add(new OhFlapsModule("MIP_FLAPS_MOD", "PED_FLAPS") { Shown = _flapShown, Calib = _calib });
+                _flapMod = Add(new OhFlapsModule("MIP_FLAPS_MOD", "PED_FLAPS") { Shown = _flapShown, Calib = _calib, Z = ModZ });
                 _flapDefault = new RectangleF(th.X - th.Width * 0.05f - th.Height * OhFlapsModule.Ratio, th.Y, 0, th.Height);
                 _flapMod.Box = FlapModuleBox ?? _flapDefault;
                 _flapMod.Lever.Owner = this;
                 _byId[_flapMod.Lever.Id] = _flapMod.Lever;   // SetFlaps i les ordres van a la palanca
                 // mòdul SPEED BRAKE (botó SPD BRK): per defecte a l'esquerra del FLAP, de la mateixa alçada
-                _sbMod = Add(new OhSpeedBrakeModule("MIP_SPEEDBRAKE_MOD", "PED_SPEEDBRAKE") { Shown = _sbShown, Calib = _calib });
+                _sbMod = Add(new OhSpeedBrakeModule("MIP_SPEEDBRAKE_MOD", "PED_SPEEDBRAKE") { Shown = _sbShown, Calib = _calib, Z = ModZ });
                 _sbDefault = new RectangleF(_flapDefault.X - th.Width * 0.05f - th.Height * OhSpeedBrakeModule.Ratio, th.Y, 0, th.Height);
                 _sbMod.Box = SpeedBrakeModuleBox ?? _sbDefault;
                 _sbMod.Lever.Owner = this;
                 _byId[_sbMod.Lever.Id] = _sbMod.Lever;
                 // mòdul ENG MASTER (botó ENG MASTER): per defecte just a sobre del SPEED BRAKE i el FLAP, 0,6 de l'alçada del TH (es mou amb F12)
-                _engMod = Add(new OhEngModule("MIP_ENG_MOD") { Shown = _engShown, Calib = _calib });
+                _engMod = Add(new OhEngModule("MIP_ENG_MOD") { Shown = _engShown, Calib = _calib, Z = ModZ });
                 float eh = th.Height * 0.6f;
                 _engDefault = new RectangleF(_sbDefault.X, th.Y - th.Width * 0.05f - eh, 0, eh);
                 _engMod.Box = EngModuleBox ?? _engDefault;
                 foreach (var ep in _engMod.Parts) { ep.Owner = this; _byId[ep.Id] = ep; }   // posicions, llums i ordres
+                // mòdul ECAM CP (botó ECAM CP): per defecte a la dreta de l'ENG MASTER, de la mateixa alçada (es mou amb F12)
+                _ecpMod = Add(new OhEcpModule("MIP_ECP_MOD") { Shown = _ecpShown, Calib = _calib, Z = ModZ });
+                _ecpDefault = new RectangleF(_engDefault.X + eh * OhEngModule.Ratio + th.Width * 0.05f, _engDefault.Y, 0, eh);
+                _ecpMod.Box = EcpModuleBox ?? _ecpDefault;
+                foreach (var kp in _ecpMod.Parts) { kp.Owner = this; _byId[kp.Id] = kp; }   // llums i ordres
             }
 
             // TERR ON ND (capità)

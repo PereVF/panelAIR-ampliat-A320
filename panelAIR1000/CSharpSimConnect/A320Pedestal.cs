@@ -17,6 +17,8 @@ namespace panelAIR1000
     {
         /// <summary>(prova, disseny de l'RMP nou) true = es dibuixa l'RMP nou; l'app encara fa servir l'antic.</summary>
         internal static bool RmpV2 = true;   // (Pere 2026-12-01: aprovat, ja és el de l'app)
+        internal static bool AcpNew = true;   // (Pere 2026-12-02: ACP nou, fet a partir de la seva captura)
+        internal static bool WxNew = true;    // (Pere 2026-12-02: radar nou, fet a partir de la seva captura; false = l'antic)
         internal static bool EngNew = true;   // (Pere 2026-12-01: aprovat) panell ENG retallat, placa "1 2" estreta sota el gas i ENG MASTER nous
         const float PedK = 0.625f;
         /// <summary>Escala de px de referència a unitats lògiques (per als elements del pedestal).</summary>
@@ -436,8 +438,36 @@ namespace panelAIR1000
             Rmp("PED_RMP2", 1334, "122.500", "132.750");
 
             // ═══════════════ ACP ═══════════════
+            // ACP nou (Pere 2026-12-02, aprovat a la URL): la distribució i les peces de la seva captura sobre la planxa de l'app
+            void AcpV2(string p, float dx)
+            {
+                Pp(62 + dx, 1190, 595 + dx, 1496, Y(1265, 1440), Y(1265, 1440));
+                RectangleF RA(float cx, float cy, float w, float h) => R(cx - w / 2 + dx, cy - h / 2, cx + w / 2 + dx, cy + h / 2);
+                float[] keyX = { 141.5f, 202, 262, 323, 384, 444, 503.6f };
+                float[] knX = { 135, 198, 259.5f, 321.5f, 382, 443.5f, 505.5f };
+                string[] tx = { "VHF1", "VHF2", "VHF3", "HF1", "HF2", "INT", "CAB" };
+                string[] top = { "VHF 1", "VHF 2", "VHF 3", "HF 1", "HF 2", "INT", "CAB" };
+                string[] bot = { "VOR1", "VOR2", "MKR", "ILS", "", "ADF1", "ADF2" };
+                string[] botId = { "VOR1", "VOR2", "MKR", "ILS", "X5", "ADF1", "ADF2" };
+                for (int i = 0; i < 7; i++)
+                {
+                    Add(new OhAcpKey(p + "_CALL_" + tx[i], RA(keyX[i], 1230, 50, 35), i < 5 ? "CALL" : i == 5 ? "MECH" : "ATT"));
+                    Lb(top[i], knX[i] + dx, 1272, 9f);
+                    Add(new OhAcpVol(p + "_VOL_" + tx[i], Pt(knX[i] + dx, 1302)));
+                    if (bot[i].Length > 0) Lb(bot[i], knX[i] + dx, 1421.5f, 9f);
+                    Add(new OhAcpVol(p + "_VOL_" + botId[i], Pt(knX[i] + dx, 1449)));
+                }
+                Lb("INT", 169 + dx, 1350, 9f); Lb("RAD", 169 + dx, 1408, 9f);
+                Add(new OhAcpIntRad(p + "_INT_RAD", Pt(169 + dx, 1379)));
+                Add(new OhAcpKey(p + "_VOICE", RA(266.5f, 1375, 54, 37), "VOICE", true, "ON") { Toggle = true });
+                Add(new OhAcpKey(p + "_RESET", RA(327.4f, 1375, 54, 37), "RESET", true));
+                Add(new OhAcpVol(p + "_VOL_PA", Pt(415.3f + dx, 1372.5f)));
+                _silk.Add(new OhAcpPaSilk(dx));
+                Add(new OhAcpKey(p + "_PA", RA(506, 1371, 52, 37), ""));
+            }
             void Acp(string p, float dx)
             {
+                if (AcpNew) { AcpV2(p, dx); return; }   // (l'ACP antic es manté aquí sota per si cal tornar-hi)
                 Pp(62 + dx, 1190, 595 + dx, 1496, Y(1265, 1440), Y(1265, 1440));
                 float[] xs = { 126, 192, 258, 324, 390, 456, 522 };
                 string[] tx = { "VHF1", "VHF2", "VHF3", "HF1", "HF2", "INT", "CAB" };
@@ -496,6 +526,20 @@ namespace panelAIR1000
 
             // ═══════════════ RADAR METEOROLÒGIC ═══════════════
             Pp(62, 1682, 595, 1930, Y(1730, 1875), Y(1730, 1875));
+            if (WxNew)
+            {
+                // radar nou (A320WxProposal.cs / A320WxParts.cs); els mateixos Id que l'antic
+                _silk.Add(new OhWxSilk());
+                Add(new OhWxKnob("PED_WX_GAIN", WxGainC, WxRs, 57 * WxL, 44 * WxL, WxGainA, 5, false));
+                Add(new OhWxKnob("PED_WX_TILT", WxTiltC, WxRs, 57 * WxL, 44 * WxL, WxTiltA, 15, false));
+                Add(new OhWxKnob("PED_WX_MODE", WxModeC, WxRs, 52 * WxL, 40 * WxL, WxModeA, 2, true));
+                Add(new OhWxToggle("PED_WX_MULTISCAN", WxP(461, 102.5f), WxRb, 2, 1));   // 0 MAN, 1 AUTO
+                Add(new OhWxToggle("PED_WX_GCS", WxP(712, 101), WxRb, 2, 1));           // 0 OFF, 1 AUTO
+                Add(new OhWxToggle("PED_WX_SYS", WxP(366, 423.8f), WxRb, 3, 1));        // 0 SYS 1, 1 OFF, 2 SYS 2
+                Add(new OhWxToggle("PED_WX_PWS", WxP(823.8f, 420), WxRb, 2, 0));        // 0 OFF, 1 AUTO
+            }
+            else
+            {
             Lb("GAIN", 167, 1698, 11f); Lb("MULTISCAN", 278, 1698, 11f); Lb("GCS", 387, 1698, 11f); Lb("TLT", 467, 1698, 11f);
             Kn("PED_WX_GAIN", 157, 1787, 19f, 4, new float[] { -140, -105, -70, -30, 0, 30, 70, 105, 140 }, KnobStyle.Fluted);
             foreach (var (t, x, y) in new[] { ("CAL", 162f, 1727f), ("-4", 120f, 1740f), ("+4", 205f, 1740f), ("-8", 104f, 1770f), ("+8", 230f, 1770f),
@@ -511,6 +555,7 @@ namespace panelAIR1000
                 Lb(t, x, y, 9f);
             Lb("OFF", 219, 1858, 9f); Lb("1", 186, 1884, 9f); HTog("PED_WX_SYS", 219, 1884, 3, 1); Lb("2", 252, 1884, 9f); Lb("SYS", 219, 1910, 9f);
             Lb("OFF", 394, 1884, 9f); HTog("PED_WX_PWS", 438, 1884, 2, 1); Lb("AUTO", 492, 1884, 9f); Lb("PWS", 438, 1910, 9f);
+            }
 
             // ═══════════════ ATC / TCAS ═══════════════
             Pp(1396, 1682, 1929, 1930, Y(1735, 1880), Y(1735, 1880));
@@ -597,7 +642,8 @@ namespace panelAIR1000
             // planxes llises entre l'ECAM i el quadrant de gas
             Pp(600, 562, 1390, 652, Y(605), Y(605));
             Pp(600, 668, 790, 1960); Pp(1195, 668, 1390, 1960);   // columnes de les rodes del trim: una sola planxa fins a baix
-            Pp(790, 668, 1195, 830); Pp(790, 830, 1195, 895);
+            // (Pere 2026-12-02: com les de sota del gas, separades de les columnes i entre elles, sense tocar-se)
+            Pp(799, 668, 1185, 825); Pp(799, 836, 1185, 895);
 
             // ═══════════════ QUADRANT DE GAS, RODES DEL TRIM I ESCALES DEL THS ═══════════════
             // quadrant nou (estil Fenix, fet a les pàgines de disseny): cos, rodes del trim amb les taques i serigrafies
@@ -722,12 +768,13 @@ namespace panelAIR1000
             ScP(1295, 48, 673, 243);
             ScP(802, 300, 1070, 300, 1300, 299, 790, 372, 790, 465);
             // sobre el throttle i a sota de les rodes del trim
-            ScP(755, 696, 808, 696, 1179, 697, 1236, 696, 755, 793, 808, 793, 1178, 793, 1236, 793);
+            ScP(755, 696, 818, 696, 1166, 696, 1236, 696, 755, 793, 818, 793, 1166, 793, 1236, 793);
             ScP(753, 1668, 1233, 1668, 753, 1766, 1235, 1766);
             // FLOOD LT / INTEG LT i radar
-            ScP(513, 1622, 120, 1712, 120, 1878, 520, 1713, 520, 1879);
+            ScP(513, 1622);
+            if (!WxNew) ScP(120, 1712, 120, 1878, 520, 1713, 520, 1879);   // (el radar nou porta els seus cargols)
             // franges de sobre el throttle i "1 2": cargols de ranura grans, sense osca
-            ScL(820, 860, 1165, 860); if (EngNew) ScL(836, 1642, 1148, 1642); else ScL(820, 1642, 1165, 1642);
+            ScL(829, 865.5f, 1155, 865.5f); if (EngNew) ScL(836, 1642, 1148, 1642); else ScL(820, 1642, 1165, 1642);
             // SPEED BRAKE
             ScS(365, 1992, 375, 2297, 767, 2110, 767, 2218);
             // (Pere, 2026-11-28: sense els 2 cargols "+" de sobre i sota del rètol SPEED BRAKE: abans ScP(522, 2070, 522, 2235))

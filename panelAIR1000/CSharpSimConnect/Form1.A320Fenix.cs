@@ -113,6 +113,36 @@ namespace SimConnect3
             ("PED_ENG_MASTER_1", "S_ENG_MASTER_1", null),
             ("PED_ENG_MASTER_2", "S_ENG_MASTER_2", null),
             ("PED_ENG_MODE", "S_ENG_MODE", null),
+            // SWITCHING (FNX32X_Interior.xml, 3Position: 0 CAPT, 1 NORMAL, 2 FO, com l'app)
+            ("PED_SW_ATT_HDG", "S_DISPLAY_ATT_HDG", null),
+            ("PED_SW_AIR_DATA", "S_DISPLAY_AIR_DATA", null),
+            ("PED_SW_EIS_DMC", "S_DISPLAY_EIS_DMC", null),
+            ("PED_SW_ECAM_ND_XFR", "S_DISPLAY_ECAM_ND_XFR", null),
+            // RADAR: GAIN −5 … 4 (MIN … CAL 0 … MAX), TILT −15 … 15, MODE 0 … 3, SYS 0 = 1 / 1 OFF / 2 = 2,
+            // MULTISCAN i PWS (0 MAN / OFF, 1 AUTO; per comprovar). GCS és un polsador momentani (a TrySendFenix).
+            ("PED_WX_GAIN", "A_WR_GAIN", Enumerable.Range(-5, 10).ToArray()),
+            ("PED_WX_TILT", "A_WR_TILT", Enumerable.Range(-15, 31).ToArray()),
+            ("PED_WX_MODE", "S_WR_MODE", null),
+            ("PED_WX_SYS", "S_WR_SYS", null),
+            ("PED_WX_MULTISCAN", "S_WR_MULTISCAN", null),
+            ("PED_WX_PWS", "S_WR_PRED_WS", null),
+        };
+
+        /// <summary>Tecles de l'ECAM (app → nom del Fenix: S_ECAM_x és l'ordre, I_ECAM_x el llum quan n'hi ha).</summary>
+        static readonly (string id, string fx, bool light)[] FenixEcp =
+        {
+            ("PED_ECP_TOCONFIG", "TO", false), ("PED_ECP_EMERCANC", "EMER_CANCEL", true),
+            ("PED_ECP_ENG", "ENGINE", true), ("PED_ECP_BLEED", "BLEED", true), ("PED_ECP_PRESS", "CAB_PRESS", true),
+            ("PED_ECP_ELEC", "ELEC", true), ("PED_ECP_HYD", "HYD", true), ("PED_ECP_FUEL", "FUEL", true),
+            ("PED_ECP_APU", "APU", true), ("PED_ECP_COND", "COND", true), ("PED_ECP_DOOR", "DOOR", true),
+            ("PED_ECP_WHEEL", "WHEEL", true), ("PED_ECP_FCTL", "FCTL", true), ("PED_ECP_ALL", "ALL", false),
+            ("PED_ECP_CLR_L", "CLR_LEFT", true), ("PED_ECP_STS", "STATUS", true), ("PED_ECP_RCL", "RCL", false),
+            ("PED_ECP_CLR_R", "CLR_RIGHT", true),
+        };
+        /// <summary>Lluminositat de les pantalles de l'ECAM (0 … 1, en passos de 0,05): rotatius de 5 posicions de l'app.</summary>
+        static readonly (string id, string lvar)[] FenixBrt =
+        {
+            ("PED_ECAM_UPPER_BRT", "A_DISPLAY_BRIGHTNESS_ECAM_U"), ("PED_ECAM_LOWER_BRT", "A_DISPLAY_BRIGHTNESS_ECAM_L"),
         };
 
         /// <summary>Llegendes de dalt / de baix: indicadors del tren (UNLK / triangle), autofre (DECEL / ON), BRK FAN (HOT / ON).</summary>
@@ -144,6 +174,12 @@ namespace SimConnect3
             ("MIP_EFIS_ARPT", "I_FCU_EFIS1_ARPT"),
             ("MIP_MASTER_WARN", "I_MIP_MASTER_WARNING_CAPT"), ("MIP_MASTER_CAUT", "I_MIP_MASTER_CAUTION_CAPT"),
             ("MIP_TERR_ON_ND_1", "I_MIP_GPWS_TERRAIN_ON_ND_CAPT_L"), ("MIP_TERR_ON_ND_2", "I_MIP_GPWS_TERRAIN_ON_ND_FO_L"),
+            // tecles de l'ECAM amb llum
+            ("PED_ECP_EMERCANC", "I_ECAM_EMER_CANCEL"), ("PED_ECP_ENG", "I_ECAM_ENGINE"), ("PED_ECP_BLEED", "I_ECAM_BLEED"),
+            ("PED_ECP_PRESS", "I_ECAM_CAB_PRESS"), ("PED_ECP_ELEC", "I_ECAM_ELEC"), ("PED_ECP_HYD", "I_ECAM_HYD"),
+            ("PED_ECP_FUEL", "I_ECAM_FUEL"), ("PED_ECP_APU", "I_ECAM_APU"), ("PED_ECP_COND", "I_ECAM_COND"),
+            ("PED_ECP_DOOR", "I_ECAM_DOOR"), ("PED_ECP_WHEEL", "I_ECAM_WHEEL"), ("PED_ECP_FCTL", "I_ECAM_FCTL"),
+            ("PED_ECP_CLR_L", "I_ECAM_CLR_LEFT"), ("PED_ECP_STS", "I_ECAM_STATUS"), ("PED_ECP_CLR_R", "I_ECAM_CLR_RIGHT"),
         };
 
         /// <summary>Pantalla del FCU i QNH (en aquest ordre a la lectura).</summary>
@@ -158,7 +194,7 @@ namespace SimConnect3
         };
 
         // pantalla+QNH+palanques, llums, selectors, llegendes, rellotge i data
-        const int FenixReadCount = 20 + 17 + 11 + 18 + 4 + 4 + 1 + 2;
+        const int FenixReadCount = 20 + 32 + 21 + 18 + 4 + 4 + 1 + 2 + 2;   // … + flaps + lluminositat de l'ECAM
         /// <summary>
         /// FLAPS del Fenix (PROVISIONAL, per confirmar amb Pere): es llegeixen dues L-vars candidates i cada canvi
         /// s'apunta al registre (finestra de lectura en directe); la que es mogui és la bona. S'aplica S_FC_FLAPS (0 … 4).
@@ -233,6 +269,7 @@ namespace SimConnect3
             foreach (var c in FenixGear) { simconnect.AddToDataDefinition(def, "L:" + c, "Number", SIMCONNECT_DATATYPE.FLOAT64, c.StartsWith("N_") ? 0.02f : 0f, SimConnect.SIMCONNECT_UNUSED); n++; }
             simconnect.AddToDataDefinition(def, "L:" + FenixSpeedBrake, "Number", SIMCONNECT_DATATYPE.FLOAT64, 0.01f, SimConnect.SIMCONNECT_UNUSED); n++;
             foreach (var fc in FenixFlapsCand) { simconnect.AddToDataDefinition(def, "L:" + fc, "Number", SIMCONNECT_DATATYPE.FLOAT64, 0.01f, SimConnect.SIMCONNECT_UNUSED); n++; }
+            foreach (var b in FenixBrt) { simconnect.AddToDataDefinition(def, "L:" + b.lvar, "Number", SIMCONNECT_DATATYPE.FLOAT64, 0.01f, SimConnect.SIMCONNECT_UNUSED); n++; }
             if (n != FenixReadCount) throw new InvalidOperationException("Fenix: el nombre de L-vars llegides no quadra amb FenixReadCount");
             simconnect.RegisterDataDefineStruct<FenixGlareStruct>(def);
             simconnect.RequestDataOnSimObject((REQUESTS)FenixReadReq, def, SimConnect.SIMCONNECT_OBJECT_ID_USER,
@@ -384,6 +421,13 @@ namespace SimConnect3
             SendGenericRpn($"{raw} (>L:{FenixTrimLvar})");
         }
 
+        /// <summary>Polsador momentani del Fenix: +1 en prémer i, 150 ms després, el comptador fins a parell (deixar anar).</summary>
+        private void FenixMomentary(string lv)
+        {
+            SendGenericRpn(Inc(lv));
+            Task.Delay(150).ContinueWith(_ => { try { BeginInvoke(new Action(() => SendGenericRpn(Even(lv)))); } catch { } });
+        }
+
         /// <summary>Ordre del panell cap al Fenix. Retorna true si l'ha gestionada.</summary>
         private bool TrySendFenix(string id, string cmd)
         {
@@ -415,6 +459,20 @@ namespace SimConnect3
             }
             if (id == "PED_TRIM") { FenixTrimCmd(cmd); return true; }
             if (TrySendFenixRmp(id, cmd)) return true;
+            // tecles de l'ECAM (polsadors momentanis del Fenix: comptador, +1 en prémer i en deixar anar) i GCS del radar
+            if (cmd == "PUSH")
+                foreach (var e in FenixEcp)
+                    if (e.id == id) { FenixMomentary("S_ECAM_" + e.fx); return true; }
+            if (id == "PED_WX_GCS") { FenixMomentary("S_WR_GCS"); return true; }
+            // lluminositat de l'ECAM: posició 0 … 4 → 0 … 1
+            if (cmd.StartsWith("POS:") && int.TryParse(cmd.AsSpan(4), out int bp))
+                foreach (var (bid, blv) in FenixBrt)
+                    if (bid == id)
+                    {
+                        _fxPos[id] = bp;
+                        SendGenericRpn($"{(Math.Clamp(bp, 0, 4) / 4.0).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)} (>L:{blv})");
+                        return true;
+                    }
             // FLAPS: posició 0 … 4 (provisional: S_FC_FLAPS)
             if (id == "PED_FLAPS")
             {
@@ -510,6 +568,8 @@ namespace SimConnect3
                 }
                 if (fi == 0) _fxFlaps = (int)Math.Round(Math.Clamp(fv, 0, 4));
             }
+            // lluminositat de l'ECAM (0 … 1) → posició del rotatiu de l'app (0 … 4)
+            foreach (var (bid, _) in FenixBrt) _fxPos[bid] = (int)Math.Round(Math.Clamp(v[k++], 0, 1) * 4);
             ApplyFenixState();
         }
 

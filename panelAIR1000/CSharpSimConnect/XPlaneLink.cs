@@ -110,6 +110,25 @@ namespace SimConnect3
             [("MIP_CLK_CHR", "PUSH")] = "toliss_airbus/chrono/ChronoStartStopPush",
             [("MIP_CLK_RST", "PUSH")] = "toliss_airbus/chrono/ChronoResetPush",
             [("MIP_CLK_DATE", "PUSH")] = "toliss_airbus/chrono/datePush",
+            // tecles de l'ECAM (noms trets del plugin del ToLiss)
+            [("PED_ECP_ENG", "PUSH")] = "AirbusFBW/ECP/SelectEnginePage",
+            [("PED_ECP_BLEED", "PUSH")] = "AirbusFBW/ECP/SelectBleedPage",
+            [("PED_ECP_PRESS", "PUSH")] = "AirbusFBW/ECP/SelectPressPage",
+            [("PED_ECP_ELEC", "PUSH")] = "AirbusFBW/ECP/SelectElecACPage",
+            [("PED_ECP_HYD", "PUSH")] = "AirbusFBW/ECP/SelectHydraulicPage",
+            [("PED_ECP_FUEL", "PUSH")] = "AirbusFBW/ECP/SelectFuelPage",
+            [("PED_ECP_APU", "PUSH")] = "AirbusFBW/ECP/SelectAPUPage",
+            [("PED_ECP_COND", "PUSH")] = "AirbusFBW/ECP/SelectConditioningPage",
+            [("PED_ECP_DOOR", "PUSH")] = "AirbusFBW/ECP/SelectDoorOxyPage",
+            [("PED_ECP_WHEEL", "PUSH")] = "AirbusFBW/ECP/SelectWheelPage",
+            [("PED_ECP_FCTL", "PUSH")] = "AirbusFBW/ECP/SelectFlightControlPage",
+            [("PED_ECP_STS", "PUSH")] = "AirbusFBW/ECP/SelectStatusPage",
+            [("PED_ECP_CLR_L", "PUSH")] = "AirbusFBW/ECP/CaptainClear",
+            [("PED_ECP_CLR_R", "PUSH")] = "AirbusFBW/ECP/CopilotClear",
+            [("PED_ECP_ALL", "PUSH")] = "AirbusFBW/ECAMAll",
+            [("PED_ECP_RCL", "PUSH")] = "AirbusFBW/ECAMRecall",
+            [("PED_ECP_EMERCANC", "PUSH")] = "AirbusFBW/EmerCancel",
+            [("PED_ECP_TOCONFIG", "PUSH")] = "AirbusFBW/TOConfigPress",
         };
         static readonly Dictionary<(string id, string cmd), (string dataref, double value)> WriteMap = new()
         {
@@ -194,6 +213,14 @@ namespace SimConnect3
             ("MIP_MASTER_CAUT", "AirbusFBW/MasterCaut", 0.5),
             ("MIP_TERR_ON_ND_1", "AirbusFBW/TerrainSelectedND1", 0.5),
             ("MIP_TERR_ON_ND_2", "AirbusFBW/TerrainSelectedND2", 0.5),
+            // tecles de l'ECAM: un dataref per pàgina (plugin del ToLiss) i CLRillum per a les dues CLR
+            ("PED_ECP_ENG", "AirbusFBW/SDENG", 0.5), ("PED_ECP_BLEED", "AirbusFBW/SDBLEED", 0.5),
+            ("PED_ECP_PRESS", "AirbusFBW/SDPRESS", 0.5), ("PED_ECP_ELEC", "AirbusFBW/SDELEC", 0.5),
+            ("PED_ECP_HYD", "AirbusFBW/SDHYD", 0.5), ("PED_ECP_FUEL", "AirbusFBW/SDFUEL", 0.5),
+            ("PED_ECP_APU", "AirbusFBW/SDAPU", 0.5), ("PED_ECP_COND", "AirbusFBW/SDCOND", 0.5),
+            ("PED_ECP_DOOR", "AirbusFBW/SDDOOR", 0.5), ("PED_ECP_WHEEL", "AirbusFBW/SDWHEEL", 0.5),
+            ("PED_ECP_FCTL", "AirbusFBW/SDFCTL", 0.5), ("PED_ECP_STS", "AirbusFBW/SDSTATUS", 0.5),
+            ("PED_ECP_CLR_L", "AirbusFBW/CLRillum", 0.5), ("PED_ECP_CLR_R", "AirbusFBW/CLRillum", 0.5),
             // (autofre i BRK FAN: a LegendMap; els *ButtonAnim només es mouen mentre es prem el botó)
         };
         /// <summary>
@@ -217,7 +244,25 @@ namespace SimConnect3
             ("PED_ENG_MASTER_1", "AirbusFBW/ENG1MasterSwitch", null),
             ("PED_ENG_MASTER_2", "AirbusFBW/ENG2MasterSwitch", null),
             ("PED_ENG_MODE", "AirbusFBW/ENGModeSwitch", null),
+            // SWITCHING (cockpit_INN.obj: rotatius de −1 a 1; −1 CAPT, 0 NORM, 1 F/O per comprovar)
+            ("PED_SW_ATT_HDG", "AirbusFBW/AttitudeSwitching", new[] { -1, 0, 1 }),
+            ("PED_SW_AIR_DATA", "AirbusFBW/AirDataSwitching", new[] { -1, 0, 1 }),
+            ("PED_SW_EIS_DMC", "AirbusFBW/DMCSwitching", new[] { -1, 0, 1 }),
+            ("PED_SW_ECAM_ND_XFR", "AirbusFBW/ECAMNDSwitching", new[] { -1, 0, 1 }),
+            // RADAR (plugin del ToLiss; valors per comprovar): MODE 0 … 3, TILT en graus, MULTISCAN i PWS 1 = AUTO,
+            // SYS 0 OFF / 1 SYS 1 / 2 SYS 2
+            ("PED_WX_MODE", "AirbusFBW/WXSwitchMode", null),
+            ("PED_WX_TILT", "AirbusFBW/WXRadarTilt", Enumerable.Range(-15, 31).ToArray()),
+            ("PED_WX_MULTISCAN", "AirbusFBW/WXSwitchMultiscan", null),
+            ("PED_WX_PWS", "AirbusFBW/WXSwitchPWS", null),
+            ("PED_WX_SYS", "AirbusFBW/WXPowerSwitch", new[] { 1, 0, 2 }),
         };
+        /// <summary>
+        /// Lluminositat de les pantalles: AirbusFBW/DUBrightness (0 … 1), un element per pantalla; 4 = ECAM de dalt,
+        /// 5 = ECAM de baix (per comprovar). Rotatius de l'app de 5 posicions (0 … 4).
+        /// </summary>
+        const string DuBrtDr = "AirbusFBW/DUBrightness";
+        static readonly (string id, int index)[] DuBrt = { ("PED_ECAM_UPPER_BRT", 4), ("PED_ECAM_LOWER_BRT", 5) };
         /// <summary>Datarefs que s'escriuen a més del del selector (l'animació del pom RUN no segueix l'interruptor).</summary>
         static readonly Dictionary<string, string> PosMirror = new() { ["MIP_CLK_RUN"] = "ckpt/clock/runKnob/anim" };
 
@@ -289,6 +334,7 @@ namespace SimConnect3
             foreach (var l in LegendMap) yield return l.dataref;
             foreach (var n in ClockReads) yield return n;
             foreach (var n in RmpReads) yield return n;
+            yield return DuBrtDr;
         }
 
         /// <summary>true = hi ha un ToLiss carregat a X-Plane i l'enllaç està connectat.</summary>
@@ -577,6 +623,20 @@ namespace SimConnect3
                     double max = double.MinValue;
                     foreach (var e in v.EnumerateArray()) if (e.ValueKind == JsonValueKind.Number) max = Math.Max(max, e.GetDouble());
                     if (max > double.MinValue) lock (_values) _values[name] = max;
+                    continue;
+                }
+                if (name == DuBrtDr)
+                {
+                    // lluminositat de cada pantalla: els elements de l'ECAM, com a posicions dels rotatius (0 … 4)
+                    if (v.ValueKind == JsonValueKind.Array)
+                        foreach (var (bid, bix) in DuBrt)
+                            if (v.GetArrayLength() > bix && v[bix].ValueKind == JsonValueKind.Number)
+                            {
+                                int bp = (int)Math.Round(Math.Clamp(v[bix].GetDouble(), 0, 1) * 4);
+                                bool same;
+                                lock (_values) { same = _lastPos.TryGetValue(bid, out var was) && was == bp; if (!same) _lastPos[bid] = bp; }
+                                if (!same) Post(() => PositionChanged?.Invoke(bid, bp));
+                            }
                     continue;
                 }
                 if (HandleRmp(name, v)) continue;
@@ -917,6 +977,15 @@ namespace SimConnect3
                 _ = SendAsync(new { req_id = NextReq(), type = "dataref_set_values", @params = new { datarefs = drs } });
                 return;
             }
+            // lluminositat de l'ECAM: un element de DUBrightness (posició 0 … 4 → 0 … 1)
+            foreach (var (bid, bix) in DuBrt)
+                if (bid == id && cmd.StartsWith("POS:") && int.TryParse(cmd.AsSpan(4), out var bpos))
+                {
+                    if (!_drIds.TryGetValue(DuBrtDr, out var bdr)) return;
+                    lock (_values) _lastPos[id] = bpos;
+                    _ = SendAsync(new { req_id = NextReq(), type = "dataref_set_values", @params = new { datarefs = new[] { new { id = bdr, value = Math.Clamp(bpos, 0, 4) / 4.0, index = bix } } } });
+                    return;
+                }
             // selectors amb command propi per a cada posició (panell ENG)
             if (cmd.StartsWith("POS:") && CommandMap.TryGetValue((id, cmd), out var pc) && _cmdIds.TryGetValue(pc, out var pcid))
             {

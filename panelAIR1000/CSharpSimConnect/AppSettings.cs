@@ -29,6 +29,10 @@ namespace SimConnect3
         public bool A320EngVisible { get; set; } = false;
         /// <summary>A320: rectangle del mòdul ENG MASTER al panell principal [x, y, w, h]; null = per defecte.</summary>
         public float[]? A320EngBox { get; set; }
+        /// <summary>A320: es mostra el mòdul ECAM CP (tecles de l'ECAM) al panell principal. Per defecte no.</summary>
+        public bool A320EcpVisible { get; set; } = false;
+        /// <summary>A320: rectangle del mòdul ECAM CP al panell principal [x, y, w, h]; null = per defecte.</summary>
+        public float[]? A320EcpBox { get; set; }
         /// <summary>A320: rectangle del TH al panell principal [x, y, w, h] (F12); null = per defecte.</summary>
         public float[]? A320ThBox { get; set; }
         /// <summary>A320: en tocar un rotatiu se'n mostren les zones de toc (menú AUX, OPTIONS). Per defecte sí.</summary>

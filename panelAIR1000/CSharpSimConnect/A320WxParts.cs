@@ -1,0 +1,81 @@
+// Peces del RADAR (WX) nou (aprovat pel Pere a la URL, 2026-12-02): les dibuixa el codi de A320WxProposal.cs.
+using System.Drawing;
+
+namespace panelAIR1000;
+
+/// <summary>Element amb posicions que el simulador pot fixar (SetPosition) sense enviar cap ordre.</summary>
+internal interface IOhSetIndex { bool SetIndex(int index); }
+
+/// <summary>Serigrafia del radar nou (cargols, rètols i escales).</summary>
+internal sealed class OhWxSilk : OhSilk
+{
+    public OhWxSilk() { const float k = 0.625f; Bounds = RectangleF.FromLTRB(62 * k, 1682 * k, 595 * k, 1930 * k); }
+    public override void Draw(Graphics g) => A320OverheadControl.DrawWxSilk(g);
+}
+
+/// <summary>
+/// Rotatiu del radar (faldó amb l'osca en U i pom estriat; MODE amb el punt i la cua). L'osca apunta a la posició.
+/// Meitat esquerra = un pas enrere, meitat dreta = un pas endavant; envia "POS:n".
+/// </summary>
+internal sealed class OhWxKnob : OhElement, IOhSetIndex
+{
+    readonly PointF _c; readonly float _rs, _rk, _rt; readonly float[] _angles; readonly bool _mode;
+    public int Index; float _ang;
+    public OhWxKnob(string id, PointF c, float rs, float rk, float rt, float[] angles, int index, bool mode)
+    {
+        Id = id; _c = c; _rs = rs; _rk = rk; _rt = rt; _angles = angles; Index = index; _mode = mode; _ang = angles[index];
+        Bounds = new RectangleF(c.X - rs, c.Y - rs, rs * 2, rs * 2);
+    }
+    RectangleF Zone => RectangleF.Inflate(Bounds, _rs * 0.08f, _rs * 0.08f);
+    public override bool HitTest(PointF p) => Zone.Contains(p);
+    public override IEnumerable<RectangleF> HitAreas
+    {
+        get { var z = Zone; yield return RectangleF.FromLTRB(z.Left, z.Top, _c.X, z.Bottom); yield return RectangleF.FromLTRB(_c.X, z.Top, z.Right, z.Bottom); }
+    }
+    public override int ZoneSign(int index) => index == 0 ? -1 : 1;
+    public override RectangleF DirtyBounds => RectangleF.Inflate(Bounds, _rs * 0.16f + 3, _rs * 0.16f + 3);
+    public override int State => Index;
+    public override bool Animating => Math.Abs(_ang - _angles[Index]) > 0.05f;
+    public override void Tick(float dt) => _ang = Approach(_ang, _angles[Index], dt * 120f);   // a poc a poc: que es vegi girar l'estriat
+    public override void Tap(PointF p)
+    {
+        int ni = Math.Clamp(Index + (p.X < _c.X ? -1 : 1), 0, _angles.Length - 1);
+        if (ni == Index) return;
+        Index = ni; Owner.RaiseCommand(Id, "POS:" + ni); Changed();
+    }
+    public bool SetIndex(int i) { i = Math.Clamp(i, 0, _angles.Length - 1); if (Index == i) return false; Index = i; return true; }
+    public override void Draw(Graphics g) => A320OverheadControl.WxSkirtKnob(g, _c, _rs, _rk, _rt, _ang, _mode);
+}
+
+/// <summary>
+/// Interruptor de palanca del radar (bola cromada, coll cònic). n = 2: 0 esquerra, 1 dreta (un toc el canvia);
+/// n = 3 (SYS): 0 esquerra (1), 1 al mig (OFF), 2 dreta (2), tocant a l'esquerra o a la dreta del centre. Envia "POS:n".
+/// </summary>
+internal sealed class OhWxToggle : OhElement, IOhSetIndex
+{
+    readonly PointF _c; readonly float _rb; readonly int _n;
+    public int Index; float _d;
+    public OhWxToggle(string id, PointF c, float rb, int n, int index)
+    {
+        Id = id; _c = c; _rb = rb; _n = n; Index = index; _d = Dir;
+        Bounds = RectangleF.FromLTRB(c.X - rb * 1.8f, c.Y - rb * 1.25f, c.X + rb * 1.8f, c.Y + rb * 1.25f);
+    }
+    float Dir => Index * 2f / (_n - 1) - 1f;
+    public override IEnumerable<RectangleF> HitAreas
+    {
+        get { var z = Bounds; yield return RectangleF.FromLTRB(z.Left, z.Top, _c.X, z.Bottom); yield return RectangleF.FromLTRB(_c.X, z.Top, z.Right, z.Bottom); }
+    }
+    public override int ZoneSign(int index) => index == 0 ? -1 : 1;
+    public override RectangleF DirtyBounds => RectangleF.Inflate(Bounds, _rb * 0.2f + 3, _rb * 0.6f + 3);
+    public override int State => Index;
+    public override bool Animating => Math.Abs(_d - Dir) > 0.001f;
+    public override void Tick(float dt) => _d = Approach(_d, Dir, dt * 9f);
+    public override void Tap(PointF p)
+    {
+        int ni = _n == 2 ? 1 - Index : Math.Clamp(Index + (p.X < _c.X ? -1 : 1), 0, _n - 1);
+        if (ni == Index) return;
+        Index = ni; Owner.RaiseCommand(Id, "POS:" + ni); Changed();
+    }
+    public bool SetIndex(int i) { i = Math.Clamp(i, 0, _n - 1); if (Index == i) return false; Index = i; return true; }
+    public override void Draw(Graphics g) => A320OverheadControl.WxToggle(g, _c, _rb, _d);
+}
