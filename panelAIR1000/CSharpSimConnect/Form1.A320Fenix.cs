@@ -109,6 +109,10 @@ namespace SimConnect3
             ("MIP_CLK_RUN", "S_MIP_CLOCK_ET", null),             // 0 RUN, 1 STP, 2 RST (molla, torna a STP)
             ("MIP_ASKID_NWSTRG", "S_FC_MIP_ANTI_SKID", new[] { 1, 0 }),   // app 0 = ON (amunt); Fenix 1 = ON
             ("PED_PARK_BRK", "S_MIP_PARKING_BRAKE", null),       // 0 OFF, 1 ON (la cabina 3D l'escriu directament)
+            // panell ENG (noms dels fitxers del Fenix): ENG MASTER 0 OFF, 1 ON; MODE 0 CRANK, 1 NORM, 2 IGN START
+            ("PED_ENG_MASTER_1", "S_ENG_MASTER_1", null),
+            ("PED_ENG_MASTER_2", "S_ENG_MASTER_2", null),
+            ("PED_ENG_MODE", "S_ENG_MODE", null),
         };
 
         /// <summary>Llegendes de dalt / de baix: indicadors del tren (UNLK / triangle), autofre (DECEL / ON), BRK FAN (HOT / ON).</summary>
@@ -121,6 +125,8 @@ namespace SimConnect3
             ("MIP_AUTOBRK_MED", "I_MIP_AUTOBRAKE_MED_U", true), ("MIP_AUTOBRK_MED", "I_MIP_AUTOBRAKE_MED_L", false),
             ("MIP_AUTOBRK_MAX", "I_MIP_AUTOBRAKE_MAX_U", true), ("MIP_AUTOBRK_MAX", "I_MIP_AUTOBRAKE_MAX_L", false),
             ("MIP_BRK_FAN", "I_MIP_BRAKE_FAN_U", true), ("MIP_BRK_FAN", "I_MIP_BRAKE_FAN_L", false),
+            ("PED_ENG_FIRE_1", "I_ENG_FIRE_1", true), ("PED_ENG_FIRE_1", "I_ENG_FAULT_1", false),
+            ("PED_ENG_FIRE_2", "I_ENG_FIRE_2", true), ("PED_ENG_FIRE_2", "I_ENG_FAULT_2", false),
         };
 
         /// <summary>Rellotge: les tres pantalles (en el format de la pantalla) i el mode de la UTC.</summary>
@@ -152,7 +158,7 @@ namespace SimConnect3
         };
 
         // pantalla+QNH+palanques, llums, selectors, llegendes, rellotge i data
-        const int FenixReadCount = 20 + 17 + 8 + 14 + 4 + 4 + 1 + 2;
+        const int FenixReadCount = 20 + 17 + 11 + 18 + 4 + 4 + 1 + 2;
         /// <summary>
         /// FLAPS del Fenix (PROVISIONAL, per confirmar amb Pere): es llegeixen dues L-vars candidates i cada canvi
         /// s'apunta al registre (finestra de lectura en directe); la que es mogui és la bona. S'aplica S_FC_FLAPS (0 … 4).

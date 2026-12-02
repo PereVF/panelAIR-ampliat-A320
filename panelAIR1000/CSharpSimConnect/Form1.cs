@@ -6534,6 +6534,8 @@ namespace SimConnect3
                         FlapModuleBox = AppSettings.Instance.A320FlapsBox is { Length: 4 } fb ? new RectangleF(fb[0], fb[1], fb[2], fb[3]) : null,
                         SpeedBrakeVisible = AppSettings.Instance.A320SpeedBrakeVisible,
                         SpeedBrakeModuleBox = AppSettings.Instance.A320SpeedBrakeBox is { Length: 4 } sbb ? new RectangleF(sbb[0], sbb[1], sbb[2], sbb[3]) : null,
+                        EngVisible = AppSettings.Instance.A320EngVisible,
+                        EngModuleBox = AppSettings.Instance.A320EngBox is { Length: 4 } enb ? new RectangleF(enb[0], enb[1], enb[2], enb[3]) : null,
                         ThModuleBox = AppSettings.Instance.A320ThBox is { Length: 4 } thb ? new RectangleF(thb[0], thb[1], thb[2], thb[3]) : null
                     };
                     _a320Overhead.AuxButtonClicked += () => _toggleAux?.Invoke();
@@ -6541,6 +6543,8 @@ namespace SimConnect3
                     _a320Overhead.FlapModuleMoved += r => { AppSettings.Instance.A320FlapsBox = new[] { r.X, r.Y, r.Width, r.Height }; try { AppSettings.Instance.Save(); } catch { } };
                     _a320Overhead.SpeedBrakeVisibleChanged += on => { AppSettings.Instance.A320SpeedBrakeVisible = on; try { AppSettings.Instance.Save(); } catch { } };
                     _a320Overhead.SpeedBrakeModuleMoved += r => { AppSettings.Instance.A320SpeedBrakeBox = new[] { r.X, r.Y, r.Width, r.Height }; try { AppSettings.Instance.Save(); } catch { } };
+                    _a320Overhead.EngVisibleChanged += on => { AppSettings.Instance.A320EngVisible = on; try { AppSettings.Instance.Save(); } catch { } };
+                    _a320Overhead.EngModuleMoved += r => { AppSettings.Instance.A320EngBox = new[] { r.X, r.Y, r.Width, r.Height }; try { AppSettings.Instance.Save(); } catch { } };
                     _a320Overhead.ThModuleMoved += r => { AppSettings.Instance.A320ThBox = new[] { r.X, r.Y, r.Width, r.Height }; try { AppSettings.Instance.Save(); } catch { } };
                     _a320Overhead.ThrottleVisibleChanged += on =>
                     {

@@ -32,6 +32,14 @@ namespace SimConnect3
         // ── Taules de correspondència (element del panell + acció → X-Plane) ──
         static readonly Dictionary<(string id, string cmd), string> CommandMap = new()
         {
+            // panell ENG del pedestal (noms trets dels fitxers del ToLiss): ENG MASTER i MODE amb els seus commands
+            [("PED_ENG_MASTER_1", "POS:1")] = "toliss_airbus/engcommands/Master1On",
+            [("PED_ENG_MASTER_1", "POS:0")] = "toliss_airbus/engcommands/Master1Off",
+            [("PED_ENG_MASTER_2", "POS:1")] = "toliss_airbus/engcommands/Master2On",
+            [("PED_ENG_MASTER_2", "POS:0")] = "toliss_airbus/engcommands/Master2Off",
+            [("PED_ENG_MODE", "POS:0")] = "toliss_airbus/engcommands/EngineModeSwitchToCrank",
+            [("PED_ENG_MODE", "POS:1")] = "toliss_airbus/engcommands/EngineModeSwitchToNorm",
+            [("PED_ENG_MODE", "POS:2")] = "toliss_airbus/engcommands/EngineModeSwitchToStart",
             [("MIP_BARO", "INC")] = "sim/instruments/barometer_up",
             [("MIP_BARO", "DEC")] = "sim/instruments/barometer_down",
             [("MIP_BARO", "PUSH")] = "toliss_airbus/capt_baro_push",
@@ -205,6 +213,10 @@ namespace SimConnect3
             ("MIP_ASKID_NWSTRG", "AirbusFBW/NWSnAntiSkid", new[] { 1, 0 }),
             // PARKING BRK: 0 OFF, 1 ON (per comprovar amb el ToLiss)
             ("PED_PARK_BRK", "AirbusFBW/ParkBrake", null),
+            // panell ENG: ENG MASTER 0 OFF, 1 ON; MODE 0 CRANK, 1 NORM, 2 IGN START (s'escriuen amb commands, a CommandMap)
+            ("PED_ENG_MASTER_1", "AirbusFBW/ENG1MasterSwitch", null),
+            ("PED_ENG_MASTER_2", "AirbusFBW/ENG2MasterSwitch", null),
+            ("PED_ENG_MODE", "AirbusFBW/ENGModeSwitch", null),
         };
         /// <summary>Datarefs que s'escriuen a més del del selector (l'animació del pom RUN no segueix l'interruptor).</summary>
         static readonly Dictionary<string, string> PosMirror = new() { ["MIP_CLK_RUN"] = "ckpt/clock/runKnob/anim" };
@@ -903,6 +915,13 @@ namespace SimConnect3
                 if (which != "RIGHT") drs.Add(new { id = tid, value = sim, index = 0 });
                 if (which != "LEFT") drs.Add(new { id = tid, value = sim, index = 1 });
                 _ = SendAsync(new { req_id = NextReq(), type = "dataref_set_values", @params = new { datarefs = drs } });
+                return;
+            }
+            // selectors amb command propi per a cada posició (panell ENG)
+            if (cmd.StartsWith("POS:") && CommandMap.TryGetValue((id, cmd), out var pc) && _cmdIds.TryGetValue(pc, out var pcid))
+            {
+                if (int.TryParse(cmd.AsSpan(4), out var pp)) lock (_values) _lastPos[id] = pp;
+                _ = SendAsync(new { req_id = NextReq(), type = "command_set_is_active", @params = new { commands = new[] { new { id = pcid, is_active = true, duration = 0.0 } } } });
                 return;
             }
             // selectors: "POS:n" → escriure n al dataref del selector

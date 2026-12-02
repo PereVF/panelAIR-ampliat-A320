@@ -63,6 +63,11 @@ namespace SimConnect3
             ("MIP_EFIS_ADFVOR2", "A32NX_FCU_EFIS_L_NAVAID_2_MODE", new[] { 1, 0, 2 }),
             ("PED_PARK_BRK", "A32NX_PARK_BRAKE_LEVER_POS", new[] { 0, 1 }),               // 0 OFF, 1 ON (només lectura: s'escriu amb PARKING_BRAKES)
             ("PED_FLAPS", "A32NX_FLAPS_HANDLE_INDEX", new[] { 0, 1, 2, 3, 4 }),             // 0 … FULL (només lectura: s'escriu amb FLAPS_INCR / DECR)
+            // panell ENG (noms dels fitxers del FBW): ENG MASTER = vàlvules de combustible 1 i 2 ("A:" = variable de l'avió,
+            // només lectura: s'escriu amb FUELSYSTEM_VALVE_OPEN / CLOSE); MODE 0 CRANK, 1 NORM, 2 IGN START
+            ("PED_ENG_MASTER_1", "A:FUELSYSTEM VALVE SWITCH:1", new[] { 0, 1 }),
+            ("PED_ENG_MASTER_2", "A:FUELSYSTEM VALVE SWITCH:2", new[] { 0, 1 }),
+            ("PED_ENG_MODE", "XMLVAR_ENG_MODE_SEL", new[] { 0, 1, 2 }),
         };
 
         /// <summary>Llums de tecles i polsadors: element → LVAR (0/1).</summary>
@@ -127,7 +132,7 @@ namespace SimConnect3
         };
 
         // lectura: pantalla + llums + selectors + variables de simulació, tot en un sol bloc de nombres
-        const int MsfsA320ReadCount = 49 + 17 + 6 + 6;
+        const int MsfsA320ReadCount = 49 + 17 + 9 + 6;
 
         /// <summary>
         /// DATE del rellotge al FBW: el FBW canvia entre hora i data a cada ordre i no té cap LVAR que ho digui. L'app envia
@@ -223,7 +228,7 @@ namespace SimConnect3
             // una definició d'escriptura per a cada LVAR que es pot escriure
             var writeLvars = new List<string>();
             foreach (var w in MsfsA320Writes) if (!writeLvars.Contains(w.lvar)) writeLvars.Add(w.lvar);
-            foreach (var p in MsfsA320Pos) if (!writeLvars.Contains(p.lvar)) writeLvars.Add(p.lvar);
+            foreach (var p in MsfsA320Pos) if (!p.lvar.StartsWith("A:") && !writeLvars.Contains(p.lvar)) writeLvars.Add(p.lvar);
             _msWriteDefs.Clear();
             for (int i = 0; i < writeLvars.Count; i++)
             {
@@ -240,7 +245,7 @@ namespace SimConnect3
             // (pressions: només quan canvien 20 PSI o més)
             foreach (var name in MsfsA320Display) { simconnect.AddToDataDefinition(readDef, "L:" + name, "Number", SIMCONNECT_DATATYPE.FLOAT64, name.Contains("ELAPSED_TIME") ? 0.5f : name.Contains("_PRESS") ? 20f : 0f, SimConnect.SIMCONNECT_UNUSED); n++; }
             foreach (var l in MsfsA320Lights) { simconnect.AddToDataDefinition(readDef, "L:" + l.lvar, "Number", SIMCONNECT_DATATYPE.FLOAT64, 0, SimConnect.SIMCONNECT_UNUSED); n++; }
-            foreach (var p in MsfsA320Pos) { simconnect.AddToDataDefinition(readDef, "L:" + p.lvar, "Number", SIMCONNECT_DATATYPE.FLOAT64, 0, SimConnect.SIMCONNECT_UNUSED); n++; }
+            foreach (var p in MsfsA320Pos) { bool av = p.lvar.StartsWith("A:"); simconnect.AddToDataDefinition(readDef, av ? p.lvar[2..] : "L:" + p.lvar, av ? "Bool" : "Number", SIMCONNECT_DATATYPE.FLOAT64, 0, SimConnect.SIMCONNECT_UNUSED); n++; }
             foreach (var (name, unit) in MsfsA320SimVars) { simconnect.AddToDataDefinition(readDef, name, unit, SIMCONNECT_DATATYPE.FLOAT64, name.Contains("ZULU") ? 0.5f : 0f, SimConnect.SIMCONNECT_UNUSED); n++; }
             if (n != MsfsA320ReadCount) throw new InvalidOperationException("A320 MSFS: el nombre de LVARs llegides no quadra amb MsfsA320ReadCount");
             simconnect.RegisterDataDefineStruct<A320GlareStruct>(readDef);
@@ -491,6 +496,20 @@ namespace SimConnect3
                 {
                     _msPos[id] = cmd == "POS:1" ? 1 : 0;
                     SendGenericRpn(cmd == "POS:1" ? "(L:A32NX_PARK_BRAKE_LEVER_POS, bool) ! if{ (>K:PARKING_BRAKES) }" : "(L:A32NX_PARK_BRAKE_LEVER_POS, bool) if{ (>K:PARKING_BRAKES) }");
+                    return true;
+                }
+                // ENG MASTER: com la cabina 3D del FBW, obrir / tancar la vàlvula de combustible del motor
+                if ((id == "PED_ENG_MASTER_1" || id == "PED_ENG_MASTER_2") && (cmd == "POS:1" || cmd == "POS:0"))
+                {
+                    _msPos[id] = cmd == "POS:1" ? 1 : 0;
+                    SendGenericRpn($"{id[^1]} (>K:FUELSYSTEM_VALVE_{(cmd == "POS:1" ? "OPEN" : "CLOSE")})");
+                    return true;
+                }
+                // MODE: la LVAR del selector i, com la cabina 3D, la ignició dels dos motors (i la pàgina ENG de l'ECAM a IGN START)
+                if (id == "PED_ENG_MODE" && cmd.StartsWith("POS:") && int.TryParse(cmd.AsSpan(4), out int em) && em is >= 0 and <= 2)
+                {
+                    _msPos[id] = em;
+                    SendGenericRpn($"{em} (>L:XMLVAR_ENG_MODE_SEL) {em} (>K:TURBINE_IGNITION_SWITCH_SET1) {em} (>K:TURBINE_IGNITION_SWITCH_SET2)" + (em == 2 ? " (>H:A320_Neo_EICAS_2_Ignition_Start)" : ""));
                     return true;
                 }
                 if (cmd.StartsWith("POS:") && int.TryParse(cmd.AsSpan(4), out int pos))

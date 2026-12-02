@@ -549,15 +549,18 @@ namespace panelAIR1000
 
             // ═══════════════ ECAM: lluminositat de les pantalles i panell de control ═══════════════
             Pp(600, 288, 768, 553, Y(330, 465));
-            Lb("ECAM", 695, 322, 14f);
-            Lb("UPPER DISPLAY", 697, 344, 9f);
-            _silk.Add(new OhArrowArc(690 * k, 392 * k, 37 * k, -135, 135));
-            Kn("PED_ECAM_UPPER_BRT", 690, 392, 16f, 4, Brt, KnobStyle.Round);
-            Lb("OFF", 650, 425, 9f); Lb("BRT", 742, 425, 9f);
-            Lb("LOWER DISPLAY", 697, 455, 9f);
-            _silk.Add(new OhArrowArc(690 * k, 502 * k, 37 * k, -135, 135));
-            Kn("PED_ECAM_LOWER_BRT", 690, 502, 16f, 4, Brt, KnobStyle.Round);
-            Lb("OFF", 650, 537, 9f); Lb("BRT", 742, 537, 9f);
+            // (Pere 2026-12-02: tot el contingut d'aquest mòdul, uns 8 px de pantalla més amunt = 4 unitats)
+            Lb("ECAM", 695, 318, 14f);
+            Lb("UPPER DISPLAY", 697, 340, 9f);
+            // (Pere 2026-12-02) el mateix rotatiu que l'OVHD INTEG LT de l'overhead (estriat, amb la fletxa a la mateixa distància)
+            // (Pere: rotatius un 15 % més grans; el de dalt una mica més avall i el de baix una mica i mitja, perquè no topin)
+            _silk.Add(new OhArrowArc(690 * k, 393 * k, 18.4f * 1.32f, -140, 140));
+            Kn("PED_ECAM_UPPER_BRT", 690, 393, 18.4f, 4, Brt, KnobStyle.Fluted);
+            Lb("OFF", 643, 421, 9f); Lb("BRT", 742, 421, 9f);   // (OFF una mica a l'esquerra)
+            Lb("LOWER DISPLAY", 697, 451, 9f);
+            _silk.Add(new OhArrowArc(690 * k, 506 * k, 18.4f * 1.32f, -140, 140));
+            Kn("PED_ECAM_LOWER_BRT", 690, 506, 18.4f, 4, Brt, KnobStyle.Fluted);
+            Lb("OFF", 643, 533, 9f); Lb("BRT", 742, 533, 9f);
 
             Pp(775, 288, 1390, 553, null, Y(330, 465));
             {
@@ -576,11 +579,16 @@ namespace panelAIR1000
                         var s = grid[r, c];
                         if (s == null) continue;
                         float x = 845 + c * 68, y = gy[r];
-                        if (s == "") { _silk.Add(new OhBlankCap(R(x - 28, y - 20, x + 28, y + 20))); continue; }
+                        // (Pere 2026-12-02) tecles un 10 % més estretes, igual d'altes
+                        if (s == "") { _silk.Add(new OhBlankCap(R(x - 25.2f, y - 20, x + 25.2f, y + 20))); continue; }
                         var parts = s.Split('|');
                         string id = "PED_ECP_" + parts[0].Replace("/", "").Replace(".", "") + (parts.Length > 1 ? parts[1] : "") + (s == "CLR" ? (c == 0 ? "_L" : "_R") : "");
                         bool isPage = page.Contains(s);
-                        var kk = PK(id, x, y, 56, 40, parts[0], parts.Length > 1 ? parts[1] : null, 11f, !isPage);
+                        var kk = PK(id, x, y, 50.4f, 40, parts[0], parts.Length > 1 ? parts[1] : null, 11f, !isPage);
+                        // estil de les tecles de l'EFIS (text una mica avall i llum a dalt), però el llum blanc molt càlid
+                        kk.Mip = true; kk.LedColor = Color.FromArgb(255, 222, 168);
+                        if (s == "EMER|CANC") kk.Red = true;
+                        if (s == "EMER|CANC" || s == "CLR" || s == "STS") kk.Bezel = true;   // (foto de Pere: bisell en relleu)
                         if (isPage || s == "CLR" || s == "ALL" || s == "RCL" || s == "T.O|CONFIG" || s == "EMER|CANC") { kk.Led = true; kk.LedWide = true; }
                         if (isPage) kk.Group = "ECAM_PAGE";
                     }
@@ -1620,7 +1628,11 @@ namespace panelAIR1000
             else if (t < T1 + T2 + T3) { _o = tg; _pull = 1 - E((t - T1 - T2) / T3); }
             else { _o = tg; _pull = 0; _anim = -1; }
         }
-        public override void Tap(PointF p) { On = !On; Owner.RaiseCommand(Id, On ? "ON" : "OFF"); Changed(); }
+        // (2 s després de tocar-la no se segueix el simulador: no torna enrere mentre l'avió encara no ha canviat)
+        long _hold;
+        public override void Tap(PointF p) { On = !On; _hold = Environment.TickCount64 + 2000; Owner.RaiseCommand(Id, On ? "POS:1" : "POS:0"); Changed(); }
+        /// <summary>Posició llegida del simulador (0 OFF, 1 ON); true si ha canviat.</summary>
+        public bool SetIndex(int i) { if (Environment.TickCount64 < _hold) return false; bool v = i == 1; if (On == v) return false; On = v; return true; }
         public override void Draw(Graphics g)
         {
             if (NewLook) { DrawNew(g); return; }
