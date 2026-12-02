@@ -634,7 +634,7 @@ namespace panelAIR1000
                         kk.Mip = true; kk.LedColor = Color.FromArgb(255, 222, 168);
                         if (s == "EMER|CANC") kk.Red = true;
                         if (s == "EMER|CANC" || s == "CLR" || s == "STS") kk.Bezel = true;   // (foto de Pere: bisell en relleu)
-                        if (isPage || s == "CLR" || s == "ALL" || s == "RCL" || s == "T.O|CONFIG" || s == "EMER|CANC") { kk.Led = true; kk.LedWide = true; }
+                        if (isPage || s == "CLR" || s == "ALL" || s == "RCL" || s == "T.O|CONFIG") { kk.Led = true; kk.LedWide = true; }   // (EMER CANC: sense barreta, s'il·lumina tota la cara)
                         if (isPage) kk.Group = "ECAM_PAGE";
                     }
             }

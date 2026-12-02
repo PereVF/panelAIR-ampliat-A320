@@ -262,6 +262,19 @@ namespace SimConnect3
         /// 5 = ECAM de baix (per comprovar). Rotatius de l'app de 5 posicions (0 … 4).
         /// </summary>
         const string DuBrtDr = "AirbusFBW/DUBrightness";
+        /// <summary>
+        /// Rotatius de l'ACP (cockpit_INN.obj del ToLiss): estirat = AirbusFBW/ACP{n}KnobPush[i] (1 = escolta, per comprovar),
+        /// volum = ckpt/oh/{nom}/{n}/anim (0 … 270). (nom de l'app, nom del ToLiss, índex a KnobPush)
+        /// </summary>
+        static readonly (string app, string tl, int ix)[] AcpKnobs =
+        {
+            ("VHF1", "vhf1", 0), ("VHF2", "vhf2", 1), ("VHF3", "vhf3", 2), ("HF1", "hf1", 3), ("HF2", "hf2", 4), ("INT", "int", 5),
+            ("CAB", "cab", 6), ("ILS", "ils", 7), ("MKR", "mkr", 8), ("VOR1", "vor1", 9), ("VOR2", "vor2", 10), ("ADF1", "adf1", 11),
+            ("ADF2", "adf2", 12), ("X5", "mls", 13), ("PA", "pa", 15),
+        };
+        static string AcpPushDr(int u) => $"AirbusFBW/ACP{u + 1}KnobPush";
+        static string AcpVolDr(string tl, int u) => $"ckpt/oh/{tl}/{u + 1}/anim";
+        const double AcpVolMax = 270;
         static readonly (string id, int index)[] DuBrt = { ("PED_ECAM_UPPER_BRT", 4), ("PED_ECAM_LOWER_BRT", 5) };
         /// <summary>Datarefs que s'escriuen a més del del selector (l'animació del pom RUN no segueix l'interruptor).</summary>
         static readonly Dictionary<string, string> PosMirror = new() { ["MIP_CLK_RUN"] = "ckpt/clock/runKnob/anim" };
@@ -335,6 +348,11 @@ namespace SimConnect3
             foreach (var n in ClockReads) yield return n;
             foreach (var n in RmpReads) yield return n;
             yield return DuBrtDr;
+            for (int u = 0; u < 2; u++)
+            {
+                yield return AcpPushDr(u);
+                foreach (var a in AcpKnobs) yield return AcpVolDr(a.tl, u);
+            }
         }
 
         /// <summary>true = hi ha un ToLiss carregat a X-Plane i l'enllaç està connectat.</summary>
@@ -639,6 +657,7 @@ namespace SimConnect3
                             }
                     continue;
                 }
+                if (HandleAcp(name, v)) continue;
                 if (HandleRmp(name, v)) continue;
                 if (name == TailDr)
                 {
@@ -913,6 +932,7 @@ namespace SimConnect3
             if (!A320Loaded || _ws == null) return;
             // RMP abans que res (el bloc general de "POS:n" acaba sempre amb return i l'interruptor ON/OFF no hi arribava)
             if (id.StartsWith("PED_RMP") && SendRmp(id, cmd)) return;
+            if (SendAcp(id, cmd)) return;
             if (id == "MIP_BARO" && (cmd == "INC" || cmd == "DEC") && TryBaroHpaStep(cmd == "INC" ? 1 : -1)) return;
             // pom del baròmetre de l'ISIS: AirbusFBW/ISISetSelRotation és un comptador (cada pas, ±1; comprovat al ToLiss)
             if (id == "MIP_ISIS_BARO" && (cmd == "INC" || cmd == "DEC"))
@@ -1028,6 +1048,62 @@ namespace SimConnect3
             else if (WriteMap.TryGetValue((id, cmd), out var w) && _drIds.TryGetValue(w.dataref, out var did))
                 req = new { req_id = NextReq(), type = "dataref_set_values", @params = new { datarefs = new[] { new { id = did, value = w.value } } } };
             if (req != null) _ = SendAsync(req);
+        }
+
+        /// <summary>Lectura dels rotatius de l'ACP: posició (estirat) i volum, publicats com a posicions ("id" i "id#VOL").</summary>
+        bool HandleAcp(string name, JsonElement v)
+        {
+            void Pub(string pid, int val)
+            {
+                bool same;
+                lock (_values) { same = _lastPos.TryGetValue(pid, out var was) && was == val; if (!same) _lastPos[pid] = val; }
+                if (!same) Post(() => PositionChanged?.Invoke(pid, val));
+            }
+            for (int u = 0; u < 2; u++)
+            {
+                if (name == AcpPushDr(u))
+                {
+                    if (v.ValueKind != JsonValueKind.Array) return true;
+                    foreach (var (app, _, ix) in AcpKnobs)
+                        if (v.GetArrayLength() > ix && v[ix].ValueKind == JsonValueKind.Number)
+                            Pub($"PED_ACP{u + 1}_VOL_{app}", v[ix].GetDouble() > 0.5 ? 1 : 0);
+                    return true;
+                }
+                foreach (var (app, tl, _) in AcpKnobs)
+                    if (name == AcpVolDr(tl, u))
+                    {
+                        if (v.ValueKind == JsonValueKind.Array) { if (v.GetArrayLength() == 0) return true; v = v[0]; }
+                        if (v.ValueKind == JsonValueKind.Number)
+                            Pub($"PED_ACP{u + 1}_VOL_{app}#VOL", (int)Math.Round(Math.Clamp(v.GetDouble() / AcpVolMax, 0, 1) * panelAIR1000.OhAcpVol.Steps));
+                        return true;
+                    }
+            }
+            return false;
+        }
+
+        /// <summary>Ordre d'un rotatiu de l'ACP cap al ToLiss ("ON" / "OFF", "VOL:n"). true si l'ha gestionada.</summary>
+        bool SendAcp(string id, string cmd)
+        {
+            if (!id.StartsWith("PED_ACP") || id.Length < 13 || !id[8..].StartsWith("_VOL_")) return false;
+            int u = id[7] == '1' ? 0 : 1;
+            string app = id[13..];
+            foreach (var (a, tl, ix) in AcpKnobs)
+                if (a == app)
+                {
+                    if ((cmd == "ON" || cmd == "OFF") && _drIds.TryGetValue(AcpPushDr(u), out var pid))
+                    {
+                        lock (_values) _lastPos[id] = cmd == "ON" ? 1 : 0;
+                        _ = SendAsync(new { req_id = NextReq(), type = "dataref_set_values", @params = new { datarefs = new[] { new { id = pid, value = cmd == "ON" ? 1.0 : 0.0, index = ix } } } });
+                    }
+                    else if (cmd.StartsWith("VOL:") && int.TryParse(cmd.AsSpan(4), out int n) && _drIds.TryGetValue(AcpVolDr(tl, u), out var vid))
+                    {
+                        n = Math.Clamp(n, 0, panelAIR1000.OhAcpVol.Steps);
+                        lock (_values) _lastPos[id + "#VOL"] = n;
+                        _ = SendAsync(new { req_id = NextReq(), type = "dataref_set_values", @params = new { datarefs = new[] { new { id = vid, value = n * AcpVolMax / panelAIR1000.OhAcpVol.Steps } } } });
+                    }
+                    return true;
+                }
+            return true;
         }
 
         const string BaroDr = "sim/cockpit2/gauges/actuators/barometer_setting_in_hg_pilot";

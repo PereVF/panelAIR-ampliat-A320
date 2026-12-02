@@ -105,7 +105,7 @@ namespace SimConnect3
             // TERR ON ND (capità / primer oficial): la mateixa LVAR és el llum i l'ordre (es canvia)
             ("MIP_TERR_ON_ND_1", "A32NX_EFIS_TERR_L_ACTIVE"), ("MIP_TERR_ON_ND_2", "A32NX_EFIS_TERR_R_ACTIVE"),
             // tecles de l'ECAM amb llum
-            ("PED_ECP_EMERCANC", "A32NX_ECP_LIGHT_EMER_CANCEL"), ("PED_ECP_ENG", "A32NX_ECP_LIGHT_ENG"),
+            ("PED_ECP_ENG", "A32NX_ECP_LIGHT_ENG"),
             ("PED_ECP_BLEED", "A32NX_ECP_LIGHT_BLEED"), ("PED_ECP_PRESS", "A32NX_ECP_LIGHT_PRESS"),
             ("PED_ECP_ELEC", "A32NX_ECP_LIGHT_ELEC"), ("PED_ECP_HYD", "A32NX_ECP_LIGHT_HYD"),
             ("PED_ECP_FUEL", "A32NX_ECP_LIGHT_FUEL"), ("PED_ECP_APU", "A32NX_ECP_LIGHT_APU"),
@@ -163,7 +163,7 @@ namespace SimConnect3
         };
 
         // lectura: pantalla + llums + selectors + variables de simulació, tot en un sol bloc de nombres
-        const int MsfsA320ReadCount = 49 + 32 + 18 + 8;
+        const int MsfsA320ReadCount = 49 + 31 + 18 + 8;
 
         /// <summary>
         /// DATE del rellotge al FBW: el FBW canvia entre hora i data a cada ordre i no té cap LVAR que ho digui. L'app envia
@@ -291,6 +291,7 @@ namespace SimConnect3
                 SIMCONNECT_PERIOD.SECOND, SIMCONNECT_DATA_REQUEST_FLAG.CHANGED, 0, 0, 0);
 
             RegisterMsfsRmp();
+            RegisterMsfsAcp();
             // (calibratge del trim, PROVISIONAL) candidates de la posició del trim de profunditat; cada canvi va al registre
             var trimDef = (DEFINITIONS)MsfsTrimDef;
             foreach (var (name, unit) in MsfsTrimCand) simconnect.AddToDataDefinition(trimDef, name, unit, SIMCONNECT_DATATYPE.FLOAT64, 0.001f, SimConnect.SIMCONNECT_UNUSED);
@@ -402,6 +403,77 @@ namespace SimConnect3
 
         private void OnMsfsRmp(double[] v) { _msRmp = v; ApplyMsfsRmp(); }
 
+        // ── ACP del FBW (AirlinerCommon.xml, FBW_AIRLINER_Audio_Panel_Template): ACP1 = ID 1 / costat L, ACP2 = ID 2 / R.
+        //    VHF: L:XMLVAR_COM_<id>_Volume_VHF_<L|C|R> (0 … 1) i L:XMLVAR_COM_<id>_VHF_<L|C|R>_Switch_Down (1 = estirat);
+        //    navegació: L:XMLVAR_NAV_<costat>_<VOR1|VOR2|MKR|ILS|MLS|ADF1|ADF2>_Volume i _Switch_Down. (HF, INT, CAB i PA:
+        //    el FBW no en té.) ──
+        static readonly (string app, string vol, string sw)[] MsfsAcpKnobs =
+        {
+            ("VHF1", "XMLVAR_COM_#_Volume_VHF_L", "XMLVAR_COM_#_VHF_L_Switch_Down"),
+            ("VHF2", "XMLVAR_COM_#_Volume_VHF_C", "XMLVAR_COM_#_VHF_C_Switch_Down"),
+            ("VHF3", "XMLVAR_COM_#_Volume_VHF_R", "XMLVAR_COM_#_VHF_R_Switch_Down"),
+            ("VOR1", "XMLVAR_NAV_$_VOR1_Volume", "XMLVAR_NAV_$_VOR1_Switch_Down"),
+            ("VOR2", "XMLVAR_NAV_$_VOR2_Volume", "XMLVAR_NAV_$_VOR2_Switch_Down"),
+            ("MKR", "XMLVAR_NAV_$_MKR_Volume", "XMLVAR_NAV_$_MKR_Switch_Down"),
+            ("ILS", "XMLVAR_NAV_$_ILS_Volume", "XMLVAR_NAV_$_ILS_Switch_Down"),
+            ("X5", "XMLVAR_NAV_$_MLS_Volume", "XMLVAR_NAV_$_MLS_Switch_Down"),
+            ("ADF1", "XMLVAR_NAV_$_ADF1_Volume", "XMLVAR_NAV_$_ADF1_Switch_Down"),
+            ("ADF2", "XMLVAR_NAV_$_ADF2_Volume", "XMLVAR_NAV_$_ADF2_Switch_Down"),
+        };
+        static string MsfsAcpVar(string pat, int u) => pat.Replace("#", (u + 1).ToString()).Replace("$", u == 0 ? "L" : "R");
+        const uint MsfsAcpDef = 7113, MsfsAcpReq = 7113;
+        [StructLayout(LayoutKind.Sequential, Pack = 1)]
+        struct MsfsAcpStruct { [MarshalAs(UnmanagedType.ByValArray, SizeConst = 2 * 10 * 2)] public double[] v; }
+        private double[]? _msAcp;
+
+        private void RegisterMsfsAcp()
+        {
+            if (simconnect == null) return;
+            var def = (DEFINITIONS)MsfsAcpDef;
+            for (int u = 0; u < 2; u++)
+                foreach (var (_, vol, sw) in MsfsAcpKnobs)
+                {
+                    simconnect.AddToDataDefinition(def, "L:" + MsfsAcpVar(vol, u), "Number", SIMCONNECT_DATATYPE.FLOAT64, 0.01f, SimConnect.SIMCONNECT_UNUSED);
+                    simconnect.AddToDataDefinition(def, "L:" + MsfsAcpVar(sw, u), "Number", SIMCONNECT_DATATYPE.FLOAT64, 0, SimConnect.SIMCONNECT_UNUSED);
+                }
+            simconnect.RegisterDataDefineStruct<MsfsAcpStruct>(def);
+            simconnect.RequestDataOnSimObject((REQUESTS)MsfsAcpReq, def, SimConnect.SIMCONNECT_OBJECT_ID_USER,
+                SIMCONNECT_PERIOD.VISUAL_FRAME, SIMCONNECT_DATA_REQUEST_FLAG.CHANGED, 0, 0, 0);
+        }
+
+        private void OnMsfsAcp(double[] v) { _msAcp = v; ApplyMsfsAcp(); }
+
+        private void ApplyMsfsAcp()
+        {
+            var ov = _a320Overhead;
+            if (ov == null || _msAcp is not double[] v || !IsA320FBW() || (_xp != null && _xp.A320Loaded)) return;
+            int k = 0;
+            for (int u = 0; u < 2; u++)
+                foreach (var (app, _, _) in MsfsAcpKnobs)
+                {
+                    string id = $"PED_ACP{u + 1}_VOL_{app}";
+                    ov.SetPosition(id + "#VOL", (int)Math.Round(Math.Clamp(v[k++], 0, 1) * panelAIR1000.OhAcpVol.Steps));
+                    ov.SetPosition(id, v[k++] > 0.5 ? 1 : 0);
+                }
+        }
+
+        /// <summary>Ordre d'un rotatiu de l'ACP cap al FBW. true si l'ha gestionada.</summary>
+        private bool TrySendMsfsAcp(string id, string cmd)
+        {
+            if (!id.StartsWith("PED_ACP") || id.Length < 13 || !id[8..].StartsWith("_VOL_")) return false;
+            int u = id[7] == '1' ? 0 : 1;
+            string app = id[13..];
+            foreach (var (a, vol, sw) in MsfsAcpKnobs)
+                if (a == app)
+                {
+                    if (cmd == "ON" || cmd == "OFF") SendGenericRpn($"{(cmd == "ON" ? 1 : 0)} (>L:{MsfsAcpVar(sw, u)})");
+                    else if (cmd.StartsWith("VOL:") && int.TryParse(cmd.AsSpan(4), out int n))
+                        SendGenericRpn($"{(Math.Clamp(n, 0, panelAIR1000.OhAcpVol.Steps) / (double)panelAIR1000.OhAcpVol.Steps).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)} (>L:{MsfsAcpVar(vol, u)})");
+                    return true;
+                }
+            return true;   // (HF, INT, CAB, PA: el FBW no en té)
+        }
+
         private void ApplyMsfsRmp()
         {
             var ov = _a320Overhead;
@@ -502,6 +574,7 @@ namespace SimConnect3
         {
             if (simconnect == null || !IsA320FBW()) return false;
             if (TrySendMsfsRmp(id, cmd)) return true;
+            if (TrySendMsfsAcp(id, cmd)) return true;
             try
             {
                 for (int i = 0; i < MsfsA320Events.Length; i++)
@@ -780,6 +853,7 @@ namespace SimConnect3
             if (ov == null || !_msA320Data || (_xp != null && _xp.A320Loaded)) return;
             ov.SimDriven = true;
             ApplyMsfsRmp();
+            ApplyMsfsAcp();
             if (_msReg != null) ov.SetRegistration(_msReg);
             if (_msFcu != null) ov.SetFcu(_msFcu);
             if (_msAltStep is bool st) ov.SetKnobRing("MIP_FCU_ALT", st);

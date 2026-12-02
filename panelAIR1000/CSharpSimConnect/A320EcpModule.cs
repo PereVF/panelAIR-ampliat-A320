@@ -63,7 +63,7 @@ internal sealed class OhEcpModule : OhElement, IOhModule
                     Mip = true, LedColor = Color.FromArgb(255, 222, 168),
                     Red = s == "EMER|CANC", Bezel = s == "EMER|CANC" || s == "CLR" || s == "STS",
                 };
-                if (isPage || s == "CLR" || s == "ALL" || s == "RCL" || s == "T.O|CONFIG" || s == "EMER|CANC") { kk.Led = true; kk.LedWide = true; }
+                if (isPage || s == "CLR" || s == "ALL" || s == "RCL" || s == "T.O|CONFIG") { kk.Led = true; kk.LedWide = true; }   // (EMER CANC: sense barreta, s'il·lumina tota la cara)
                 if (isPage) kk.Group = "ECAM_PAGE";
                 keys.Add(kk);
             }

@@ -9323,6 +9323,16 @@ namespace SimConnect3
                 OnFenixRmp(((FenixRmpStruct)data.dwData[0]).v);
                 return;
             }
+            if (data.dwRequestID == FenixAcpReq)
+            {
+                OnFenixAcp(((FenixAcpStruct)data.dwData[0]).v);
+                return;
+            }
+            if (data.dwRequestID == MsfsAcpReq)
+            {
+                OnMsfsAcp(((MsfsAcpStruct)data.dwData[0]).v);
+                return;
+            }
             if (data.dwRequestID == FenixTrimReq)
             {
                 OnFenixTrim(((FenixTrimStruct)data.dwData[0]).v);

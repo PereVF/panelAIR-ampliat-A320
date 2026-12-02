@@ -32,19 +32,54 @@ internal sealed class OhAcpKey : OhElement
     }
 }
 
-/// <summary>Rotatiu de volum de l'ACP: es toca per estirar-lo (encès: la cara s'il·lumina) o empènyer-lo.</summary>
+/// <summary>
+/// Rotatiu de volum de l'ACP. Tres zones: a dalt = estirar-lo (s'il·lumina i es fa més gran: escolta) o empènyer-lo; a
+/// sota, esquerra = baixa el volum i dreta = el puja. Envia "ON" / "OFF" i "VOL:n" (n = 0 … 20, passos de 0,05).
+/// El simulador fixa l'estat amb SetIndex (1 = estirat) i el volum amb SetVol.
+/// </summary>
 internal sealed class OhAcpVol : OhElement, IOhSetIndex
 {
+    public const int Steps = 20;
     readonly PointF _c; public bool Out; float _o;
-    public OhAcpVol(string id, PointF c) { Id = id; _c = c; Bounds = new RectangleF(c.X - 13.5f, c.Y - 13.5f, 27, 27); }
-    public override RectangleF DirtyBounds => RectangleF.Inflate(Bounds, 4, 4);
+    public int Vol = Steps / 2; float _rot;
+    // zones fixades pel Pere a la URL (2026-12-02), respecte del centre de la roda (y + = avall): a dalt, el mig
+    // (estirar / empènyer); a sota, esquerra (−) i dreta (+)
+    static readonly RectangleF ZL = RectangleF.FromLTRB(-19f, 4f, -0.25f, 23.25f);
+    static readonly RectangleF ZC = RectangleF.FromLTRB(-12f, -19.75f, 12f, 2.75f);
+    static readonly RectangleF ZR = RectangleF.FromLTRB(0.25f, 4f, 19f, 23.25f);
+    RectangleF At(RectangleF z) => new(_c.X + z.X, _c.Y + z.Y, z.Width, z.Height);
+    public OhAcpVol(string id, PointF c) { Id = id; _c = c; Bounds = new RectangleF(c.X - 13.5f, c.Y - 13.5f, 27, 27); _rot = Angle(Vol); }
+    /// <summary>Gir del pom: de −135° (volum 0) a +135° (màxim).</summary>
+    static float Angle(int v) => -135f + 270f * v / Steps;
+    public override bool HitTest(PointF p) => At(ZL).Contains(p) || At(ZC).Contains(p) || At(ZR).Contains(p);
+    public override IEnumerable<RectangleF> HitAreas { get { yield return At(ZL); yield return At(ZC); yield return At(ZR); } }
+    public override int ZoneSign(int index) => index == 0 ? -1 : index == 2 ? 1 : 0;
+    public override RectangleF DirtyBounds => RectangleF.Inflate(Bounds, 6, 6);
     public override int State => Out ? 1 : 0;
-    public override bool Animating => Math.Abs(_o - (Out ? 1 : 0)) > 0.001f;
-    public override void Tick(float dt) => _o = Approach(_o, Out ? 1 : 0, dt * 9f);
-    public override void Tap(PointF p) { Out = !Out; Owner.RaiseCommand(Id, Out ? "ON" : "OFF"); Changed(); }
+    public override bool Animating => Math.Abs(_o - (Out ? 1 : 0)) > 0.001f || Math.Abs(_rot - Angle(Vol)) > 0.05f;
+    public override void Tick(float dt) { _o = Approach(_o, Out ? 1 : 0, dt * 9f); _rot = Approach(_rot, Angle(Vol), dt * 120f); }
+    public override void Tap(PointF p)
+    {
+        if (At(ZC).Contains(p)) { Out = !Out; Owner.RaiseCommand(Id, Out ? "ON" : "OFF"); Changed(); return; }
+        int dir = At(ZL).Contains(p) ? -1 : At(ZR).Contains(p) ? 1 : 0;
+        if (dir == 0) return;
+        int nv = Math.Clamp(Vol + dir, 0, Steps);
+        if (nv == Vol) return;
+        Vol = nv; Owner.RaiseCommand(Id, "VOL:" + nv); Changed();
+    }
     /// <summary>Estat llegit del simulador (1 = estirat); true si ha canviat.</summary>
     public bool SetIndex(int i) { bool v = i == 1; if (Out == v) return false; Out = v; return true; }
-    public override void Draw(Graphics g) => A320OverheadControl.AcpVolKnob(g, _c, _o > 0.5f);
+    /// <summary>Volum llegit del simulador (0 … 20); true si ha canviat.</summary>
+    public bool SetVol(int v) { v = Math.Clamp(v, 0, Steps); if (Vol == v) return false; Vol = v; return true; }
+    public override void Draw(Graphics g)
+    {
+        // estirat: el pom puja cap a l'observador (un 14 % més gran) i la cara s'il·lumina
+        float s = 1f + 0.14f * _o;
+        var st = g.Save();
+        g.TranslateTransform(_c.X, _c.Y); g.ScaleTransform(s, s); g.TranslateTransform(-_c.X, -_c.Y);
+        A320OverheadControl.AcpVolKnob(g, _c, _o > 0.5f, _rot);
+        g.Restore(st);
+    }
 }
 
 /// <summary>Palanca INT / RAD de l'ACP (vista de front): 0 INT, 1 al mig, 2 RAD. Tocar a dalt la puja, a baix la baixa.</summary>

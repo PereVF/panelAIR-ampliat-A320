@@ -174,8 +174,8 @@ namespace SimConnect3
             ("MIP_EFIS_ARPT", "I_FCU_EFIS1_ARPT"),
             ("MIP_MASTER_WARN", "I_MIP_MASTER_WARNING_CAPT"), ("MIP_MASTER_CAUT", "I_MIP_MASTER_CAUTION_CAPT"),
             ("MIP_TERR_ON_ND_1", "I_MIP_GPWS_TERRAIN_ON_ND_CAPT_L"), ("MIP_TERR_ON_ND_2", "I_MIP_GPWS_TERRAIN_ON_ND_FO_L"),
-            // tecles de l'ECAM amb llum
-            ("PED_ECP_EMERCANC", "I_ECAM_EMER_CANCEL"), ("PED_ECP_ENG", "I_ECAM_ENGINE"), ("PED_ECP_BLEED", "I_ECAM_BLEED"),
+            // tecles de l'ECAM amb llum (EMER CANC no en té: al FBW, que simula l'ECP, no té llum ni amb el test; I_ECAM_EMER_CANCEL del Fenix és la il·luminació del pedestal)
+            ("PED_ECP_ENG", "I_ECAM_ENGINE"), ("PED_ECP_BLEED", "I_ECAM_BLEED"),
             ("PED_ECP_PRESS", "I_ECAM_CAB_PRESS"), ("PED_ECP_ELEC", "I_ECAM_ELEC"), ("PED_ECP_HYD", "I_ECAM_HYD"),
             ("PED_ECP_FUEL", "I_ECAM_FUEL"), ("PED_ECP_APU", "I_ECAM_APU"), ("PED_ECP_COND", "I_ECAM_COND"),
             ("PED_ECP_DOOR", "I_ECAM_DOOR"), ("PED_ECP_WHEEL", "I_ECAM_WHEEL"), ("PED_ECP_FCTL", "I_ECAM_FCTL"),
@@ -194,7 +194,7 @@ namespace SimConnect3
         };
 
         // pantalla+QNH+palanques, llums, selectors, llegendes, rellotge i data
-        const int FenixReadCount = 20 + 32 + 21 + 18 + 4 + 4 + 1 + 2 + 2;   // … + flaps + lluminositat de l'ECAM
+        const int FenixReadCount = 20 + 31 + 21 + 18 + 4 + 4 + 1 + 2 + 2;   // … + flaps + lluminositat de l'ECAM
         /// <summary>
         /// FLAPS del Fenix (PROVISIONAL, per confirmar amb Pere): es llegeixen dues L-vars candidates i cada canvi
         /// s'apunta al registre (finestra de lectura en directe); la que es mogui és la bona. S'aplica S_FC_FLAPS (0 … 4).
@@ -276,6 +276,7 @@ namespace SimConnect3
                 SIMCONNECT_PERIOD.VISUAL_FRAME, SIMCONNECT_DATA_REQUEST_FLAG.CHANGED, 0, 0, 0);
 
             RegisterFenixRmp();
+            RegisterFenixAcp();
             // trim de profunditat (a part: canvia a cada fotograma mentre es mou i no ha de fer repassar tota la resta)
             var tdef = (DEFINITIONS)FenixTrimDef;
             simconnect.AddToDataDefinition(tdef, "L:" + FenixTrimLvar, "Number", SIMCONNECT_DATATYPE.FLOAT64, 1f, SimConnect.SIMCONNECT_UNUSED);
@@ -324,6 +325,74 @@ namespace SimConnect3
             simconnect.RegisterDataDefineStruct<FenixRmpStruct>(def);
             simconnect.RequestDataOnSimObject((REQUESTS)FenixRmpReq, def, SimConnect.SIMCONNECT_OBJECT_ID_USER,
                 SIMCONNECT_PERIOD.VISUAL_FRAME, SIMCONNECT_DATA_REQUEST_FLAG.CHANGED, 0, 0, 0);
+        }
+
+        // ── ACP (FNX32X_Interior.xml, FNX32X_Interact_Knob_PushButton_ACP_Template): ACP1 = "ASP", ACP2 = "ASP2". Cada rotatiu:
+        //    volum L:A_<acp>_<nom>_VOLUME (0 … 1, passos de 0,05) i estirat L:S_<acp>_<nom>_REC_LATCH (1 = estirat, escolta). ──
+        static readonly (string app, string fx)[] FenixAcpKnobs =
+        {
+            ("VHF1", "VHF_1"), ("VHF2", "VHF_2"), ("VHF3", "VHF_3"), ("HF1", "HF_1"), ("HF2", "HF_2"), ("INT", "INT"), ("CAB", "CAB"),
+            ("VOR1", "VOR_1"), ("VOR2", "VOR_2"), ("MKR", "MARKER"), ("ILS", "ILS"), ("X5", "MLS"), ("ADF1", "ADF_1"), ("ADF2", "ADF_2"),
+            ("PA", "PA"),
+        };
+        static string FenixAcp(int u) => u == 0 ? "ASP" : "ASP2";
+        const uint FenixAcpDef = 7303, FenixAcpReq = 7303;
+        [StructLayout(LayoutKind.Sequential, Pack = 1)]
+        struct FenixAcpStruct { [MarshalAs(UnmanagedType.ByValArray, SizeConst = 2 * 15 * 2)] public double[] v; }
+        private double[]? _fxAcp;
+
+        private void RegisterFenixAcp()
+        {
+            if (simconnect == null) return;
+            var def = (DEFINITIONS)FenixAcpDef;
+            for (int u = 0; u < 2; u++)
+                foreach (var (_, fx) in FenixAcpKnobs)
+                {
+                    simconnect.AddToDataDefinition(def, $"L:A_{FenixAcp(u)}_{fx}_VOLUME", "Number", SIMCONNECT_DATATYPE.FLOAT64, 0.01f, SimConnect.SIMCONNECT_UNUSED);
+                    simconnect.AddToDataDefinition(def, $"L:S_{FenixAcp(u)}_{fx}_REC_LATCH", "Number", SIMCONNECT_DATATYPE.FLOAT64, 0, SimConnect.SIMCONNECT_UNUSED);
+                }
+            simconnect.RegisterDataDefineStruct<FenixAcpStruct>(def);
+            simconnect.RequestDataOnSimObject((REQUESTS)FenixAcpReq, def, SimConnect.SIMCONNECT_OBJECT_ID_USER,
+                SIMCONNECT_PERIOD.VISUAL_FRAME, SIMCONNECT_DATA_REQUEST_FLAG.CHANGED, 0, 0, 0);
+        }
+
+        private void OnFenixAcp(double[] v)
+        {
+            if (_xp != null && _xp.A320Loaded) return;
+            _fxAcp = v;
+            ApplyFenixAcp();
+        }
+
+        private void ApplyFenixAcp()
+        {
+            var ov = _a320Overhead;
+            if (ov == null || _fxAcp is not double[] v || !IsA320Fenix() || (_xp != null && _xp.A320Loaded)) return;
+            int k = 0;
+            for (int u = 0; u < 2; u++)
+                foreach (var (app, _) in FenixAcpKnobs)
+                {
+                    string id = $"PED_ACP{u + 1}_VOL_{app}";
+                    ov.SetPosition(id + "#VOL", (int)Math.Round(Math.Clamp(v[k++], 0, 1) * panelAIR1000.OhAcpVol.Steps));
+                    ov.SetPosition(id, v[k++] > 0.5 ? 1 : 0);
+                }
+        }
+
+        /// <summary>Ordre d'un rotatiu de l'ACP cap al Fenix ("ON" / "OFF" estirar / empènyer, "VOL:n" volum). true si l'ha gestionada.</summary>
+        private bool TrySendFenixAcp(string id, string cmd)
+        {
+            if (!id.StartsWith("PED_ACP") || id.Length < 13 || !id[8..].StartsWith("_VOL_")) return false;
+            int u = id[7] == '1' ? 0 : 1;
+            string app = id[13..];
+            foreach (var (a, fx) in FenixAcpKnobs)
+                if (a == app)
+                {
+                    string p = FenixAcp(u);
+                    if (cmd == "ON" || cmd == "OFF") SendGenericRpn(Set($"S_{p}_{fx}_REC_LATCH", cmd == "ON" ? 1 : 0));
+                    else if (cmd.StartsWith("VOL:") && int.TryParse(cmd.AsSpan(4), out int n))
+                        SendGenericRpn($"{(Math.Clamp(n, 0, panelAIR1000.OhAcpVol.Steps) / (double)panelAIR1000.OhAcpVol.Steps).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)} (>L:A_{p}_{fx}_VOLUME)");
+                    return true;
+                }
+            return false;
         }
 
         private void OnFenixRmp(double[] v)
@@ -459,6 +528,7 @@ namespace SimConnect3
             }
             if (id == "PED_TRIM") { FenixTrimCmd(cmd); return true; }
             if (TrySendFenixRmp(id, cmd)) return true;
+            if (TrySendFenixAcp(id, cmd)) return true;
             // tecles de l'ECAM (polsadors momentanis del Fenix: comptador, +1 en prémer i en deixar anar) i GCS del radar
             if (cmd == "PUSH")
                 foreach (var e in FenixEcp)
@@ -593,6 +663,7 @@ namespace SimConnect3
             if (_fxSpdBrk is var (sbp, sba)) ov.SetSpeedBrake(sbp, sba);
             if (_fxFlaps is int fxf) ov.SetFlaps(fxf);
             ApplyFenixRmp();
+            ApplyFenixAcp();
         }
 
         // ── Pantalles pop-out del Fenix: totes es diuen "WASMINSTRUMENT" → s'assignen per ordre de sortida ──

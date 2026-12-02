@@ -3049,14 +3049,26 @@ namespace panelAIR1000
                 float mr = Math.Min(2.2f * 0.625f, mf.Height * 0.2f);
                 if (Red)
                 {
-                    // cara vermella (EMER CANC), amb la mateixa ombra de dalt que la cara grisa
+                    // cara vermella (EMER CANC), amb la mateixa ombra de dalt que la cara grisa. No té barreta de llum: quan
+                    // s'encén (Fenix: I_ECAM_EMER_CANCEL il·lumina tota la tecla) és la cara sencera que brilla
                     using var rp = Oh.RoundRect(mf, mr);
-                    using (var rb = new LinearGradientBrush(RectangleF.Inflate(mf, 0, 0.5f), Color.FromArgb(178, 40, 36), Color.FromArgb(112, 20, 18), 90f)) g.FillPath(rb, rp);
-                    var rs = g.Save(); g.SetClip(rp, CombineMode.Intersect);
-                    float sh = Math.Min(3f * 0.625f, mf.Height * 0.2f);
-                    using (var tb = new LinearGradientBrush(new RectangleF(mf.X, mf.Y - 0.1f, mf.Width, sh + 0.2f), Color.FromArgb(140, 0, 0, 0), Color.FromArgb(0, 0, 0, 0), 90f))
-                        g.FillRectangle(tb, mf.X, mf.Y, mf.Width, sh);
-                    g.Restore(rs);
+                    if (On)
+                    {
+                        using (var gl = new SolidBrush(Color.FromArgb(60, 255, 60, 40))) g.FillPath(gl, rp);
+                        using var lp = new GraphicsPath(); lp.AddRectangle(RectangleF.Inflate(mf, mf.Width * 0.1f, mf.Height * 0.1f));
+                        using (var pb = new PathGradientBrush(new[] { new PointF(mf.Left, mf.Top), new PointF(mf.Right, mf.Top), new PointF(mf.Right, mf.Bottom), new PointF(mf.Left, mf.Bottom) })
+                        { CenterColor = Color.FromArgb(255, 112, 88), SurroundColors = new[] { Color.FromArgb(226, 42, 30) } })
+                            g.FillPath(pb, rp);
+                    }
+                    else
+                    {
+                        using (var rb = new LinearGradientBrush(RectangleF.Inflate(mf, 0, 0.5f), Color.FromArgb(178, 40, 36), Color.FromArgb(112, 20, 18), 90f)) g.FillPath(rb, rp);
+                        var rs = g.Save(); g.SetClip(rp, CombineMode.Intersect);
+                        float sh = Math.Min(3f * 0.625f, mf.Height * 0.2f);
+                        using (var tb = new LinearGradientBrush(new RectangleF(mf.X, mf.Y - 0.1f, mf.Width, sh + 0.2f), Color.FromArgb(140, 0, 0, 0), Color.FromArgb(0, 0, 0, 0), 90f))
+                            g.FillRectangle(tb, mf.X, mf.Y, mf.Width, sh);
+                        g.Restore(rs);
+                    }
                 }
                 if (pressed) using (var db = new SolidBrush(Color.FromArgb(50, 0, 0, 0))) g.FillRectangle(db, mf);
                 float ty = mf.Y + mf.Height / 2f;
@@ -4613,6 +4625,14 @@ namespace panelAIR1000
         public void SetPosition(string id, int index)
         {
             if (!_isOverlay) _pedPos[id] = index;
+            // volum d'un rotatiu de l'ACP: "<id>#VOL" (0 … 20)
+            if (id.EndsWith("#VOL"))
+            {
+                if (_byId.TryGetValue(id[..^4], out var ve) && ve is OhAcpVol av && av.SetVol(index))
+                { Redraw(TopDirty(av)); if (av.Animating) { _animating.Add(av.Host ?? av); StartAnim(); } }
+                _ov?.SetPosition(id, index); _ped?.SetPosition(id, index);
+                return;
+            }
             // FLAPS (FBW i ToLiss el llegeixen com un selector): la palanca té el seu propi camí (pedestal i mòdul FLAP)
             if (id == "PED_FLAPS") { SetFlaps(index); return; }
             // tapa d'una tecla (p.ex. NAV de l'RMP): 1 = oberta
@@ -4641,8 +4661,8 @@ namespace panelAIR1000
             if (!_isOverlay) _pedLight[id] = on;
             if (_byId.TryGetValue(id, out var e))
             {
-                if (e is OhKey key) { if (key.On != on) { key.On = on; Redraw(key.DirtyBounds); } }
-                else if (e is OhSelInd si) { if (si.On != on) { si.On = on; Redraw(si.DirtyBounds); } }
+                if (e is OhKey key) { if (key.On != on) { key.On = on; Redraw(TopDirty(key)); } }
+                else if (e is OhSelInd si) { if (si.On != on) { si.On = on; Redraw(TopDirty(si)); } }
                 else if (e is OhPushButton pb)
                 {
                     float lv = on ? 1f : 0f;
@@ -5192,7 +5212,7 @@ namespace panelAIR1000
         public void SetKeyLabel(string id, string label)
         {
             if (!_isOverlay) _pedLabel[id] = label;
-            if (_byId.TryGetValue(id, out var el) && el is OhKey k && k.Label != label) { k.Label = label; Redraw(k.DirtyBounds); }
+            if (_byId.TryGetValue(id, out var el) && el is OhKey k && k.Label != label) { k.Label = label; Redraw(TopDirty(k)); }
             _ov?.SetKeyLabel(id, label);
             _ped?.SetKeyLabel(id, label);
         }
@@ -5200,7 +5220,7 @@ namespace panelAIR1000
         public void SetKeyHidden(string id, bool hidden)
         {
             if (!_isOverlay) _pedHidden[id] = hidden;
-            if (_byId.TryGetValue(id, out var el) && el is OhKey k && k.Hidden != hidden) { k.Hidden = hidden; Redraw(k.DirtyBounds); }
+            if (_byId.TryGetValue(id, out var el) && el is OhKey k && k.Hidden != hidden) { k.Hidden = hidden; Redraw(TopDirty(k)); }
             _ov?.SetKeyHidden(id, hidden);
             _ped?.SetKeyHidden(id, hidden);
         }
@@ -5241,7 +5261,7 @@ namespace panelAIR1000
         // (les zones de toc no canvien: només es dibuixen)
         readonly Dictionary<OhElement, double> _knobZones = new();
         const double KnobZonesHold = 2.0;
-        static bool IsRotary(OhElement el) => el is OhKnob || el is OhBaroKnob || el is OhWxKnob;
+        static bool IsRotary(OhElement el) => el is OhKnob || el is OhBaroKnob || el is OhWxKnob || el is OhAcpVol;
 
         /// <summary>Opció de l'usuari (menú AUX, OPTIONS): mostrar les zones d'un rotatiu en tocar-lo.</summary>
         public static bool ShowKnobZones = true;
@@ -5329,7 +5349,7 @@ namespace panelAIR1000
         internal void ClearGroup(string group, OhElement keep)
         {
             foreach (var k in _byId.Values.OfType<OhKey>())
-                if (k != keep && k.Group == group && k.On) { k.On = false; Redraw(k.DirtyBounds); }
+                if (k != keep && k.Group == group && k.On) { k.On = false; Redraw(TopDirty(k)); }
         }
 
         void FlashTest(float seconds, params string[] ids)
@@ -5863,6 +5883,10 @@ namespace panelAIR1000
             }
         }
         public event Action<RectangleF>? EngModuleMoved;
+
+        /// <summary>(Pere 2026-12-02) els mòduls del panell principal, per sobre de tot (dibuix i tocs): si en tapen un altre
+        /// element (p.ex. les tecles del DCDU), aquest no es veu ni es pot tocar.</summary>
+        const int ModZ = 100;
 
         // ── mòdul ECAM CP del panell principal (botó ECAM CP): les tecles de l'ECAM, igual que l'ENG MASTER ──
         OhEcpModule? _ecpMod;

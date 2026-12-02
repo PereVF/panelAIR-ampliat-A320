@@ -101,9 +101,10 @@ public sealed partial class A320OverheadControl
 
     /// <summary>Rotatiu de volum de l'ACP (captura): anell exterior negre estriat amb un reflex daurat, cara plana lavanda
     /// amb la ratlla blanca cap amunt; estirat (encès), la cara s'il·lumina de blanc.</summary>
-    internal static void AcpVolKnob(Graphics g, PointF c, bool lit)
+    /// <param name="rot">gir del pom en graus (0 = ratlla amunt): l'estriat i la ratlla giren amb el volum</param>
+    internal static void AcpVolKnob(Graphics g, PointF c, bool lit, float rot = 0)
     {
-        float ro = 12.4f, rf = 8.6f;
+        float ro = 12.4f, rf = 8.6f, ra = rot * MathF.PI / 180f;
         // ombra
         using (var sb = new SolidBrush(Color.FromArgb(110, 8, 12, 18))) g.FillEllipse(sb, c.X - ro + 0.8f, c.Y - ro + 1.4f, ro * 2, ro * 2);
         // anell estriat: vora ondulada (20 estries)
@@ -111,8 +112,8 @@ public sealed partial class A320OverheadControl
         var pts = new PointF[N * 8];
         for (int i = 0; i < pts.Length; i++)
         {
-            float a = i * MathF.PI * 2 / pts.Length;
-            float rr = ro * (1f - 0.045f * (0.5f + 0.5f * MathF.Cos(a * N)));
+            float a = i * MathF.PI * 2 / pts.Length + ra;
+            float rr = ro * (1f - 0.045f * (0.5f + 0.5f * MathF.Cos((a - ra) * N)));   // (les estries giren amb el pom)
             pts[i] = new PointF(c.X + rr * MathF.Cos(a), c.Y + rr * MathF.Sin(a));
         }
         var ob = new RectangleF(c.X - ro, c.Y - ro, ro * 2, ro * 2);
@@ -158,7 +159,7 @@ public sealed partial class A320OverheadControl
         using (var pe = new Pen(Color.FromArgb(150, 10, 12, 16), 0.45f)) g.DrawEllipse(pe, fr);
         // ratlla blanca del centre cap amunt
         using (var lp = new Pen(lit ? Color.FromArgb(150, 156, 170) : Color.FromArgb(214, 218, 226), rf * 0.2f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
-            g.DrawLine(lp, c.X, c.Y - rf * 0.82f, c.X, c.Y - rf * 0.05f);
+            g.DrawLine(lp, c.X + MathF.Sin(ra) * rf * 0.82f, c.Y - MathF.Cos(ra) * rf * 0.82f, c.X + MathF.Sin(ra) * rf * 0.05f, c.Y - MathF.Cos(ra) * rf * 0.05f);
     }
 
     /// <summary>(proves) posició de la palanca INT / RAD: −1 INT (amunt), 0 al mig, +1 RAD (avall); entremig = animació.</summary>
