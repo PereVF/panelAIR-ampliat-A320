@@ -61,7 +61,7 @@ public sealed partial class A320OverheadControl
     }
 
     /// <summary>Tecla negra de l'ACP (captura): cara negra brillant, vora fina clara, llum de tres ratlles a dalt i rètol gris fosc.</summary>
-    internal static void AcpCallKey(Graphics g, RectangleF r, string label, bool lit)
+    internal static void AcpCallKey(Graphics g, RectangleF r, string label, bool lit, bool callLit = false)
     {
         float rad = Math.Min(2.2f, r.Height * 0.12f);
         using (var sp = Oh.RoundRect(r, rad)) Oh.SoftShadow(g, sp, 0.6f, 1.2f, 1.4f, 140);
@@ -82,7 +82,7 @@ public sealed partial class A320OverheadControl
             }
             else using (var lb = new SolidBrush(Color.FromArgb(52, 60, 72))) g.FillRectangle(lb, bar);
         }
-        if (label.Length > 0) Oh.Text(g, label, r.X + r.Width / 2, r.Y + r.Height * 0.72f, r.Height * 0.36f, Color.FromArgb(62, 72, 84), false);
+        if (label.Length > 0) Oh.Text(g, label, r.X + r.Width / 2, r.Y + r.Height * 0.72f, r.Height * 0.36f, callLit ? Color.FromArgb(255, 186, 52) : Color.FromArgb(62, 72, 84), false);   // (CALL encès: ambre)
     }
 
     /// <summary>Tecla negra amb el rètol blanc gruixut (VOICE, RESET); opcionalment una llegenda petita apagada a dalt (ON).</summary>

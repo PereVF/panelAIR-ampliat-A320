@@ -9,6 +9,8 @@ internal sealed class OhAcpKey : OhElement
     public readonly string Label; readonly string? _small; readonly bool _text;
     /// <summary>Llum encès (tecles CALL: verd; VOICE: la llegenda ON).</summary>
     public bool Lit;
+    /// <summary>Rètol CALL / MECH / ATT encès (ambre: una trucada que arriba). El simulador el fixa amb SetLight("id#CALL").</summary>
+    public bool CallLit;
     /// <summary>VOICE: es queda encesa / apagada a cada toc (sense simulador); la resta, polsadors.</summary>
     public bool Toggle;
     float _hold;
@@ -20,14 +22,14 @@ internal sealed class OhAcpKey : OhElement
     public override void Tap(PointF p)
     {
         Owner.RaiseCommand(Id, "PUSH");
-        if (Toggle && !Owner.SimDriven) Lit = !Lit;
+        if (!Owner.SimDriven) { if (Toggle) Lit = !Lit; else if (!_text && Label != "") Owner.AcpSelectTx(this); }   // (sense simulador: la tecla de transmissió triada s'encén)
         _hold = 0.16f; Changed();
     }
     public override void Draw(Graphics g)
     {
         var r = _hold > 0 ? RectangleF.Inflate(Bounds, -0.4f, -0.4f) : Bounds;
         if (_text) A320OverheadControl.AcpTextKey(g, r, Label, _small, Lit);
-        else A320OverheadControl.AcpCallKey(g, r, Label, Lit);
+        else A320OverheadControl.AcpCallKey(g, r, Label, Lit, CallLit);
         if (_hold > 0) using (var db = new SolidBrush(Color.FromArgb(50, 0, 0, 0))) g.FillRectangle(db, r);
     }
 }

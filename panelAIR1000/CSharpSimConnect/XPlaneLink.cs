@@ -129,6 +129,13 @@ namespace SimConnect3
             [("PED_ECP_RCL", "PUSH")] = "AirbusFBW/ECAMRecall",
             [("PED_ECP_EMERCANC", "PUSH")] = "AirbusFBW/EmerCancel",
             [("PED_ECP_TOCONFIG", "PUSH")] = "AirbusFBW/TOConfigPress",
+            // ATC: tecles del codi i IDENT
+            [("PED_ATC_KEY_0", "PUSH")] = "AirbusFBW/ATCCodeKey0", [("PED_ATC_KEY_1", "PUSH")] = "AirbusFBW/ATCCodeKey1",
+            [("PED_ATC_KEY_2", "PUSH")] = "AirbusFBW/ATCCodeKey2", [("PED_ATC_KEY_3", "PUSH")] = "AirbusFBW/ATCCodeKey3",
+            [("PED_ATC_KEY_4", "PUSH")] = "AirbusFBW/ATCCodeKey4", [("PED_ATC_KEY_5", "PUSH")] = "AirbusFBW/ATCCodeKey5",
+            [("PED_ATC_KEY_6", "PUSH")] = "AirbusFBW/ATCCodeKey6", [("PED_ATC_KEY_7", "PUSH")] = "AirbusFBW/ATCCodeKey7",
+            [("PED_ATC_KEY_CLR", "PUSH")] = "AirbusFBW/ATCCodeKeyCLR",
+            [("PED_ATC_IDENT", "PUSH")] = "sim/transponder/transponder_ident",
         };
         static readonly Dictionary<(string id, string cmd), (string dataref, double value)> WriteMap = new()
         {
@@ -256,11 +263,19 @@ namespace SimConnect3
             ("PED_WX_MULTISCAN", "AirbusFBW/WXSwitchMultiscan", null),
             ("PED_WX_PWS", "AirbusFBW/WXSwitchPWS", null),
             ("PED_WX_SYS", "AirbusFBW/WXPowerSwitch", new[] { 1, 0, 2 }),
+            // ATC: SYS 1 / 2 (cockpit_INN.obj: XPDRSystem de 1 a 2)
+            ("PED_ATC_SYS", "AirbusFBW/XPDRSystem", new[] { 1, 2 }),
         };
         /// <summary>
         /// Lluminositat de les pantalles: AirbusFBW/DUBrightness (0 … 1), un element per pantalla; 4 = ECAM de dalt,
-        /// 5 = ECAM de baix (per comprovar). Rotatius de l'app de 5 posicions (0 … 4).
+        /// 5 = ECAM de baix (per comprovar). Rotatius de l'app de 9 posicions (0 … 8).
         /// </summary>
+        /// <summary>Rotatius de lluminositat del ToLiss amb un dataref de 0 a 1 (cockpit_INN.obj): posició de l'app 0 … 8.</summary>
+        static readonly (string id, string dataref)[] AnalogPos =
+        {
+            ("PED_FLOOD_LT_MAIN", "AirbusFBW/PanelFloodBrightnessLevel"), ("PED_INTEG_LT_MAIN", "AirbusFBW/PanelBrightnessLevel"),
+            ("PED_FLOOD_LT_PED", "AirbusFBW/PedestalFloodBrightnessLevel"),
+        };
         const string DuBrtDr = "AirbusFBW/DUBrightness";
         /// <summary>
         /// Rotatius de l'ACP (cockpit_INN.obj del ToLiss): estirat = AirbusFBW/ACP{n}KnobPush[i] (1 = escolta, per comprovar),
@@ -272,6 +287,10 @@ namespace SimConnect3
             ("CAB", "cab", 6), ("ILS", "ils", 7), ("MKR", "mkr", 8), ("VOR1", "vor1", 9), ("VOR2", "vor2", 10), ("ADF1", "adf1", 11),
             ("ADF2", "adf2", 12), ("X5", "mls", 13), ("PA", "pa", 15),
         };
+        /// <summary>Codi ATC tal com surt a la pantalla del ToLiss (text, inclou les xifres a mig escriure).</summary>
+        const string XpdrStrDr = "AirbusFBW/XPDRString";
+        /// <summary>(PROVISIONAL, diagnosi) rotatius de l'ATC / TCAS del ToLiss: no se sap encara quin valor és cada posició.</summary>
+        static readonly string[] XpdrDiag = { "AirbusFBW/XPDRPower", "AirbusFBW/XPDRTCASMode", "AirbusFBW/XPDRTCASAltSelect", "AirbusFBW/XPDRAltitude" };
         static string AcpPushDr(int u) => $"AirbusFBW/ACP{u + 1}KnobPush";
         static string AcpVolDr(string tl, int u) => $"ckpt/oh/{tl}/{u + 1}/anim";
         const double AcpVolMax = 270;
@@ -348,9 +367,13 @@ namespace SimConnect3
             foreach (var n in ClockReads) yield return n;
             foreach (var n in RmpReads) yield return n;
             yield return DuBrtDr;
+            foreach (var a in AnalogPos) yield return a.dataref;
+            yield return XpdrStrDr;
+            foreach (var n in XpdrDiag) yield return n;
             for (int u = 0; u < 2; u++)
             {
                 yield return AcpPushDr(u);
+                yield return $"AirbusFBW/ACP{u + 1}Switch"; yield return $"AirbusFBW/ACP{u + 1}Lights";
                 foreach (var a in AcpKnobs) yield return AcpVolDr(a.tl, u);
             }
         }
@@ -645,12 +668,12 @@ namespace SimConnect3
                 }
                 if (name == DuBrtDr)
                 {
-                    // lluminositat de cada pantalla: els elements de l'ECAM, com a posicions dels rotatius (0 … 4)
+                    // lluminositat de cada pantalla: els elements de l'ECAM, com a posicions dels rotatius (0 … 8)
                     if (v.ValueKind == JsonValueKind.Array)
                         foreach (var (bid, bix) in DuBrt)
                             if (v.GetArrayLength() > bix && v[bix].ValueKind == JsonValueKind.Number)
                             {
-                                int bp = (int)Math.Round(Math.Clamp(v[bix].GetDouble(), 0, 1) * 4);
+                                int bp = (int)Math.Round(Math.Clamp(v[bix].GetDouble(), 0, 1) * 8);
                                 bool same;
                                 lock (_values) { same = _lastPos.TryGetValue(bid, out var was) && was == bp; if (!same) _lastPos[bid] = bp; }
                                 if (!same) Post(() => PositionChanged?.Invoke(bid, bp));
@@ -908,6 +931,14 @@ namespace SimConnect3
 
         void PublishPositions()
         {
+            foreach (var (aid, adr) in AnalogPos)
+            {
+                if (!_values.TryGetValue(adr, out var av)) continue;
+                int ai = (int)Math.Round(Math.Clamp(av, 0, 1) * 8);
+                if (_lastPos.TryGetValue(aid, out var aw) && aw == ai) continue;
+                _lastPos[aid] = ai;
+                Post(() => PositionChanged?.Invoke(aid, ai));
+            }
             foreach (var (id, dr, toSim) in PosMap)
             {
                 if (!_values.TryGetValue(dr, out var v)) continue;
@@ -997,13 +1028,21 @@ namespace SimConnect3
                 _ = SendAsync(new { req_id = NextReq(), type = "dataref_set_values", @params = new { datarefs = drs } });
                 return;
             }
+            foreach (var (aid, adr) in AnalogPos)
+                if (aid == id && cmd.StartsWith("POS:") && int.TryParse(cmd.AsSpan(4), out var apos))
+                {
+                    if (!_drIds.TryGetValue(adr, out var adid)) return;
+                    lock (_values) _lastPos[id] = apos;
+                    _ = SendAsync(new { req_id = NextReq(), type = "dataref_set_values", @params = new { datarefs = new[] { new { id = adid, value = Math.Clamp(apos, 0, 8) / 8.0 } } } });
+                    return;
+                }
             // lluminositat de l'ECAM: un element de DUBrightness (posició 0 … 4 → 0 … 1)
             foreach (var (bid, bix) in DuBrt)
                 if (bid == id && cmd.StartsWith("POS:") && int.TryParse(cmd.AsSpan(4), out var bpos))
                 {
                     if (!_drIds.TryGetValue(DuBrtDr, out var bdr)) return;
                     lock (_values) _lastPos[id] = bpos;
-                    _ = SendAsync(new { req_id = NextReq(), type = "dataref_set_values", @params = new { datarefs = new[] { new { id = bdr, value = Math.Clamp(bpos, 0, 4) / 4.0, index = bix } } } });
+                    _ = SendAsync(new { req_id = NextReq(), type = "dataref_set_values", @params = new { datarefs = new[] { new { id = bdr, value = Math.Clamp(bpos, 0, 8) / 8.0, index = bix } } } });
                     return;
                 }
             // selectors amb command propi per a cada posició (panell ENG)
@@ -1050,9 +1089,32 @@ namespace SimConnect3
             if (req != null) _ = SendAsync(req);
         }
 
+        readonly Dictionary<string, string> _acpDiag = new();
         /// <summary>Lectura dels rotatius de l'ACP: posició (estirat) i volum, publicats com a posicions ("id" i "id#VOL").</summary>
         bool HandleAcp(string name, JsonElement v)
         {
+            // (PROVISIONAL, diagnosi) tecles de l'ACP del ToLiss: no són als objectes 3D; s'apunta al registre què canvia
+            // quan es premen a la VC (ACP{n}Switch i ACP{n}Lights) per saber-ne els valors
+            if (name == XpdrStrDr)
+            {
+                if (v.ValueKind != JsonValueKind.String) return true;
+                string t;
+                try { t = Encoding.ASCII.GetString(Convert.FromBase64String(v.GetString() ?? "")).Split('\0')[0].Trim(); }
+                catch { return true; }
+                lock (_values) { if (_lastDisp.TryGetValue("PED_ATC_CODE", out var old) && old == t) return true; _lastDisp["PED_ATC_CODE"] = t; }
+                Post(() => DisplayChanged?.Invoke("PED_ATC_CODE", t));
+                return true;
+            }
+            if (Array.IndexOf(XpdrDiag, name) >= 0 || (name.StartsWith("AirbusFBW/ACP") && (name.EndsWith("Switch") || name.EndsWith("Lights")) && !name.Contains("Rotary")))
+            {
+                string raw = v.ValueKind == JsonValueKind.Array ? string.Join(",", v.EnumerateArray().Select(e => e.ValueKind == JsonValueKind.Number ? e.GetDouble().ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) : "?")) : v.ToString();
+                if (!_acpDiag.TryGetValue(name, out var old) || old != raw)
+                {
+                    _acpDiag[name] = raw;
+                    try { System.IO.File.AppendAllText("panelAIR_App_crash.txt", $"\r\n[TOLISS ACP {DateTime.Now:HH:mm:ss}] {name} = {raw}"); } catch { }
+                }
+                return true;
+            }
             void Pub(string pid, int val)
             {
                 bool same;

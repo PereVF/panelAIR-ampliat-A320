@@ -6,6 +6,19 @@ namespace panelAIR1000;
 /// <summary>Element amb posicions que el simulador pot fixar (SetPosition) sense enviar cap ordre.</summary>
 internal interface IOhSetIndex { bool SetIndex(int index); }
 
+/// <summary>
+/// Rotatiu amb zones esquerra / dreta automàtiques: el panell (AutoZones) els dona l'amplada de cada meitat, quadrada si
+/// no xoca amb res. ZCenter = centre, ZHeight = alçada de les zones, ZMinHalf = amplada mínima de cada meitat.
+/// </summary>
+internal interface IOhAutoZones
+{
+    bool AutoEnabled { get; }
+    PointF ZCenter { get; }
+    float ZHeight { get; }
+    float ZMinHalf { get; }
+    float AutoHalfW { get; set; }
+}
+
 /// <summary>Serigrafia del radar nou (cargols, rètols i escales).</summary>
 internal sealed class OhWxSilk : OhSilk
 {
@@ -17,8 +30,13 @@ internal sealed class OhWxSilk : OhSilk
 /// Rotatiu del radar (faldó amb l'osca en U i pom estriat; MODE amb el punt i la cua). L'osca apunta a la posició.
 /// Meitat esquerra = un pas enrere, meitat dreta = un pas endavant; envia "POS:n".
 /// </summary>
-internal sealed class OhWxKnob : OhElement, IOhSetIndex
+internal sealed class OhWxKnob : OhElement, IOhSetIndex, IOhAutoZones
 {
+    public bool AutoEnabled => true;
+    public PointF ZCenter => _c;
+    public float ZHeight => _rs * 2.16f;
+    public float ZMinHalf => _rs * 1.08f;
+    public float AutoHalfW { get; set; }
     readonly PointF _c; readonly float _rs, _rk, _rt; readonly float[] _angles; readonly bool _mode;
     public int Index; float _ang;
     public OhWxKnob(string id, PointF c, float rs, float rk, float rt, float[] angles, int index, bool mode)
@@ -26,7 +44,7 @@ internal sealed class OhWxKnob : OhElement, IOhSetIndex
         Id = id; _c = c; _rs = rs; _rk = rk; _rt = rt; _angles = angles; Index = index; _mode = mode; _ang = angles[index];
         Bounds = new RectangleF(c.X - rs, c.Y - rs, rs * 2, rs * 2);
     }
-    RectangleF Zone => RectangleF.Inflate(Bounds, _rs * 0.08f, _rs * 0.08f);
+    RectangleF Zone { get { float h = _rs * 1.08f, w = AutoHalfW > 0 ? AutoHalfW : h; return RectangleF.FromLTRB(_c.X - w, _c.Y - h, _c.X + w, _c.Y + h); } }
     public override bool HitTest(PointF p) => Zone.Contains(p);
     public override IEnumerable<RectangleF> HitAreas
     {
@@ -68,10 +86,20 @@ internal sealed class OhWxToggle : OhElement, IOhSetIndex
     public override int ZoneSign(int index) => index == 0 ? -1 : 1;
     public override RectangleF DirtyBounds => RectangleF.Inflate(Bounds, _rb * 0.2f + 3, _rb * 0.6f + 3);
     public override int State => Index;
-    public override bool Animating => Math.Abs(_d - Dir) > 0.001f;
-    public override void Tick(float dt) => _d = Approach(_d, Dir, dt * 9f);
+    /// <summary>(GCS) palanca amb molla: un toc la porta a OFF (0) i torna sola a AUTO (1) al cap de SpringTime; envia
+    /// "POS:0" i, en tornar, "POS:1". (Fenix: polsador momentani; ToLiss: "WX_GCS_HoldToOff".)</summary>
+    public bool Spring;
+    const float SpringTime = 0.35f;
+    float _spring;
+    public override bool Animating => Math.Abs(_d - Dir) > 0.001f || _spring > 0;
+    public override void Tick(float dt)
+    {
+        _d = Approach(_d, Dir, dt * 9f);
+        if (_spring > 0 && (_spring -= dt) <= 0) { _spring = 0; if (Index != 1) { Index = 1; Owner.RaiseCommand(Id, "POS:1"); Changed(); } }
+    }
     public override void Tap(PointF p)
     {
+        if (Spring) { if (Index == 1) { Index = 0; Owner.RaiseCommand(Id, "POS:0"); } _spring = SpringTime; Changed(); return; }
         int ni = _n == 2 ? 1 - Index : Math.Clamp(Index + (p.X < _c.X ? -1 : 1), 0, _n - 1);
         if (ni == Index) return;
         Index = ni; Owner.RaiseCommand(Id, "POS:" + ni); Changed();

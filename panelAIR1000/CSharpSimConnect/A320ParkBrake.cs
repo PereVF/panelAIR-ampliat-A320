@@ -11,7 +11,7 @@ namespace panelAIR1000;
 /// gravat i la punta en bec de lloro), arc de serigrafia amb ratlletes a OFF i ON. Tocar-lo fa PULL &amp; TURN: s'estira
 /// (creix i l'ombra s'allarga), gira 90° i es deixa anar. Posició: 0 = OFF, 1 = ON (POS:n cap al simulador).
 /// </summary>
-internal sealed class OhParkBrake : OhElement
+internal sealed class OhParkBrake : OhElement, IOhAutoZones
 {
     // ── forma calcada (píxels de la captura) ──
     static readonly PointF[] L1 = P(207, 240, 335, 240, 360, 239, 381, 236, 394.5f, 222, 401.5f, 201, 407, 140.5f, 409.5f, 100.5f,
@@ -43,15 +43,32 @@ internal sealed class OhParkBrake : OhElement
     }
     public override RectangleF DirtyBounds => Bounds;
     const float HitR = 75;
-    public override bool HitTest(PointF p) { float dx = p.X - _piv.X, dy = p.Y - _piv.Y; return dx * dx + dy * dy <= HitR * HitR; }
-    public override IEnumerable<RectangleF> HitAreas { get { yield return new RectangleF(_piv.X - HitR, _piv.Y - HitR, HitR * 2, HitR * 2); } }
+    // (Pere 2026-12-03: tot rotatiu té com a mínim dues zones, quadrades si no xoquen) meitat esquerra = OFF, dreta = ON
+    public bool AutoEnabled => true;
+    public PointF ZCenter => _piv;
+    public float ZHeight => HitR * 2;
+    public float ZMinHalf => HitR;
+    public float AutoHalfW { get; set; }
+    float HalfW => AutoHalfW > 0 ? AutoHalfW : HitR;
+    public override bool HitTest(PointF p) => Math.Abs(p.X - _piv.X) <= HalfW && Math.Abs(p.Y - _piv.Y) <= HitR;
+    public override IEnumerable<RectangleF> HitAreas
+    {
+        get
+        {
+            yield return new RectangleF(_piv.X - HalfW, _piv.Y - HitR, HalfW, HitR * 2);
+            yield return new RectangleF(_piv.X, _piv.Y - HitR, HalfW, HitR * 2);
+        }
+    }
+    public override int ZoneSign(int index) => index == 0 ? -1 : 1;
     public override int State => On ? 1 : 0;
     public override bool Animating => _t >= 0;
 
     void Start() { _from = _ang; _to = On ? 90 : 0; _t = 0; }
     public override void Tap(PointF p)
     {
-        On = !On; Start();
+        bool want = p.X >= _piv.X;
+        if (want == On) return;
+        On = want; Start();
         _hold = OhThrottle.Now + 2.0;   // el simulador triga una mica a tornar el valor nou
         Owner.RaiseCommand(Id, "POS:" + (On ? 1 : 0));
         Changed();

@@ -18,6 +18,8 @@ namespace panelAIR1000
         /// <summary>(prova, disseny de l'RMP nou) true = es dibuixa l'RMP nou; l'app encara fa servir l'antic.</summary>
         internal static bool RmpV2 = true;   // (Pere 2026-12-01: aprovat, ja és el de l'app)
         internal static bool AcpNew = true;   // (Pere 2026-12-02: ACP nou, fet a partir de la seva captura)
+        internal static bool LtNew = true;    // (Pere 2026-12-03: FLOOD LT / INTEG LT / AIDS / DFDR nous, fets a partir de les seves captures)
+        internal static bool AtcNew = true;   // (Pere 2026-12-03: ATC / TCAS nou, fet a partir de la seva captura; false = l'antic)
         internal static bool WxNew = true;    // (Pere 2026-12-02: radar nou, fet a partir de la seva captura; false = l'antic)
         internal static bool EngNew = true;   // (Pere 2026-12-01: aprovat) panell ENG retallat, placa "1 2" estreta sota el gas i ENG MASTER nous
         const float PedK = 0.625f;
@@ -138,7 +140,7 @@ namespace panelAIR1000
                 t.ZoneWidth = 34f; t.ZoneHeight = 20f;
                 return t;
             }
-            float[] Brt = { -140, -70, 0, 70, 140 };
+            float[] Brt = { -140, -105, -70, -35, 0, 35, 70, 105, 140 };   // (Pere 2026-12-03: com a mínim 8 trams)
 
             // ═══════════════ MCDU (capità a l'esquerra, primer oficial a la dreta) ═══════════════
             void Mcdu(string p, float dx)
@@ -237,7 +239,7 @@ namespace panelAIR1000
                 else
                 {
                     Lb("BRT", 533 + dx, 363, 9f);
-                    Kn(p + "_BRT", 508 + dx, 393, 8f, 4, Brt, KnobStyle.Round);
+                    Kn(p + "_BRT", 508 + dx, 393, 8f, 8, Brt, KnobStyle.Round);
                 }
                 // tecles de funció
                 (string a, string? b, float x, float y, float h)[] fk = L
@@ -506,6 +508,21 @@ namespace panelAIR1000
             Acp("PED_ACP2", 1334);
 
             // ═══════════════ FLOOD LT / INTEG LT (capità) i FLOOD LT PED / AIDS / DFDR (primer oficial) ═══════════════
+            if (LtNew)
+            {
+                // panells nous (A320LtProposal.cs); els mateixos Id que els antics
+                Pp(62, 1504, 595, 1672, Y(1545), Y(1615));
+                _silk.Add(new OhLtMainSilk());
+                { var c = LtmP(255, 201); Add(new OhKnob("PED_FLOOD_LT_MAIN", c.X, c.Y, LtKnobR, 0, LtBrt, KnobStyle.Fluted)); }
+                { var c = LtmP(565, 201); Add(new OhKnob("PED_INTEG_LT_MAIN", c.X, c.Y, LtKnobR, 0, LtBrt, KnobStyle.Fluted)); }
+                Pp(1396, 1504, 1929, 1672, Y(1545), Y(1615));
+                _silk.Add(new OhLtPedSilk());
+                { var c = LtpP(255, 197); Add(new OhKnob("PED_FLOOD_LT_PED", c.X, c.Y, LtKnobR, 0, LtBrt, KnobStyle.Fluted)); }
+                Add(new OhLtButton("PED_AIDS_PRINT", LtpP(562, 202), 72 * LtL));
+                Add(new OhLtButton("PED_DFDR_EVENT", LtpP(866, 202), 72 * LtL));
+            }
+            else
+            {
             Pp(62, 1504, 595, 1672, Y(1545), Y(1615));
             Lb("FLOOD LT", 175, 1525, 14f); Lb("MAIN PNL", 175, 1547, 10f);
             Kn("PED_FLOOD_LT_MAIN", 178, 1598, 19f, 0, Brt, KnobStyle.Round);
@@ -523,6 +540,7 @@ namespace panelAIR1000
             Round("PED_AIDS_PRINT", 1667 * k, 1606 * k, 13f);
             Lb("DFDR", 1813, 1522, 13f); Lb("EVENT", 1813, 1545, 10f);
             Round("PED_DFDR_EVENT", 1813 * k, 1606 * k, 13f);
+            }
 
             // ═══════════════ RADAR METEOROLÒGIC ═══════════════
             Pp(62, 1682, 595, 1930, Y(1730, 1875), Y(1730, 1875));
@@ -534,7 +552,7 @@ namespace panelAIR1000
                 Add(new OhWxKnob("PED_WX_TILT", WxTiltC, WxRs, 57 * WxL, 44 * WxL, WxTiltA, 15, false));
                 Add(new OhWxKnob("PED_WX_MODE", WxModeC, WxRs, 52 * WxL, 40 * WxL, WxModeA, 2, true));
                 Add(new OhWxToggle("PED_WX_MULTISCAN", WxP(461, 102.5f), WxRb, 2, 1));   // 0 MAN, 1 AUTO
-                Add(new OhWxToggle("PED_WX_GCS", WxP(712, 101), WxRb, 2, 1));           // 0 OFF, 1 AUTO
+                Add(new OhWxToggle("PED_WX_GCS", WxP(712, 101), WxRb, 2, 1) { Spring = true });   // 0 OFF, 1 AUTO; amb molla (torna a AUTO)
                 Add(new OhWxToggle("PED_WX_SYS", WxP(366, 423.8f), WxRb, 3, 1));        // 0 SYS 1, 1 OFF, 2 SYS 2
                 Add(new OhWxToggle("PED_WX_PWS", WxP(823.8f, 420), WxRb, 2, 0));        // 0 OFF, 1 AUTO
             }
@@ -559,6 +577,24 @@ namespace panelAIR1000
 
             // ═══════════════ ATC / TCAS ═══════════════
             Pp(1396, 1682, 1929, 1930, Y(1735, 1880), Y(1735, 1880));
+            if (AtcNew)
+            {
+                // panell nou (A320AtcProposal.cs / A320AtcParts.cs); els mateixos Id que l'antic
+                _silk.Add(new OhAtcSilk());
+                Add(new OhAtcLamp("PED_ATC_FAIL", AtcP(441, 39), 22.5f * AtcL));
+                Add(new OhAtcKnob("PED_ATC_MODE", AtcP(179, 92), 41 * AtcL, new float[] { -40, 0, 40 }, 1, false));      // STBY, AUTO, ON
+                Add(new OhAtcKnob("PED_ATC_SYS", AtcP(181, 219), 41 * AtcL, new float[] { -30, 30 }, 0, false));         // 1, 2
+                Add(new OhAtcKnob("PED_ATC_ALT_RPTG", AtcP(181, 348), 41 * AtcL, new float[] { -30, 30 }, 1, false));    // OFF, ON
+                string[] ak = { "1", "2", "3", "4", "5", "6", "7", "0", "CLR" };
+                float[] akx = { 325, 443, 562 }, aky = { 126, 243, 360 };
+                for (int i = 0; i < 9; i++) { var p = AtcP(akx[i % 3], aky[i / 3]); Add(new OhRoundKey("PED_ATC_KEY_" + ak[i], p.X, p.Y, 40 * AtcL, ak[i])); }
+                Add(new OhAtcDisplay("PED_ATC_CODE", "2000"));
+                Add(new OhAtcIdent("PED_ATC_IDENT", AtcP(761, 230), 31 * AtcL));
+                Add(new OhAtcKnob("PED_TCAS_TRAFFIC", AtcP(731, 372), 33 * AtcL, new float[] { -60, -20, 20, 60 }, 2, true));   // THRT, ALL, ABV, BLW
+                Add(new OhAtcKnob("PED_TCAS_MODE", AtcP(957, 380), 33 * AtcL, new float[] { -40, 0, 40 }, 2, true));           // STBY, TA, TA/RA
+            }
+            else
+            {
             Vt("ATC", 1413, 1808, 9f); Vt("TCAS", 1912, 1800, 9f);
             Lb("STBY", 1441, 1705, 9f); Lb("AUTO", 1483, 1694, 9f); Lb("ON", 1523, 1705, 9f);
             Kn("PED_ATC_MODE", 1484, 1738, 12f, 1, new float[] { -40, 0, 40 });
@@ -575,6 +611,7 @@ namespace panelAIR1000
             Kn("PED_TCAS_TRAFFIC", 1740, 1890, 12f, 1, new float[] { -60, -20, 20, 60 });
             Lb("STBY", 1802, 1858, 9f); Lb("TA", 1835, 1858, 9f); Lb("TA/RA", 1881, 1858, 9f);
             Kn("PED_TCAS_MODE", 1835, 1890, 12f, 2, new float[] { -40, 0, 40 });
+            }
 
             // ═══════════════ SWITCHING ═══════════════
             Pp(600, 30, 1390, 272, Y(75, 215), Y(75, 215));
@@ -600,11 +637,11 @@ namespace panelAIR1000
             // (Pere 2026-12-02) el mateix rotatiu que l'OVHD INTEG LT de l'overhead (estriat, amb la fletxa a la mateixa distància)
             // (Pere: rotatius un 15 % més grans; el de dalt una mica més avall i el de baix una mica i mitja, perquè no topin)
             _silk.Add(new OhArrowArc(690 * k, 393 * k, 18.4f * 1.32f, -140, 140));
-            Kn("PED_ECAM_UPPER_BRT", 690, 393, 18.4f, 4, Brt, KnobStyle.Fluted);
+            Kn("PED_ECAM_UPPER_BRT", 690, 393, 18.4f, 8, Brt, KnobStyle.Fluted);
             Lb("OFF", 643, 421, 9f); Lb("BRT", 742, 421, 9f);   // (OFF una mica a l'esquerra)
             Lb("LOWER DISPLAY", 697, 451, 9f);
             _silk.Add(new OhArrowArc(690 * k, 506 * k, 18.4f * 1.32f, -140, 140));
-            Kn("PED_ECAM_LOWER_BRT", 690, 506, 18.4f, 4, Brt, KnobStyle.Fluted);
+            Kn("PED_ECAM_LOWER_BRT", 690, 506, 18.4f, 8, Brt, KnobStyle.Fluted);
             Lb("OFF", 643, 533, 9f); Lb("BRT", 742, 533, 9f);
 
             Pp(775, 288, 1390, 553, null, Y(330, 465));
@@ -771,7 +808,7 @@ namespace panelAIR1000
             ScP(755, 696, 818, 696, 1166, 696, 1236, 696, 755, 793, 818, 793, 1166, 793, 1236, 793);
             ScP(753, 1668, 1233, 1668, 753, 1766, 1235, 1766);
             // FLOOD LT / INTEG LT i radar
-            ScP(513, 1622);
+            if (!LtNew) ScP(513, 1622);   // (els panells FLOOD LT nous porten els seus cargols)
             if (!WxNew) ScP(120, 1712, 120, 1878, 520, 1713, 520, 1879);   // (el radar nou porta els seus cargols)
             // franges de sobre el throttle i "1 2": cargols de ranura grans, sense osca
             ScL(829, 865.5f, 1155, 865.5f); if (EngNew) ScL(836, 1642, 1148, 1642); else ScL(820, 1642, 1165, 1642);

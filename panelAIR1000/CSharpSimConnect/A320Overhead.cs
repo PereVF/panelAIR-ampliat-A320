@@ -1985,7 +1985,7 @@ namespace panelAIR1000
     internal enum KnobStyle { Pointer, Round, Fluted, Arrow, Dual }
 
     /// <summary>Rotatiu amb posicions discretes. Tocar la meitat esquerra = gira a l'esquerra; dreta = a la dreta.</summary>
-    internal sealed class OhKnob : OhElement
+    internal sealed class OhKnob : OhElement, IOhAutoZones
     {
         readonly float _cx, _cy, _r; readonly float[] _angles;
         public int Index; public bool Wrap; public KnobStyle Style;
@@ -2010,13 +2010,29 @@ namespace panelAIR1000
         RectangleF ZDecR => RectangleF.FromLTRB(_cx, _cy, _cx + _r * DecHalfW, _cy + _r * DecDown);
         RectangleF Zone => RectangleF.FromLTRB(_cx - _r * ZoneHalfWidth, _cy - _r * ZoneUp, _cx + _r * ZoneHalfWidth, _cy + _r * ZoneDown);
         float PushHalf => _r * ZoneHalfWidth / 3f;
-        public override bool HitTest(PointF p) => DualZones ? ZIntL.Contains(p) || ZIntR.Contains(p) || ZDecL.Contains(p) || ZDecR.Contains(p) : ZoneHalfWidth > 0 ? Zone.Contains(p) : base.HitTest(p);
+        public override bool HitTest(PointF p) => DualZones ? ZIntL.Contains(p) || ZIntR.Contains(p) || ZDecL.Contains(p) || ZDecR.Contains(p) : ZoneHalfWidth > 0 ? Zone.Contains(p) : AutoZone.Contains(p);
+        // ── zones automàtiques (rotatius sense zones pròpies) ──
+        bool IOhAutoZones.AutoEnabled => !DualZones && ZoneHalfWidth <= 0;
+        PointF IOhAutoZones.ZCenter => new(_cx, _cy);
+        float IOhAutoZones.ZHeight => _r * 2 + 6;
+        float IOhAutoZones.ZMinHalf => _r + 3;
+        public float AutoHalfW { get; set; }
+        /// <summary>Les dues zones juntes: alçada del rotatiu (+3 per banda) i, cada meitat, tan ampla com alta si no toca res.</summary>
+        RectangleF AutoZone { get { float h = _r + 3, w = AutoHalfW > 0 ? AutoHalfW : h; return RectangleF.FromLTRB(_cx - w, _cy - h, _cx + w, _cy + h); } }
         public override IEnumerable<RectangleF> HitAreas
         {
             get
             {
                 if (DualZones) { yield return ZIntL; yield return ZIntR; yield return ZDecL; yield return ZDecR; yield break; }
-                if (ZoneHalfWidth <= 0) { yield return RectangleF.Inflate(Bounds, 3, 3); yield break; }
+                if (ZoneHalfWidth <= 0)
+                {
+                    // (Pere 2026-12-03: tot rotatiu té com a mínim dues zones, quadrades si no xoquen amb res) esquerra = un
+                    // pas enrere, dreta = un pas endavant (com fa Tap)
+                    var b = AutoZone;
+                    yield return RectangleF.FromLTRB(b.Left, b.Top, _cx, b.Bottom);
+                    yield return RectangleF.FromLTRB(_cx, b.Top, b.Right, b.Bottom);
+                    yield break;
+                }
                 var z = Zone;
                 if (PushZone)
                 {
@@ -2029,7 +2045,7 @@ namespace panelAIR1000
                 yield return RectangleF.FromLTRB(_cx, z.Top, z.Right, z.Bottom);   // +
             }
         }
-        public override int ZoneSign(int index) => DualZones ? (index % 2 == 0 ? -1 : 1) : ZoneHalfWidth <= 0 ? 0 : PushZone ? (index == 0 ? -1 : index == 2 ? 1 : 0) : (index == 0 ? -1 : 1);
+        public override int ZoneSign(int index) => DualZones ? (index % 2 == 0 ? -1 : 1) : ZoneHalfWidth <= 0 ? (index == 0 ? -1 : 1) : PushZone ? (index == 0 ? -1 : index == 2 ? 1 : 0) : (index == 0 ? -1 : 1);
         public OhKnob(string id, float cx, float cy, float r, int index, float[] angles, KnobStyle style)
         {
             Id = id; _cx = cx; _cy = cy; _r = r; _angles = angles; Index = index; Style = style;
@@ -4659,9 +4675,18 @@ namespace panelAIR1000
         public void SetLight(string id, bool on)
         {
             if (!_isOverlay) _pedLight[id] = on;
+            // rètol CALL / MECH / ATT d'una tecla de l'ACP: "<id>#CALL"
+            if (id.EndsWith("#CALL"))
+            {
+                if (_byId.TryGetValue(id[..^5], out var ce) && ce is OhAcpKey ck && ck.CallLit != on) { ck.CallLit = on; Redraw(TopDirty(ck)); }
+                _ov?.SetLight(id, on); _ped?.SetLight(id, on);
+                return;
+            }
             if (_byId.TryGetValue(id, out var e))
             {
                 if (e is OhKey key) { if (key.On != on) { key.On = on; Redraw(TopDirty(key)); } }
+                else if (e is OhAcpKey ak) { if (ak.Lit != on) { ak.Lit = on; Redraw(TopDirty(ak)); } }
+                else if (e is OhAtcLamp al) { if (al.Lit != on) { al.Lit = on; Redraw(TopDirty(al)); } }
                 else if (e is OhSelInd si) { if (si.On != on) { si.On = on; Redraw(TopDirty(si)); } }
                 else if (e is OhPushButton pb)
                 {
@@ -5228,6 +5253,7 @@ namespace panelAIR1000
         public void SetDisplay(string id, string text)
         {
             if (_byId.TryGetValue(id, out var el) && el is OhSeg7 s && s.Text != text) { s.Text = text; Redraw(el.DirtyBounds); }
+            else if (_byId.TryGetValue(id, out var el2) && el2 is OhAtcDisplay ad && ad.Text != text) { ad.Text = text; Redraw(TopDirty(ad)); }
             // (també a l'overhead i al pedestal, p.ex. les pantalles de l'RMP; si el pedestal encara no existeix, es guarda)
             if (!_isOverlay) _pedDisp[id] = text;
             _ov?.SetDisplay(id, text);
@@ -5261,7 +5287,46 @@ namespace panelAIR1000
         // (les zones de toc no canvien: només es dibuixen)
         readonly Dictionary<OhElement, double> _knobZones = new();
         const double KnobZonesHold = 2.0;
-        static bool IsRotary(OhElement el) => el is OhKnob || el is OhBaroKnob || el is OhWxKnob || el is OhAcpVol;
+        /// <summary>
+        /// (Pere 2026-12-03) Zones esquerra / dreta dels rotatius: cada meitat tan ampla com alta (quadrada), sempre que no
+        /// toqui cap altra zona clicable de la mateixa pàgina; si en toca, s'escurça fins a 1 unitat abans (mai menys que el
+        /// rotatiu). Entre dos rotatius automàtics, cadascun fins a la meitat de la distància.
+        /// </summary>
+        void AutoZones()
+        {
+            var autos = _els.OfType<IOhAutoZones>().Where(a => a.AutoEnabled).ToList();
+            foreach (var a in autos)
+            {
+                var c = a.ZCenter; float h2 = a.ZHeight / 2, lim = a.ZHeight;
+                // mai fora de la planxa on és el rotatiu (la més petita que el conté)
+                RectangleF? plate = null;
+                foreach (var s in _silk)
+                    if (s is OhPanel pn && pn.Bounds.Contains(c) && (plate == null || pn.Bounds.Width * pn.Bounds.Height < plate.Value.Width * plate.Value.Height)) plate = pn.Bounds;
+                if (plate is RectangleF pl) lim = Math.Min(lim, Math.Min(c.X - pl.Left, pl.Right - c.X) - 1);
+                bool Band(RectangleF r) => Math.Min(r.Bottom, c.Y + h2) - Math.Max(r.Top, c.Y - h2) > 0.5f;
+                foreach (var o in _els)
+                {
+                    if (ReferenceEquals(o, a) || o is IOhModule) continue;
+                    if (o is IOhAutoZones b && b.AutoEnabled)
+                    {
+                        var bc = b.ZCenter; float bh = b.ZHeight / 2;
+                        if (Math.Min(bc.Y + bh, c.Y + h2) - Math.Max(bc.Y - bh, c.Y - h2) <= 0.5f) continue;
+                        float d = Math.Abs(bc.X - c.X);
+                        if (d > 0.01f) lim = Math.Min(lim, d / 2 - 1);
+                        continue;
+                    }
+                    foreach (var r in o.HitAreas)
+                    {
+                        if (!Band(r) || r.Contains(c)) continue;
+                        if (r.Left >= c.X) lim = Math.Min(lim, r.Left - c.X - 1);
+                        else if (r.Right <= c.X) lim = Math.Min(lim, c.X - r.Right - 1);
+                    }
+                }
+                a.AutoHalfW = Math.Max(lim, a.ZMinHalf);
+            }
+        }
+
+        static bool IsRotary(OhElement el) => el is OhKnob || el is OhBaroKnob || el is OhWxKnob || el is OhAcpVol || el is OhParkBrake || el is OhAtcKnob;
 
         /// <summary>Opció de l'usuari (menú AUX, OPTIONS): mostrar les zones d'un rotatiu en tocar-lo.</summary>
         public static bool ShowKnobZones = true;
@@ -5344,6 +5409,20 @@ namespace panelAIR1000
             else Redraw(TopDirty(hel));
             if (el.Animating) { _animating.Add(hel); StartAnim(); }
             ElementChanged?.Invoke(el.Id, el.State);
+        }
+
+        /// <summary>(sense simulador) tecla de transmissió de l'ACP: s'encén (o s'apaga si ja ho era) i apaga les altres del mateix ACP.</summary>
+        internal void AcpSelectTx(OhAcpKey k)
+        {
+            int i = k.Id.IndexOf("_CALL_", StringComparison.Ordinal);
+            string pre = i > 0 ? k.Id[..(i + 6)] : k.Id;
+            bool on = !k.Lit;
+            foreach (var o in _byId.Values.OfType<OhAcpKey>())
+                if (o.Id.StartsWith(pre) || (o == k))
+                {
+                    bool v = o == k && on;
+                    if (o.Lit != v) { o.Lit = v; Redraw(TopDirty(o)); }
+                }
         }
 
         internal void ClearGroup(string group, OhElement keep)
@@ -5762,6 +5841,9 @@ namespace panelAIR1000
         // botó PED (pedestal), just a sota de TH
         Point DefaultPedPos => BtnPos(3740, 2060);
         Rectangle PedRect => new(DefaultPedPos, new Size(ZoomBtnSize, ZoomBtnSize));
+        // (Pere 2026-12-03) zona de toc del PED més gran: fins a la cantonada de baix a la dreta de la pantalla, i una mica
+        // cap a l'esquerra i amunt (sense arribar al botó − de sobre)
+        Rectangle PedHit { get { int g = Math.Max(4, (int)(8 * Width / 3840f)), gl = Math.Max(10, (int)(40 * Width / 3840f)); var r = PedRect; return Rectangle.FromLTRB(r.Left - gl, Math.Max(r.Top - g, MinusRect.Bottom + 2), ClientSize.Width, ClientSize.Height); } }
         /// <summary>Posició del botó PED (null = sota de TH).</summary>
         public Point? PedLocation { get; set; }
         OhThrottle? _throttle;
@@ -6309,7 +6391,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
 
         /// <summary>Zona del botó del dit: el botó i tot el que té a l'esquerra i a sobre, fins a la cantonada de la pantalla.</summary>
         Rectangle AreasHit => Rectangle.FromLTRB(0, 0, AreasRect.Right + 8, AreasRect.Bottom + 4);
-        int ZoomButtonAt(Point p) => _isOverlay ? 0 : AreasHit.Contains(p) ? 4 : AuxRect.Contains(p) ? 8 : PageRect.Contains(p) ? 3 : ThRect.Contains(p) ? 5 : FlapRect.Contains(p) ? 9 : SbRect.Contains(p) ? 10 : EngRect.Contains(p) ? 11 : EcpRect.Contains(p) ? 12 : PedRect.Contains(p) ? 6 : McduRect.Contains(p) ? 7 : !AnyOverlayOpen ? 0 : PlusRect.Contains(p) ? 1 : MinusRect.Contains(p) ? 2 : 0;
+        int ZoomButtonAt(Point p) => _isOverlay ? 0 : AreasHit.Contains(p) ? 4 : AuxRect.Contains(p) ? 8 : PageRect.Contains(p) ? 3 : ThRect.Contains(p) ? 5 : FlapRect.Contains(p) ? 9 : SbRect.Contains(p) ? 10 : EngRect.Contains(p) ? 11 : EcpRect.Contains(p) ? 12 : PedHit.Contains(p) ? 6 : McduRect.Contains(p) ? 7 : !AnyOverlayOpen ? 0 : PlusRect.Contains(p) ? 1 : MinusRect.Contains(p) ? 2 : 0;
 
         void ToggleShowAreas()
         {
@@ -6696,7 +6778,12 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             if (_pressEl is IOhDraggable th && th.Grabbing) { if (!_touchPress) th.DragTo(ToPanel(e.Location)); return; }
             if (!_down || _downNoScroll) return;   // (pedestal) dins del quadrant de gas i el trim, el dit no desplaça mai el pedestal
             int dy = e.Y - _downPt.Y;
-            if (!_dragging && Math.Abs(dy) > Math.Max(10, Width / 200)) { _dragging = true; EndPress(); }
+            // (Pere 2026-12-03) cal arrossegar més per desplaçar el panell (abans 19 px a 4K, ara 48), i encara més si el dit ha
+            // començat sobre un rotatiu (picant-lo, el dit llisca una mica)
+            int thr = Math.Max(24, Width / 80);
+            if (_pressEl != null && IsRotary(_pressEl.Host ?? _pressEl)) thr = thr * 8 / 5;
+            if (_pressEl is OhEcpModule or OhEngModule) thr = thr * 8 / 5;
+            if (!_dragging && Math.Abs(dy) > thr) { _dragging = true; EndPress(); }
             if (!_dragging) return;
             double t = _clock.Elapsed.TotalSeconds;
             double ddt = t - _lastMoveT;
@@ -6924,7 +7011,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                 _pages[3].Frame = McduModFrame;
                 _ls = 1f;
                 BuildPedestal(mcduOnly: true);
-                _els = _els.OrderBy(e => e.Z).ToList();
+                _els = _els.OrderBy(e => e.Z).ToList(); AutoZones();
                 _pages[3].Visited = true;
                 return;
             }
@@ -6940,7 +7027,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                 _pages[2].ShiftX = PedShiftX;
                 _ls = 1f;
                 BuildPedestal();
-                _els = _els.OrderBy(e => e.Z).ToList();
+                _els = _els.OrderBy(e => e.Z).ToList(); AutoZones();
                 _pages[2].Visited = true;
                 return;
             }
@@ -6952,7 +7039,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             BuildLeft();
             BuildCenter();
             BuildRight();
-            _els = _els.OrderBy(e => e.Z).ToList();
+            _els = _els.OrderBy(e => e.Z).ToList(); AutoZones();
             // pàgina 1: panell principal
             _page = 1;
             _pages[1].LH = MainLH;
@@ -6960,7 +7047,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             _pages[1].Frame = MainFramePoly;
             _ls = 1f;
             BuildMain();
-            _els = _els.OrderBy(e => e.Z).ToList();
+            _els = _els.OrderBy(e => e.Z).ToList(); AutoZones();
             _page = 0;
             _pages[0].Visited = true;
         }
@@ -7298,7 +7385,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
 
             Title("INT LT", 845, 1090, 796, 930, 8.5f);
             L("OVHD INTEG LT", 704, 1097, 5f);
-            float[] integ = { -140, -100, -60, -20, 20, 60, 100, 140 };
+            float[] integ = { -140, -105, -70, -35, 0, 35, 70, 105, 140 };   // (Pere 2026-12-03: com a mínim 8 trams)
             _silk.Add(new OhArrowArc(704, 1128, 16 * 1.32f, -140, 140));
             Knob("INT_LT_OVHD_INTEG", 704, 1128, 16, 4, integ, KnobStyle.Fluted);
             L("OFF", 683, 1150, 5f); L("BRT", 725, 1150, 5f);

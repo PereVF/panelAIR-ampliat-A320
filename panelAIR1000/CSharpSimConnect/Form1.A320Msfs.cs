@@ -79,6 +79,13 @@ namespace SimConnect3
             ("PED_WX_MULTISCAN", "A32NX_RADAR_MULTISCAN_AUTO", new[] { 0, 1 }),
             ("PED_WX_GCS", "A32NX_RADAR_GCS_AUTO", new[] { 0, 1 }),
             ("PED_WX_PWS", "A32NX_SWITCH_RADAR_PWS_Position", new[] { 0, 1 }),
+            // ATC / TCAS (A32NX_Interior_ATC.xml): MODE 0 STBY, 1 AUTO, 2 ON; SYS 0 = 1, 1 = 2; ALT RPTG 0 OFF, 1 ON;
+            // TCAS trànsit 0 THRT … 3 BLW; TCAS mode 0 STBY, 1 TA, 2 TA/RA
+            ("PED_ATC_MODE", "A32NX_TRANSPONDER_MODE", new[] { 0, 1, 2 }),
+            ("PED_ATC_SYS", "A32NX_TRANSPONDER_SYSTEM", new[] { 0, 1 }),
+            ("PED_ATC_ALT_RPTG", "A32NX_SWITCH_ATC_ALT", new[] { 0, 1 }),
+            ("PED_TCAS_TRAFFIC", "A32NX_SWITCH_TCAS_Traffic_Position", new[] { 0, 1, 2, 3 }),
+            ("PED_TCAS_MODE", "A32NX_SWITCH_TCAS_Position", new[] { 0, 1, 2 }),
         };
 
         /// <summary>Tecles de l'ECAM (A32NX_ECP.xml): app → nom del FBW (H:A32NX_ECP_x_PRESSED / _RELEASED, llum L:A32NX_ECP_LIGHT_x).</summary>
@@ -160,10 +167,12 @@ namespace SimConnect3
             ("ZULU MONTH OF YEAR", "Number"), ("ZULU DAY OF MONTH", "Number"), ("ZULU YEAR", "Number"),   // data del DATE
             ("GEAR HANDLE POSITION", "Bool"),   // maneta del tren (canvia de cop; la LVAR del FBW és l'animació 3D)
             ("LIGHT POTENTIOMETER:92", "Percent"), ("LIGHT POTENTIOMETER:93", "Percent"),   // lluminositat ECAM de dalt / de baix
+            ("LIGHT POTENTIOMETER:83", "Percent"), ("LIGHT POTENTIOMETER:85", "Percent"), ("LIGHT POTENTIOMETER:76", "Percent"),   // FLOOD LT MAIN, INTEG LT, FLOOD LT PED
+            ("TRANSPONDER CODE:1", "Bco16"),   // codi ATC
         };
 
         // lectura: pantalla + llums + selectors + variables de simulació, tot en un sol bloc de nombres
-        const int MsfsA320ReadCount = 49 + 31 + 18 + 8;
+        const int MsfsA320ReadCount = 49 + 31 + 23 + 12;
 
         /// <summary>
         /// DATE del rellotge al FBW: el FBW canvia entre hora i data a cada ordre i no té cap LVAR que ho digui. L'app envia
@@ -423,7 +432,7 @@ namespace SimConnect3
         static string MsfsAcpVar(string pat, int u) => pat.Replace("#", (u + 1).ToString()).Replace("$", u == 0 ? "L" : "R");
         const uint MsfsAcpDef = 7113, MsfsAcpReq = 7113;
         [StructLayout(LayoutKind.Sequential, Pack = 1)]
-        struct MsfsAcpStruct { [MarshalAs(UnmanagedType.ByValArray, SizeConst = 2 * 10 * 2)] public double[] v; }
+        struct MsfsAcpStruct { [MarshalAs(UnmanagedType.ByValArray, SizeConst = 2 * 10 * 2 + 4)] public double[] v; }
         private double[]? _msAcp;
 
         private void RegisterMsfsAcp()
@@ -436,10 +445,18 @@ namespace SimConnect3
                     simconnect.AddToDataDefinition(def, "L:" + MsfsAcpVar(vol, u), "Number", SIMCONNECT_DATATYPE.FLOAT64, 0.01f, SimConnect.SIMCONNECT_UNUSED);
                     simconnect.AddToDataDefinition(def, "L:" + MsfsAcpVar(sw, u), "Number", SIMCONNECT_DATATYPE.FLOAT64, 0, SimConnect.SIMCONNECT_UNUSED);
                 }
+            // tecla de transmissió triada (0 VHF1, 1 VHF2, 2 VHF3, 4 cap) i VOICE, de cada ACP
+            for (int u = 0; u < 2; u++)
+            {
+                simconnect.AddToDataDefinition(def, $"L:XMLVAR_COM_PANEL{u + 1}_Transmit_Channel", "Number", SIMCONNECT_DATATYPE.FLOAT64, 0, SimConnect.SIMCONNECT_UNUSED);
+                simconnect.AddToDataDefinition(def, $"L:XMLVAR_NAV_{(u == 0 ? "L" : "R")}_VOICE_Switch_Down", "Number", SIMCONNECT_DATATYPE.FLOAT64, 0, SimConnect.SIMCONNECT_UNUSED);
+            }
             simconnect.RegisterDataDefineStruct<MsfsAcpStruct>(def);
             simconnect.RequestDataOnSimObject((REQUESTS)MsfsAcpReq, def, SimConnect.SIMCONNECT_OBJECT_ID_USER,
                 SIMCONNECT_PERIOD.VISUAL_FRAME, SIMCONNECT_DATA_REQUEST_FLAG.CHANGED, 0, 0, 0);
         }
+
+        private string? _msXpdr;   // codi ATC llegit del FBW
 
         private void OnMsfsAcp(double[] v) { _msAcp = v; ApplyMsfsAcp(); }
 
@@ -455,11 +472,43 @@ namespace SimConnect3
                     ov.SetPosition(id + "#VOL", (int)Math.Round(Math.Clamp(v[k++], 0, 1) * panelAIR1000.OhAcpVol.Steps));
                     ov.SetPosition(id, v[k++] > 0.5 ? 1 : 0);
                 }
+            for (int u = 0; u < 2; u++)
+            {
+                string p = $"PED_ACP{u + 1}";
+                int ch = (int)Math.Round(v[k++]);
+                ov.SetLight(p + "_CALL_VHF1", ch == 0); ov.SetLight(p + "_CALL_VHF2", ch == 1); ov.SetLight(p + "_CALL_VHF3", ch == 2);
+                ov.SetLight(p + "_VOICE", v[k++] > 0.5);
+            }
         }
 
         /// <summary>Ordre d'un rotatiu de l'ACP cap al FBW. true si l'ha gestionada.</summary>
         private bool TrySendMsfsAcp(string id, string cmd)
         {
+            // tecles de l'ACP (AirlinerCommon.xml del FBW): transmissió VHF1–3 i VOICE (la resta, el FBW no en té)
+            if (id.StartsWith("PED_ACP") && id.Length > 9 && cmd == "PUSH")
+            {
+                int au = id[7] == '1' ? 0 : 1, aid = au + 1;
+                string key = id[9..];
+                int t = key switch { "CALL_VHF1" => 0, "CALL_VHF2" => 1, "CALL_VHF3" => 2, _ => -1 };
+                if (t >= 0)
+                {
+                    // com la cabina 3D: tornar a prémer la tecla triada la deixa sense (4); i el transmissor del pilot / copilot
+                    string ch = $"L:XMLVAR_COM_PANEL{aid}_Transmit_Channel";
+                    string tx = aid == 1 ? "PILOT" : "COPILOT";
+                    SendGenericRpn($"{t} ({ch}) == if{{ 4 (>{ch}) }} els{{ {t} (>{ch}) }} " +
+                                   $"(A:{tx} TRANSMITTER TYPE, Enum) {t} == if{{ 4 (>K:{tx}_TRANSMITTER_SET) }} els{{ {t} (>K:{tx}_TRANSMITTER_SET) }}");
+                    return true;
+                }
+                if (key == "VOICE")
+                {
+                    string s = au == 0 ? "L" : "R";
+                    SendGenericRpn($"(L:XMLVAR_NAV_{s}_VOICE_Switch_Down) ! (>L:XMLVAR_NAV_{s}_VOICE_Switch_Down) " +
+                                   "(L:XMLVAR_NAV_L_VOICE_Switch_Down) (L:XMLVAR_NAV_R_VOICE_Switch_Down) or (>L:XMLVAR_NAV_VOICE_Switch_Down)");
+                    return true;
+                }
+                if (!key.StartsWith("VOL_")) return true;   // (HF, INT, CAB, PA, RESET: el FBW no en té)
+            }
+            if (id.StartsWith("PED_ACP") && id.EndsWith("_INT_RAD")) return true;
             if (!id.StartsWith("PED_ACP") || id.Length < 13 || !id[8..].StartsWith("_VOL_")) return false;
             int u = id[7] == '1' ? 0 : 1;
             string app = id[13..];
@@ -575,6 +624,9 @@ namespace SimConnect3
             if (simconnect == null || !IsA320FBW()) return false;
             if (TrySendMsfsRmp(id, cmd)) return true;
             if (TrySendMsfsAcp(id, cmd)) return true;
+            // ATC: tecles del codi (H:A320_Neo_ATC_BTN_x, com la cabina 3D) i IDENT
+            if (cmd == "PUSH" && id.StartsWith("PED_ATC_KEY_")) { SendGenericRpn($"(>H:A320_Neo_ATC_BTN_{id[12..]})"); return true; }
+            if (cmd == "PUSH" && id == "PED_ATC_IDENT") { SendGenericRpn("0 (>K:XPNDR_IDENT_ON)"); return true; }
             try
             {
                 for (int i = 0; i < MsfsA320Events.Length; i++)
@@ -626,10 +678,11 @@ namespace SimConnect3
                             return true;
                         }
                 // lluminositat de l'ECAM: potenciòmetres 92 (dalt) i 93 (baix), posició 0 … 4 → 0 … 100 %
-                if ((id == "PED_ECAM_UPPER_BRT" || id == "PED_ECAM_LOWER_BRT") && cmd.StartsWith("POS:") && int.TryParse(cmd.AsSpan(4), out int bp))
+                int pot = id switch { "PED_ECAM_UPPER_BRT" => 92, "PED_ECAM_LOWER_BRT" => 93, "PED_FLOOD_LT_MAIN" => 83, "PED_INTEG_LT_MAIN" => 85, "PED_FLOOD_LT_PED" => 76, _ => 0 };
+                if (pot > 0 && cmd.StartsWith("POS:") && int.TryParse(cmd.AsSpan(4), out int bp))
                 {
                     _msPos[id] = bp;
-                    SendGenericRpn($"{Math.Clamp(bp, 0, 4) * 25} {(id == "PED_ECAM_UPPER_BRT" ? 92 : 93)} (>K:2:LIGHT_POTENTIOMETER_SET)");
+                    SendGenericRpn($"{(Math.Clamp(bp, 0, 8) * 12.5).ToString(System.Globalization.CultureInfo.InvariantCulture)} {pot} (>K:2:LIGHT_POTENTIOMETER_SET)");
                     return true;
                 }
                 if (cmd.StartsWith("POS:") && int.TryParse(cmd.AsSpan(4), out int pos))
@@ -834,9 +887,13 @@ namespace SimConnect3
             // a terra) i l'app torna enrere. (La palanca 3D es dona per moguda en quan surt un 5% del seu extrem.)
             // (mesurat en vol: la petició, v[45], salta 0/1 a cada lectura mentre el tren es mou; no es fa servir)
             double gAnim = v[46]; k++;   // (GEAR HANDLE POSITION: tarda uns 5 s, no es fa servir)
-            // lluminositat de l'ECAM (0 … 100 %) → posició del rotatiu de l'app (0 … 4)
-            _msPos["PED_ECAM_UPPER_BRT"] = (int)Math.Round(Math.Clamp(v[k++], 0, 100) / 25);
-            _msPos["PED_ECAM_LOWER_BRT"] = (int)Math.Round(Math.Clamp(v[k++], 0, 100) / 25);
+            // lluminositat de l'ECAM (0 … 100 %) → posició del rotatiu de l'app (0 … 8)
+            _msPos["PED_ECAM_UPPER_BRT"] = (int)Math.Round(Math.Clamp(v[k++], 0, 100) / 12.5);
+            _msPos["PED_ECAM_LOWER_BRT"] = (int)Math.Round(Math.Clamp(v[k++], 0, 100) / 12.5);
+            _msPos["PED_FLOOD_LT_MAIN"] = (int)Math.Round(Math.Clamp(v[k++], 0, 100) / 12.5);
+            _msPos["PED_INTEG_LT_MAIN"] = (int)Math.Round(Math.Clamp(v[k++], 0, 100) / 12.5);
+            _msPos["PED_FLOOD_LT_PED"] = (int)Math.Round(Math.Clamp(v[k++], 0, 100) / 12.5);
+            _msXpdr = XpdrText(v[k++]);
             bool ad = _msGearAnimDown ?? gAnim > 0.5;
             if (ad && gAnim < 0.95) ad = false; else if (!ad && gAnim > 0.05) ad = true;
             _msGearAnimDown = ad;
@@ -855,6 +912,7 @@ namespace SimConnect3
             ApplyMsfsRmp();
             ApplyMsfsAcp();
             if (_msReg != null) ov.SetRegistration(_msReg);
+            if (_msXpdr != null && IsA320FBW()) ov.SetDisplay("PED_ATC_CODE", _msXpdr);
             if (_msFcu != null) ov.SetFcu(_msFcu);
             if (_msAltStep is bool st) ov.SetKnobRing("MIP_FCU_ALT", st);
             foreach (var kv in _msLights) ov.SetLight(kv.Key, kv.Value);
