@@ -18,6 +18,7 @@ namespace panelAIR1000
         /// <summary>(prova, disseny de l'RMP nou) true = es dibuixa l'RMP nou; l'app encara fa servir l'antic.</summary>
         internal static bool RmpV2 = true;   // (Pere 2026-12-01: aprovat, ja és el de l'app)
         internal static bool AcpNew = true;   // (Pere 2026-12-02: ACP nou, fet a partir de la seva captura)
+        internal static bool LowerNew = true;   // (Pere 2026-12-03: part estreta del pedestal refeta a partir de la seva captura del Fenix)
         internal static bool LtNew = true;    // (Pere 2026-12-03: FLOOD LT / INTEG LT / AIDS / DFDR nous, fets a partir de les seves captures)
         internal static bool AtcNew = true;   // (Pere 2026-12-03: ATC / TCAS nou, fet a partir de la seva captura; false = l'antic)
         internal static bool WxNew = true;    // (Pere 2026-12-02: radar nou, fet a partir de la seva captura; false = l'antic)
@@ -750,7 +751,17 @@ namespace panelAIR1000
 
             // ═══════════════ RUD TRIM i PARKING BRK ═══════════════
             Pp(810, 1970, 1145, 2750, Y(2018, 2715), Y(2018, 2715));
-            Wl(822, 2155, 1135, 2155); Wl(822, 2390, 1135, 2390); Wl(822, 2525, 1135, 2525);
+            Wl(822, 2525, 1135, 2525);
+            if (LowerNew)
+            {
+                // RUD TRIM nou (A320LowerParts.cs): pantalla grisa, RESET negre enfonsat i rotatiu de barra amb molla
+                Add(new OhLcdDisplay("PED_RUD_TRIM_DISP", RectangleF.FromLTRB(LwX(815), LwY(212), LwX(937), LwY(280)), RectangleF.FromLTRB(LwX(832), LwY(229), LwX(919), LwY(264)), "L 0.0", 4));
+                Add(new OhLtButton("PED_RUD_TRIM_RESET", LwP(875, 346), 36 * LwL));
+                Add(new OhRudTrimKnob("PED_RUD_TRIM", LwP(1005, 319), 61 * LwL, 33 * LwL, 72 * LwL));   // (barra concèntrica, sense passar la ratlla de sota)
+            }
+            else
+            {
+            Wl(822, 2155, 1135, 2155); Wl(822, 2390, 1135, 2390);
             Seg("PED_RUD_TRIM_DISP", 850 * k, 2194 * k, 116 * k, 66 * k, "L0.0", 3);
             Lb("+/-", 830, 2216, 9f); Lb("20°", 830, 2240, 9f);
             Lb("RUD TRIM", 1044, 2177, 14f);
@@ -761,6 +772,7 @@ namespace panelAIR1000
             rt.SpringCenter = true; rt.MomentaryReturn = 1;
             Lb("RESET", 905, 2297, 10f);
             Round("PED_RUD_TRIM_RESET", 907 * k, 2336 * k, 14f);
+            }
             Lb("PARKING BRK", 910, 2540, 14f); Lb("PULL & TURN", 893, 2564, 10f);
             Lb("OFF", 1033, 2541, 9f);
             // pom de dos nivells calcat per Pere i arc amb ratlletes a OFF i ON (A320ParkBrake.cs)
@@ -773,32 +785,71 @@ namespace panelAIR1000
                                  new[] { "0", "1", "2", "3", "FULL" }, 112 * k, 128 * k));
 
             // ═══════════════ COCKPIT DOOR ═══════════════
-            Pp(272, 2345, 797, 2547, Y(2400), Y(2400));
+            Pp(272, 2345, 797, 2547, LowerNew ? Y(2393) : Y(2400), LowerNew ? Y(2502) : Y(2400));   // (captura: el DZUS de la dreta és a baix)
+            if (LowerNew)
+            {
+                // COCKPIT DOOR nou (captura des de dalt, DrP): vidre fosc FAULT / OPEN, palanca amb femella i guardes (amb molla a NORM) i VIDEO
+                { var a = DrP(82, 132); var b = DrP(166, 218); Add(new OhAnnunciator("PED_COCKPIT_DOOR", RectangleF.FromLTRB(a.X, a.Y, b.X, b.Y), "OPEN", "FAULT") { DarkOff = true, UpperColor = Oh.Amber, LowerColor = Oh.Amber }); }   // (Pere, FBW: OPEN ambre a dalt)
+                Add(new OhDoorSwitch("PED_COCKPIT_DOOR_SW", DrP(262, 170), 48f * 0.698f * k));   // (femella: 48 px de la captura del centre a la punta)
+                Add(new OhLtButton("PED_COCKPIT_DOOR_VIDEO", DrP(500, 174), 36 * LwL));
+                // dues tires i el panell de la impressora
+                Pp(272, 2555, 797, 2581, Y(2568), Y(2568));
+                Pp(272, 2587, 797, 2613, Y(2600), Y(2600));
+                Pp(272, 2620, 797, 2987, Y(2669, 2923), Y(2669, 2923));
+            }
+            else
+            {
             Lb("COCKPIT DOOR", 443, 2384, 14f);
             Add(new OhAnnunciator("PED_COCKPIT_DOOR", R(330, 2437, 392, 2502), "FAULT", "OFF"));
             TogS("PED_COCKPIT_DOOR_SW", 452 * k, 2465 * k, 3, 1, ToggleStyle.Metal, 12f);
             Lb("UNLOCK", 535, 2432, 8.2f); Lb("NORM", 527, 2463, 8.2f); Lb("LOCK", 527, 2494, 8.2f);
             Pp(272, 2555, 800, 2987, Y(2607, 2940), Y(2607, 2940));
+            }
 
             // ═══════════════ GRAVITY GEAR EXTN ═══════════════
             Pp(808, 2755, 1149, 2987);
+            // (captura) el disc és més amunt que el centre de la maneta: el disc i el gir al centre del disc
+            if (LowerNew) Add(new OhGravityGear("PED_GRAVITY_GEAR", LwX(946), LwY(876), 89 * LwL, k) { FenixLook = true, DiscDy = LwY(876) - LwY(843), CrankMode = true, Z = 40 });   // (CrankMode = false: un toc fa les 3 voltes, com abans)
+            else
+            {
             Vt("GEAR", 833, 2862, 11f); Vt("GEAR", 1121, 2862, 11f);
             _silk.Add(new OhArrowArc(976 * k, 2878 * k, 124 * k, 245, 295));
             _silk.Add(new OhArrowArc(976 * k, 2878 * k, 124 * k, 65, 115));
             Add(new OhGravityGear("PED_GRAVITY_GEAR", 976 * k, 2878 * k, 104 * k, k));
+            }
 
             // ═══════════════ part de darrere: barra cromada, safata, SLEW ═══════════════
             Pp(1154, 2345, 1696, 2560, Y(2510), Y(2510));
+            if (!LowerNew)
+            {
             _silk.Add(new OhChromeBar(R(1194, 2352, 1656, 2472)));
             _silk.Add(new OhSlotPlate(R(1196, 2478, 1655, 2546)));
+            }
             Pp(1154, 2565, 1696, 2987, Y(2895), Y(2895));
+            if (LowerNew)
+            {
+                PK("PED_SLEW", 1311, 2948, 56, 42, "SLEW", null, 9f);   // (el pom negre es dibuixa a OhLowerSilk, vist des de dalt)
+            }
+            else
+            {
             _silk.Add(new OhPenBar(R(1205, 2836, 1638, 2864)));
             PK("PED_SLEW", 1290, 2953, 56, 34, "SLEW", null, 9f);
             _silk.Add(new OhBall(1430 * k, 2955 * k, 20 * k));
+            }
 
             // sòcols de la part de baix (estriats)
+            if (LowerNew)
+            {
+                // reposapeus d'alumini estriat i la serigrafia i les peces fixes de tota la part estreta nova
+                _silk.Add(new OhFootrest(R(262, 2995, 880, 3100)));
+                _silk.Add(new OhFootrest(R(1074, 2995, 1695, 3100)));
+                _silk.Add(new OhLowerSilk());
+            }
+            else
+            {
             _silk.Add(new OhRibbed(R(262, 2995, 880, 3100)));
             _silk.Add(new OhRibbed(R(1074, 2995, 1695, 3100)));
+            }
 
             // ═══════════════ cargols que no són DZUS (posicions de la imatge de referència) ═══════════════
             // SWITCHING i panell de tecles de l'ECAM
@@ -816,11 +867,11 @@ namespace panelAIR1000
             ScS(365, 1992, 375, 2297, 767, 2110, 767, 2218);
             // (Pere, 2026-11-28: sense els 2 cargols "+" de sobre i sota del rètol SPEED BRAKE: abans ScP(522, 2070, 522, 2235))
             // COCKPIT DOOR
-            ScS(335, 2375, 583, 2375, 731, 2525);
+            if (!LowerNew) ScS(335, 2375, 583, 2375, 731, 2525);   // (el COCKPIT DOOR nou porta els seus cargols)
             // RUD TRIM / PARK BRK
             ScS(975, 1990, 865, 2410, 1075, 2410, 925, 2722);
             // GRAVITY GEAR: estrelles grans a les quatre cantonades
-            ScX(840, 2780, 1105, 2780, 840, 2945, 1105, 2945);
+            if (!LowerNew) ScX(840, 2780, 1105, 2780, 840, 2945, 1105, 2945);   // (el GRAVITY GEAR nou porta cargols de ranura)
             // FLAPS
             ScP(1183, 2080, 1183, 2220, 1604, 2001, 1603, 2318);
         }
@@ -1586,6 +1637,19 @@ namespace panelAIR1000
         public override void Draw(Graphics g)
         {
             var r = Bounds;
+            if (DarkOff)
+            {
+                // (captura del COCKPIT DOOR, des de dalt) només el vidre quadrat, fosc i blavós, dins el forat de la planxa:
+                // cantell una mica més clar i les llegendes només quan s'encenen
+                using (var gb = new LinearGradientBrush(r, Color.FromArgb(30, 38, 56), Color.FromArgb(12, 16, 26), 70f)) g.FillRectangle(gb, r);
+                using (var pe = new Pen(Color.FromArgb(150, 92, 108, 136), 0.6f)) g.DrawRectangle(pe, r.X + 0.3f, r.Y + 0.3f, r.Width - 0.6f, r.Height - 0.6f);
+                using (var pe = new Pen(Color.FromArgb(70, 120, 140, 170), 0.35f)) g.DrawRectangle(pe, r.X + 2f, r.Y + 2f, r.Width - 4f, r.Height - 4f);
+                var fi = RectangleF.Inflate(r, -r.Width * 0.08f, -r.Height * 0.08f);
+                float hh = fi.Height / 2f, u = Owner.Level(UpperLevel, Test), lo = Owner.Level(LowerLevel, Test);
+                if (u > 0.02f) Oh.Legend(g, new RectangleF(fi.X, fi.Y, fi.Width, hh), Upper, UpperColor, u, false);
+                if (lo > 0.02f) Oh.Legend(g, new RectangleF(fi.X, fi.Y + hh, fi.Width, hh), Lower, LowerColor, lo, true);
+                return;
+            }
             using (var sp = Oh.RoundRect(r, 3f)) Oh.SoftShadow(g, sp, 1f, 1.6f, 2.2f, 110);
             using (var bp = Oh.RoundRect(r, 3f))
             {
@@ -1595,9 +1659,12 @@ namespace panelAIR1000
             var f = RectangleF.Inflate(r, -r.Width * 0.09f, -r.Width * 0.09f);
             using (var fb = new SolidBrush(Color.FromArgb(18, 20, 22))) g.FillRectangle(fb, f);
             float half = f.Height / 2f;
-            Oh.Legend(g, new RectangleF(f.X, f.Y, f.Width, half), Upper, UpperColor, Owner.Level(UpperLevel, Test), false);
-            Oh.Legend(g, new RectangleF(f.X, f.Y + half, f.Width, half), Lower, LowerColor, Owner.Level(LowerLevel, Test), true);
+            float lu = Owner.Level(UpperLevel, Test), ll = Owner.Level(LowerLevel, Test);
+            Oh.Legend(g, new RectangleF(f.X, f.Y, f.Width, half), Upper, UpperColor, lu, false);
+            Oh.Legend(g, new RectangleF(f.X, f.Y + half, f.Width, half), Lower, LowerColor, ll, true);
         }
+        /// <summary>Apagat no es veu cap llegenda (vidre fosc), com al Fenix.</summary>
+        public bool DarkOff;
     }
 
     /// <summary>ENG MASTER: palanca quadrada fosca amb "ENG 1/2" que s'aixeca (ON) o s'abaixa (OFF) dins el seu sòcol.</summary>
@@ -2206,7 +2273,7 @@ namespace panelAIR1000
     /// GRAVITY GEAR EXTN: disc fosc amb la placa vermella i, a sota, la maneta negra en T. Tocar-la la fa girar tres voltes
     /// (PULL &amp; TURN) i, tornant-la a tocar, tres voltes enrere.
     /// </summary>
-    internal sealed class OhGravityGear : OhElement
+    internal sealed class OhGravityGear : OhElement, IOhSetIndex
     {
         readonly float _cx, _cy, _r, _k; public bool Extended; float _rot;
         public OhGravityGear(string id, float cx, float cy, float r, float k)
@@ -2216,16 +2283,341 @@ namespace panelAIR1000
         }
         public override bool HitTest(PointF p)
         {
+            if (CrankMode && _fold > 0.5f) return CrankHit(p);
             float dx = p.X - _cx, dy = p.Y - _cy;
             return dx * dx + dy * dy <= _r * _r * 1.1f || (Math.Abs(dx) < 100 * _k && p.Y > _cy && p.Y < 3200 * _k);
         }
-        public override IEnumerable<RectangleF> HitAreas { get { yield return new RectangleF(_cx - _r, _cy - _r, _r * 2, 3200 * _k - (_cy - _r)); } }
-        public override int State => Extended ? 1 : 0;
-        public override bool Animating => Math.Abs(_rot - (Extended ? 1080 : 0)) > 0.1f;
-        public override void Tick(float dt) => _rot = Approach(_rot, Extended ? 1080 : 0, dt * 900f);
-        public override void Tap(PointF p) { Extended = !Extended; Owner.RaiseCommand(Id, Extended ? "DOWN" : "UP"); Changed(); }
+        public override IEnumerable<RectangleF> HitAreas
+        {
+            get
+            {
+                if (CrankMode && Deployed)
+                {
+                    // manovella fora: − (gira enrere) a l'esquerra, + (gira endavant) a la dreta, i el pom (guardar-la)
+                    float a = CrankZone, py = _cy - _discDy;
+                    yield return new RectangleF(_cx - 2 * a, py - a, 2 * a, 2 * a);
+                    yield return new RectangleF(_cx, py - a, 2 * a, 2 * a);
+                    var kc = KnobCenter(_crankRot); float kr = KnobR * U;
+                    yield return new RectangleF(kc.X - kr, kc.Y - kr, kr * 2, kr * 2);
+                    yield break;
+                }
+                yield return new RectangleF(_cx - _r, _cy - _r, _r * 2, 3200 * _k - (_cy - _r));
+            }
+        }
+        public override int ZoneSign(int index) => CrankMode && Deployed ? (index == 0 ? -1 : index == 1 ? 1 : 0) : 0;
+        public override int State => CrankMode ? (Deployed ? 1000 : 0) + (int)Math.Round(Turns * 100) : Extended ? 1 : 0;
+        public override bool Animating => CrankMode
+            ? Math.Abs(_fold - (Deployed ? 1 : 0)) > 0.001f || Math.Abs(_crankRot - Turns * 360f) > 0.1f || _rpDir != 0
+            : Math.Abs(_rot - (Extended ? 1080 : 0)) > 0.1f;
+        public override RectangleF DirtyBounds
+        {
+            get
+            {
+                if (!CrankMode) return base.DirtyBounds;
+                // la manovella escombra un cercle al voltant del disc (fins al pom)
+                float R = (KnobY + 88) * U, py = _cy - _discDy;
+                return RectangleF.Union(base.DirtyBounds, RectangleF.FromLTRB(_cx - R, py - R, _cx + R, py + R));
+            }
+        }
+        public override void Tick(float dt)
+        {
+            if (!CrankMode) { _rot = Approach(_rot, Extended ? 1080 : 0, dt * 900f); return; }
+            RepeatTick();
+            _fold = Approach(_fold, Deployed ? 1 : 0, dt * 2.5f);
+            if ((_fold < 0.5f) != _overStowed) { _overStowed = _fold < 0.5f; Owner.RefreshOverlayRegion(); }
+            _crankRot = Approach(_crankRot, Turns * 360f, dt * 720f);
+        }
+        public override void Tap(PointF p)
+        {
+            if (!CrankMode) { Extended = !Extended; Owner.RaiseCommand(Id, Extended ? "DOWN" : "UP"); Changed(); return; }
+            if (!Deployed)
+            {
+                // (captura 215) en prémer, la maneta es tomba 90° i surt la manovella
+                Deployed = true; _local.Restart();
+                Owner.RaiseCommand(Id, "HANDLE:1"); Changed();
+                return;
+            }
+            if (_rpSkip) { _rpSkip = false; return; }   // ja ha anat girant mentre es mantenia el dit
+            // el pom: només es pot tornar a guardar amb la manovella a un extrem (0 o 3 voltes)
+            var kc = KnobCenter(_crankRot); float kr = KnobR * U, kx = p.X - kc.X, ky = p.Y - kc.Y;
+            bool atEnd = Turns < 0.001f || Turns > MaxTurns - 0.001f;
+            if (kx * kx + ky * ky <= kr * kr * 1.2f && atEnd)
+            {
+                Deployed = false; _local.Restart();
+                Owner.RaiseCommand(Id, "HANDLE:0"); Changed();
+                return;
+            }
+            Step(p.X < _cx ? -1 : 1);
+        }
+
+        // ─── Manovella (Pere 2026-12-03, captura 215) ───
+        /// <summary>
+        /// true: en prémer, la maneta es tomba 90° i surt la manovella negra, que gira al voltant del centre del disc
+        /// (3 voltes = tren estès); tornant a prémer el pom amb la manovella a un extrem (0 o 3 voltes) torna a l'aspecte
+        /// guardat. false = comportament anterior (un toc fa les 3 voltes de cop).
+        /// </summary>
+        public bool CrankMode;
+        public bool Deployed;
+        /// <summary>Voltes de la manovella (0 … 3; en el sentit de les agulles = estendre).</summary>
+        public float Turns;
+        public const float MaxTurns = 3f;
+        const float TurnStep = 0.125f;   // (8 passos per volta)
+        /// <summary>Distància del centre del disc al pom i radi del pom, en px de la captura 215 (allà 404 i 60). (Pere
+        /// 2026-12-03) res de la manovella pot sortir per sota del marc del pedestal (taparia les tecles del panell
+        /// principal): el pom queda just a sobre de la vora de baix. (Abans:
+        /// el pom on hi havia el bolet, KnobY 320.)</summary>
+        const float KnobY = 226f, KnobR = 52f;
+        float _fold, _crankRot;
+        bool _overStowed = true;   // (forma de la capa: amb el bolet o sense)
+        /// <summary>
+        /// Part que surt per sota del marc del pedestal (unitats del panell): amb la maneta guardada, la silueta del bolet
+        /// (i la seva ombra); amb la manovella fora, res.
+        /// </summary>
+        public PointF[][] Overhang()
+        {
+            if (_fold >= 0.5f) return Array.Empty<PointF[]>();
+            float k = _k, cx = 976f, y0 = 3093f, s = 0.564f;
+            PointF[] Poly(float dx, float dy) => new (float x, float y)[]
+            {
+                (42, 0), (185, 0), (185, 45), (227, 104), (227, 114), (190, 142), (160, 151), (67, 151), (40, 142), (0, 114), (0, 104), (42, 45)
+            }.Select(q => new PointF((cx + (q.x - 113.5f) * s) * k + dx, (y0 + q.y * s) * k + dy)).ToArray();
+            return new[] { Poly(0, 0), Poly(2.5f, 4.5f) };   // (+ l'ombra, desplaçada)
+        }
+        readonly System.Diagnostics.Stopwatch _local = new();   // (darrer canvi fet a l'app: les lectures endarrerides no el desfan)
+        float U => 0.910f * _k;          // 1 px de la captura 215 en unitats del panell
+        float CrankZone => 125 * U;      // mig costat de les zones quadrades − / +
+        PointF KnobCenter(float rotDeg)
+        {
+            double a = rotDeg * Math.PI / 180;
+            float x = 4 * U, y = KnobY * U, py = _cy - _discDy;
+            return new PointF(_cx + (float)(x * Math.Cos(a) - y * Math.Sin(a)), py + (float)(x * Math.Sin(a) + y * Math.Cos(a)));
+        }
+        bool CrankHit(PointF p)
+        {
+            float a = CrankZone, py = _cy - _discDy;
+            if (Math.Abs(p.X - _cx) <= 2 * a && Math.Abs(p.Y - py) <= a) return true;
+            // la manovella girada (cos + braç + pom)
+            double r = -_crankRot * Math.PI / 180;
+            float dx = p.X - _cx, dy = p.Y - py;
+            float lx = (float)(dx * Math.Cos(r) - dy * Math.Sin(r)) / U, ly = (float)(dx * Math.Sin(r) + dy * Math.Cos(r)) / U;
+            if (lx >= -120 && lx <= 120 && ly >= -190 && ly <= 158) return true;
+            if (lx >= -57 && lx <= 66 && ly >= 150 && ly <= KnobY + KnobR + 4) return true;
+            float kx = lx - 4, ky = ly - KnobY;
+            return kx * kx + ky * ky <= (KnobR + 6) * (KnobR + 6);
+        }
+        void Step(int dir)
+        {
+            float nt = Math.Clamp((float)Math.Round((Turns + dir * TurnStep) / TurnStep) * TurnStep, 0, MaxTurns);
+            if (Math.Abs(nt - Turns) < 0.0001f) return;
+            Turns = nt; _local.Restart();
+            Owner.RaiseCommand(Id, "TURNS:" + Turns.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
+            Changed();
+        }
+        // mantenint el dit a − / + més de 0,6 s: passos seguits, 10 per segon (com els poms del FCU)
+        static readonly System.Diagnostics.Stopwatch s_rpClock = System.Diagnostics.Stopwatch.StartNew();
+        int _rpDir, _rpDone; bool _rpSkip; double _rpStart;
+        public override void PressStart(PointF p)
+        {
+            _rpDir = 0;
+            if (!CrankMode || !Deployed || !HitTest(p)) return;
+            var kc = KnobCenter(_crankRot); float kx = p.X - kc.X, ky = p.Y - kc.Y, kr = KnobR * U;
+            if (kx * kx + ky * ky <= kr * kr * 1.2f && (Turns < 0.001f || Turns > MaxTurns - 0.001f)) return;   // (el pom guarda)
+            _rpDir = p.X < _cx ? -1 : 1; _rpStart = s_rpClock.Elapsed.TotalSeconds; _rpDone = 0; _rpSkip = false;
+        }
+        public override void PressEnd() { if (_rpDone > 0) _rpSkip = true; _rpDir = 0; }
+        void RepeatTick()
+        {
+            if (_rpDir == 0) return;
+            double t = s_rpClock.Elapsed.TotalSeconds - _rpStart - 0.6;
+            if (t < 0) return;
+            int due = 1 + (int)Math.Floor(t * 10);
+            while (_rpDone < due) { _rpDone++; Step(_rpDir); }
+        }
+        /// <summary>Manovella llegida del simulador (fora o guardada, voltes). true si canvia.</summary>
+        public bool SetCrank(bool deployed, float turns)
+        {
+            if (!CrankMode) { bool ext = turns >= MaxTurns - 0.05f; if (Extended == ext) return false; Extended = ext; return true; }
+            if (_local.IsRunning && _local.ElapsedMilliseconds < 800) return false;
+            turns = Math.Clamp(turns, 0, MaxTurns);
+            if (Deployed == deployed && Math.Abs(Turns - turns) < 0.004f) return false;
+            Deployed = deployed; Turns = turns;
+            return true;
+        }
+        /// <summary>Posició llegida del simulador (1 = estesa); true si canvia. (Amb la manovella, mana SetCrank.)</summary>
+        public bool SetIndex(int i) { if (CrankMode) return false; bool v = i == 1; if (Extended == v) return false; Extended = v; return true; }
+        /// <summary>(Pere 2026-12-03) aspecte de la captura del Fenix: disc metàl·lic, maneta granat, ranura fosca amb la
+        /// tira de llautó entre els reposapeus i el pom vermell a baix.</summary>
+        public bool FenixLook;
+        /// <summary>
+        /// (Pere 2026-12-03, captura de detall 227 × 163 px) pom vermell de baix de tot, de cara: tija fosca amb una cara
+        /// clara, s'eixampla en diagonal fins a la vora ampla, cara de dalt més clara (violeta), i a baix la part il·luminada
+        /// (salmó) amb els caires aixamfranats i la base corba. 1 px de la captura = 0,564 px de referència.
+        /// </summary>
+        void DrawRedKnob(Graphics g)
+        {
+            float k = _k, cx = 976f, y0 = 3093f, s = 0.564f;
+            PointF P(float px, float py) => new((cx + (px - 113.5f) * s) * k, (y0 + py * s) * k);
+            RectangleF RR(float x0, float yA, float x1, float yB) { var a = P(x0, yA); var b = P(x1, yB); return RectangleF.FromLTRB(a.X, a.Y, b.X, b.Y); }
+            // cos: de la tija s'eixampla fins a la vora i baixa aixamfranat fins a la base corba
+            using var body = new GraphicsPath();
+            body.AddLine(P(42, 45), P(185, 45));
+            body.AddLine(P(185, 45), P(227, 104));
+            body.AddLine(P(227, 104), P(227, 114));
+            body.AddLine(P(227, 114), P(190, 142));
+            body.AddBezier(P(190, 142), P(160, 151), P(67, 151), P(40, 142));
+            body.AddLine(P(40, 142), P(0, 114));
+            body.AddLine(P(0, 114), P(0, 104));
+            body.CloseFigure();
+            Oh.SoftShadow(g, body, 1.2f, 2.2f, 3f, 150);
+            var bb = RR(0, 45, 227, 151);
+            using (var b = new LinearGradientBrush(new RectangleF(bb.X, bb.Y - 0.1f, bb.Width, bb.Height + 0.2f), Color.Black, Color.Black, 90f)
+            { InterpolationColors = new ColorBlend { Colors = new[] { Color.FromArgb(104, 30, 40), Color.FromArgb(150, 56, 68), Color.FromArgb(176, 84, 92), Color.FromArgb(214, 136, 130), Color.FromArgb(196, 112, 110), Color.FromArgb(170, 86, 90) }, Positions = new[] { 0f, 0.42f, 0.56f, 0.66f, 0.88f, 1f } } })
+                g.FillPath(b, body);
+            // cara de dalt de la vora (violeta clar) amb el cantell de baix més clar
+            var face = RR(35, 73, 197, 106);
+            using (var fp = Oh.RoundRect(face, face.Height * 0.25f))
+            {
+                using (var fb = new LinearGradientBrush(new RectangleF(face.X, face.Y - 0.1f, face.Width, face.Height + 0.2f), Color.FromArgb(132, 70, 96), Color.FromArgb(156, 98, 128), 90f)) g.FillPath(fb, fp);
+                using var pe = new Pen(Color.FromArgb(150, 176, 160, 210), 0.5f); g.DrawLine(pe, face.X + 2, face.Bottom - 0.3f, face.Right - 2, face.Bottom - 0.3f);
+            }
+            // reflex de la vora baixa (aixamfranat) i la línia corba de la base
+            using (var pe = new Pen(Color.FromArgb(170, 236, 186, 160), 0.55f))
+            {
+                g.DrawLine(pe, P(2, 116), P(42, 143));
+                g.DrawLine(pe, P(225, 116), P(188, 143));
+                using var arc = new GraphicsPath(); arc.AddBezier(P(48, 140), P(80, 134), P(150, 134), P(182, 140)); g.DrawPath(pe, arc);
+            }
+            using (var pe = new Pen(Color.FromArgb(170, 40, 8, 14), 0.5f)) g.DrawPath(pe, body);
+            // tija (sota el llautó) amb la seva cara clara
+            var stem = RR(42, 0, 185, 46);
+            using (var sb = new LinearGradientBrush(new RectangleF(stem.X - 0.1f, stem.Y, stem.Width + 0.2f, stem.Height), Color.FromArgb(92, 26, 36), Color.FromArgb(120, 36, 46), 0f)) g.FillRectangle(sb, stem);
+            var sf = RR(63, 0, 162, 38);
+            using (var sp = Oh.RoundRect(sf, 1.2f))
+            using (var sb = new SolidBrush(Color.FromArgb(120, 150, 110, 140))) g.FillPath(sb, sp);
+        }
+        float _discDy;
+        /// <summary>Quant més amunt que el centre de la maneta és el centre del disc (el gir es fa al centre del disc).</summary>
+        public float DiscDy { get => _discDy; set { _discDy = value; Bounds = RectangleF.FromLTRB(_cx - _r * 1.05f, _cy - value - _r * 1.05f, _cx + _r * 1.05f, 3205 * _k); } }
+        void DrawFenix(Graphics g)
+        {
+            float k = _k, dcy = _cy - _discDy;
+            var o = new RectangleF(_cx - _r, dcy - _r, _r * 2, _r * 2);
+            // disc metàl·lic gris blavós, pla (el forat fosc del voltant el dibuixa la serigrafia)
+            using (var db = new LinearGradientBrush(o, Color.FromArgb(150, 166, 188), Color.FromArgb(92, 106, 126), 60f)) g.FillEllipse(db, o);
+            using (var pe = new Pen(Color.FromArgb(160, 210, 220, 232), 0.6f)) g.DrawArc(pe, RectangleF.Inflate(o, -0.5f, -0.5f), 200, 120);
+            using (var pe = new Pen(Color.FromArgb(160, 20, 24, 32), 0.5f)) g.DrawEllipse(pe, o);
+            // ranura fosca cap avall i la tira de llautó entre els reposapeus
+            var slot = RectangleF.FromLTRB(_cx - 47 * k, dcy, _cx + 47 * k, 3093 * k);
+            using (var sb = new LinearGradientBrush(new RectangleF(slot.X - 0.1f, slot.Y, slot.Width + 0.2f, slot.Height), Color.FromArgb(8, 10, 14), Color.FromArgb(30, 34, 42), 0f)) g.FillRectangle(sb, slot);
+            var brass = RectangleF.FromLTRB(882 * k, 3059 * k, 1074 * k, 3093 * k);
+            using (var bb = new LinearGradientBrush(brass, Color.FromArgb(150, 132, 84), Color.FromArgb(92, 80, 50), 90f)) g.FillRectangle(bb, brass);
+            using (var bb = new SolidBrush(Color.FromArgb(14, 16, 20))) g.FillRectangle(bb, RectangleF.FromLTRB(882 * k, 3020 * k, 1074 * k, 3059 * k));
+            if (CrankMode)
+            {
+                // (captura 215) primera meitat: la maneta es tomba (s'aprima); segona: surt la manovella
+                if (_fold < 0.5f) { DrawRedKnob(g); DrawPlate(g, dcy, 0, 1 - 2 * _fold); }
+                else
+                {
+                    // (res de la manovella per sota del marc del pedestal: allà hi ha el panell principal)
+                    var cs = g.Save();
+                    g.IntersectClip(RectangleF.FromLTRB(-100000, -100000, 100000, 3100 * k + 14));
+                    DrawCrank(g, dcy, 2 * _fold - 1);
+                    g.Restore(cs);
+                }
+                return;
+            }
+            DrawRedKnob(g);
+            DrawPlate(g, dcy, _rot, 1);
+        }
+        /// <summary>Manovella negra de la captura 215 vista des de dalt: cos ample amb el requadre del centre (on gira),
+        /// braç cap avall i pom vermell rodó; sy = 0 … 1 mentre surt (es tomba 90°).</summary>
+        void DrawCrank(Graphics g, float py, float sy)
+        {
+            if (sy < 0.02f) return;
+            float u = U;
+            using var m = new Matrix();
+            m.Translate(_cx, py); m.Rotate(_crankRot); m.Scale(1, sy);
+            GraphicsPath Loc(Action<GraphicsPath> add) { var gp = new GraphicsPath(); add(gp); gp.Transform(m); return gp; }
+            RectangleF L(float x0, float y0, float x1, float y1) => RectangleF.FromLTRB(x0 * u, y0 * u, x1 * u, y1 * u);
+            // silueta: cos ample + braç (una sola peça)
+            using var shape = Loc(gp =>
+            {
+                gp.FillMode = FillMode.Winding;
+                using (var a = Oh.RoundRect(L(-117, -186, 117, 156), 12 * u)) gp.AddPath(a, false);
+                using (var b = Oh.RoundRect(L(-53, 140, 62, KnobY + KnobR + 2), 14 * u)) gp.AddPath(b, false);
+            });
+            Oh.SoftShadow(g, shape, 2.2f, 4.5f, 5f, 175);
+            var bb = shape.GetBounds();
+            using (var b = new LinearGradientBrush(RectangleF.Inflate(bb, 1, 1), Color.FromArgb(40, 45, 56), Color.FromArgb(12, 13, 19), 65f)) g.FillPath(b, shape);
+            // cap de dalt arrodonit (més clar a la captura) i cantell esquerre del braç
+            using (var top = Loc(gp => { using var a = Oh.RoundRect(L(-117, -186, 117, -168), 9 * u); gp.AddPath(a, false); }))
+            using (var tb = new SolidBrush(Color.FromArgb(45, 120, 134, 156))) g.FillPath(tb, top);
+            using (var pe = new Pen(Color.FromArgb(150, 78, 86, 102), 0.6f)) g.DrawPath(pe, shape);
+            using (var edge = Loc(gp => gp.AddLine(-51 * u, 160 * u, -51 * u, (KnobY + KnobR) * u)))
+            using (var pe = new Pen(Color.FromArgb(90, 120, 132, 150), 0.7f)) g.DrawPath(pe, edge);
+            // requadre del centre (eix de gir): ranura fosca amb el cantell clar
+            using (var box = Loc(gp => gp.AddRectangle(L(-55, -89, 55, 89))))
+            {
+                using (var pe = new Pen(Color.FromArgb(230, 3, 4, 7), 1.1f)) g.DrawPath(pe, box);
+            }
+            using (var box2 = Loc(gp => gp.AddRectangle(L(-52, -86, 52, 86))))
+            using (var pe = new Pen(Color.FromArgb(110, 70, 78, 94), 0.5f)) g.DrawPath(pe, box2);
+            // pom vermell rodó, de dalt (concèntric): vora fosca, cara bombada i reflex a dalt a l'esquerra
+            var kps = new[] { new PointF(4 * u, KnobY * u) }; m.TransformPoints(kps);
+            var kc = kps[0];
+            float kr = KnobR * u * (0.35f + 0.65f * sy);
+            var ko = new RectangleF(kc.X - kr, kc.Y - kr, kr * 2, kr * 2);
+            using (var kp = new GraphicsPath()) { kp.AddEllipse(ko); Oh.SoftShadow(g, kp, 1.6f, 3f, 3.5f, 160); }
+            using (var rb = new SolidBrush(Color.FromArgb(98, 30, 46))) g.FillEllipse(rb, ko);
+            var face = RectangleF.Inflate(ko, -kr * 0.1f, -kr * 0.1f);
+            using (var fp = new GraphicsPath())
+            {
+                fp.AddEllipse(face);
+                using var pb = new PathGradientBrush(fp) { CenterColor = Color.FromArgb(198, 98, 118), SurroundColors = new[] { Color.FromArgb(146, 58, 80) }, CenterPoint = new PointF(kc.X - kr * 0.15f, kc.Y - kr * 0.2f) };
+                g.FillPath(pb, fp);
+            }
+            using (var pe = new Pen(Color.FromArgb(200, 236, 178, 200), Math.Max(0.6f, kr * 0.07f))) g.DrawArc(pe, RectangleF.Inflate(ko, -kr * 0.06f, -kr * 0.06f), 200, 110);
+            using (var pe = new Pen(Color.FromArgb(160, 60, 14, 26), 0.6f)) g.DrawEllipse(pe, ko);
+            // (captura) cara de dalt plana: un cercle concèntric una mica més fosc a baix a la dreta
+            var inner = RectangleF.Inflate(ko, -kr * 0.3f, -kr * 0.3f);
+            using (var pe = new Pen(Color.FromArgb(120, 110, 40, 60), Math.Max(0.5f, kr * 0.04f))) g.DrawArc(pe, inner, 330, 180);
+            using (var pe = new Pen(Color.FromArgb(90, 236, 190, 210), Math.Max(0.4f, kr * 0.03f))) g.DrawArc(pe, inner, 150, 180);
+        }
+        /// <summary>Maneta granat amb el marc fosc (gira amb el disc, al voltant del centre del disc); sy &lt; 1 mentre es tomba.</summary>
+        void DrawPlate(Graphics g, float dcy, float rot, float sy)
+        {
+            float k = _k;
+            if (sy < 0.02f) return;
+            var st = g.Save();
+            g.TranslateTransform(_cx, dcy);
+            g.RotateTransform(rot);
+            g.TranslateTransform(0, _discDy);
+            if (sy < 1) g.ScaleTransform(1, sy);
+            var frame = RectangleF.FromLTRB(-49 * k, -82 * k, 49 * k, 137 * k);
+            using (var fp = Oh.RoundRect(frame, 4 * k))
+            {
+                Oh.SoftShadow(g, fp, 1.5f, 2.5f, 3f, 150);
+                using (var fb = new SolidBrush(Color.FromArgb(24, 26, 32))) g.FillPath(fb, fp);
+            }
+            var plate = RectangleF.Inflate(frame, -6 * k, -6 * k);
+            using (var pp = Oh.RoundRect(plate, 3 * k))
+            {
+                using (var b = new LinearGradientBrush(plate, Color.FromArgb(132, 36, 44), Color.FromArgb(96, 22, 30), 90f)) g.FillPath(b, pp);
+                using var pe = new Pen(Color.FromArgb(160, 200, 150, 156), 0.5f); g.DrawPath(pe, pp);
+            }
+            // (captura) lletres gruixudes que omplen l'amplada de la placa
+            var tc = Color.FromArgb(226, 206, 212);
+            Oh.Text(g, "GRAVITY", 0, -49 * k, 10f, tc, true);
+            Oh.Text(g, "GEAR", 0, -16 * k, 14.5f, tc, true);
+            Oh.Text(g, "EXTN", 0, 9 * k, 14.5f, tc, true);
+            Oh.Text(g, "PULL", 0, 71 * k, 10.5f, tc, true);
+            Oh.Text(g, "&", 0, 86 * k, 10.5f, tc, true);
+            Oh.Text(g, "TURN", 0, 103 * k, 10.5f, tc, true);
+            g.Restore(st);
+        }
         public override void Draw(Graphics g)
         {
+            if (FenixLook) { DrawFenix(g); return; }
             float k = _k;
             // disc fosc amb vora grisa
             var o = new RectangleF(_cx - _r, _cy - _r, _r * 2, _r * 2);

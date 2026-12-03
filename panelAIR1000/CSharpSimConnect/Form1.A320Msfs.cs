@@ -169,10 +169,36 @@ namespace SimConnect3
             ("LIGHT POTENTIOMETER:92", "Percent"), ("LIGHT POTENTIOMETER:93", "Percent"),   // lluminositat ECAM de dalt / de baix
             ("LIGHT POTENTIOMETER:83", "Percent"), ("LIGHT POTENTIOMETER:85", "Percent"), ("LIGHT POTENTIOMETER:76", "Percent"),   // FLOOD LT MAIN, INTEG LT, FLOOD LT PED
             ("TRANSPONDER CODE:1", "Bco16"),   // codi ATC
+            ("L:A32NX_COCKPIT_DOOR_LOCKED", "Number"),
+            // RUD TRIM com la pantalla del FBW (RTPI/rtpi.js): paraula ARINC del FAC 2 si el bit 13 de la seva paraula discreta 2
+            // ho diu, si no la del FAC 1; en blanc sense DC 2 o amb la paraula en FAILURE WARNING; "T 88.8" amb ANN LT TEST
+            ("L:A32NX_FAC_1_RUDDER_TRIM_POS", "Number"), ("L:A32NX_FAC_2_RUDDER_TRIM_POS", "Number"), ("L:A32NX_FAC_2_DISCRETE_WORD_2", "Number"),
+            ("L:A32NX_ELEC_DC_2_BUS_IS_POWERED", "Number"), ("L:A32NX_OVHD_INTLT_ANN", "Number"),
+            ("L:A32NX_GRAVITYGEAR_ROTATIONS", "Number"), ("L:A32NX_GRAVITYGEAR_TURNED", "Number"),   // GRAVITY GEAR (voltes, manovella fora)
         };
 
         // lectura: pantalla + llums + selectors + variables de simulació, tot en un sol bloc de nombres
-        const int MsfsA320ReadCount = 49 + 31 + 23 + 12;
+        const int MsfsA320ReadCount = 49 + 31 + 23 + 20;
+
+        /// <summary>Paraula ARINC 429 del FBW (LVAR = SSM × 2^32 + bits del float32) → (SSM, valor).</summary>
+        static (int ssm, float val) FbwArinc(double raw)
+        {
+            if (!(raw >= 0) || raw >= 17179869184.0) return (0, 0);
+            long w = (long)raw;
+            return ((int)((w >> 32) & 3), BitConverter.Int32BitsToSingle((int)(uint)(w & 0xFFFFFFFF)));
+        }
+
+        /// <summary>Text de la pantalla del RUD TRIM del FBW (rtpi.js): positiu = L.</summary>
+        static string FbwRudText(double fac1, double fac2, double disc2, bool dc2, bool annTest)
+        {
+            if (!dc2) return "";
+            var (ds, dv) = FbwArinc(disc2);
+            bool useFac2 = ds == 3 && (((long)Math.Round(dv) >> 12) & 1) == 1;
+            var (ssm, val) = FbwArinc(useFac2 ? fac2 : fac1);
+            if (ssm == 0) return "";
+            if (annTest) return "T88.8";
+            return RudText(-val);   // (RudText: negatiu = L)
+        }
 
         /// <summary>
         /// DATE del rellotge al FBW: el FBW canvia entre hora i data a cada ordre i no té cap LVAR que ho digui. L'app envia
@@ -382,9 +408,12 @@ namespace SimConnect3
             ("L:A32NX_RMP_L_SAVED_STANDBY_FREQUENCY_VOR", "Number"), ("L:A32NX_RMP_L_SAVED_STANDBY_FREQUENCY_ILS", "Number"), ("L:A32NX_RMP_L_SAVED_STANDBY_FREQUENCY_ADF", "Number"),
             ("L:A32NX_RMP_R_SAVED_ACTIVE_FREQUENCY_VOR", "Number"), ("L:A32NX_RMP_R_SAVED_ACTIVE_FREQUENCY_ILS", "Number"), ("L:A32NX_RMP_R_SAVED_ACTIVE_FREQUENCY_ADF", "Number"),
             ("L:A32NX_RMP_R_SAVED_STANDBY_FREQUENCY_VOR", "Number"), ("L:A32NX_RMP_R_SAVED_STANDBY_FREQUENCY_ILS", "Number"), ("L:A32NX_RMP_R_SAVED_STANDBY_FREQUENCY_ADF", "Number"),
+            // 29-30 corrent de cada RMP (rmp.js: L = DC ESS, R = DC 2). Sense corrent la pantalla del FBW es desmunta i, en
+            // tornar, surt a la vista VHF: l'app ho ha de seguir igual
+            ("L:A32NX_ELEC_DC_ESS_BUS_IS_POWERED", "Number"), ("L:A32NX_ELEC_DC_2_BUS_IS_POWERED", "Number"),
         };
         [StructLayout(LayoutKind.Sequential, Pack = 1)]
-        struct MsfsRmpStruct { [MarshalAs(UnmanagedType.ByValArray, SizeConst = 29)] public double[] v; }
+        struct MsfsRmpStruct { [MarshalAs(UnmanagedType.ByValArray, SizeConst = 31)] public double[] v; }
         private double[]? _msRmp;
         // (com el FBW) la vista de navegació només s'activa quan es tria VOR / ILS / GLS / MLS / ADF amb l'RMP engegat; en
         // apagar-lo i tornar-lo a engegar torna a la vista VHF amb el mode de navegació desat, i mostra "dAtA" a les dues pantalles
@@ -457,6 +486,11 @@ namespace SimConnect3
         }
 
         private string? _msXpdr;   // codi ATC llegit del FBW
+        private string? _msRud;    // pantalla del RUD TRIM
+        private int? _msGrav;      // manovella del GRAVITY GEAR (fora ? 1000 : 0) + voltes × 100
+        private float? _msGravSent; // (darreres voltes enviades des de l'app)
+        private System.Windows.Forms.Timer? _msRudTimer; private int _msRudDir, _msRudSent;
+        private readonly System.Diagnostics.Stopwatch _msRudClock = new();
 
         private void OnMsfsAcp(double[] v) { _msAcp = v; ApplyMsfsAcp(); }
 
@@ -534,8 +568,9 @@ namespace SimConnect3
             for (int u = 0; u < 2; u++)
             {
                 string p = "PED_RMP" + (u + 1), s = u == 0 ? "L" : "R";
-                int mode = u == 0 ? modeL : modeR; bool nav = v[u * 3 + 1] > 0.5, on = v[u * 3 + 2] > 0.5;
-                ov.SetPosition(p + "_ON_OFF", on ? 0 : 1);   // app 0 = ON (amunt)
+                int mode = u == 0 ? modeL : modeR; bool nav = v[u * 3 + 1] > 0.5, sw = v[u * 3 + 2] > 0.5;
+                bool on = sw && v.Length > 30 && v[29 + u] > 0.5;   // pantalla i llums: interruptor ON i corrent (com el FBW)
+                ov.SetPosition(p + "_ON_OFF", sw ? 0 : 1);   // app 0 = ON (amunt)
                 ov.SetPosition(p + "_NAV_GUARD", v[15 + u] > 0.5 ? 1 : 0);   // tapa del NAV
                 ov.SetKeyHidden(p + "_LOAD", false);                        // LOAD: només el FBW
                 ov.SetKeyLabel(p + "_ADF", "MLS"); ov.SetKeyLabel(p + "_BFO", "ADF");   // rètols del FBW
@@ -627,6 +662,53 @@ namespace SimConnect3
             // ATC: tecles del codi (H:A320_Neo_ATC_BTN_x, com la cabina 3D) i IDENT
             if (cmd == "PUSH" && id.StartsWith("PED_ATC_KEY_")) { SendGenericRpn($"(>H:A320_Neo_ATC_BTN_{id[12..]})"); return true; }
             if (cmd == "PUSH" && id == "PED_ATC_IDENT") { SendGenericRpn("0 (>K:XPNDR_IDENT_ON)"); return true; }
+            // porta de la cabina (A32NX_SWITCH_DOORPANEL_LOCK): UNLOCK obre, LOCK tanca; VIDEO es canvia
+            if (id == "PED_COCKPIT_DOOR_SW" && cmd.StartsWith("POS:")) { if (cmd == "POS:0") SendGenericRpn("0 (>L:A32NX_COCKPIT_DOOR_LOCKED)"); else if (cmd == "POS:2") SendGenericRpn("1 (>L:A32NX_COCKPIT_DOOR_LOCKED)"); return true; }
+            if (id == "PED_COCKPIT_DOOR_VIDEO" && cmd == "PUSH") { SendGenericRpn("(L:PUSH_DOORPANEL_VIDEO) ! (>L:PUSH_DOORPANEL_VIDEO)"); return true; }
+            // RUD TRIM (FBW_HANDLING_Knob_RudderTrim_Template): mentre és a L / R, RUDDER_TRIM_LEFT / RIGHT repetit; RESET
+            if (id == "PED_RUD_TRIM" && cmd.StartsWith("POS:") && int.TryParse(cmd.AsSpan(4), out int rp))
+            {
+                _msRudDir = rp == 0 ? -1 : rp == 2 ? 1 : 0;
+                SendGenericRpn($"{Math.Clamp(rp, 0, 2)} (>L:XMLVAR_RudderTrim)");
+                // un toc = 0,1° (Pere): dos esdeveniments (0 i 60 ms; abans en sortien ~6, 0,3°); mantenint-lo més de 0,5 s,
+                // seguits cada 60 ms
+                if (_msRudTimer == null)
+                {
+                    _msRudTimer = new System.Windows.Forms.Timer { Interval = 60 };
+                    _msRudTimer.Tick += (s, a) =>
+                    {
+                        if (_msRudDir == 0) { _msRudTimer!.Stop(); return; }
+                        long ms = _msRudClock.ElapsedMilliseconds;
+                        if (ms >= 50 && ms < 500 && _msRudSent >= 2) return;
+                        _msRudSent++;
+                        SendGenericRpn(_msRudDir < 0 ? "(>K:RUDDER_TRIM_LEFT)" : "(>K:RUDDER_TRIM_RIGHT)");
+                    };
+                }
+                if (_msRudDir != 0) { _msRudClock.Restart(); _msRudSent = 1; SendGenericRpn(_msRudDir < 0 ? "(>K:RUDDER_TRIM_LEFT)" : "(>K:RUDDER_TRIM_RIGHT)"); _msRudTimer.Start(); } else _msRudTimer.Stop();
+                return true;
+            }
+            if (id == "PED_RUD_TRIM_RESET" && cmd == "PUSH") { SendGenericRpn("(>K:RUDDER_TRIM_RESET)"); return true; }
+            // GRAVITY GEAR (FBW_HANDLING_GRAVITYGEAR_Template): maneta fora i 3 voltes
+            if (id == "PED_GRAVITY_GEAR" && (cmd == "DOWN" || cmd == "UP"))
+            {
+                _msPos[id] = cmd == "DOWN" ? 1 : 0;
+                SendGenericRpn(cmd == "DOWN" ? "1 (>L:A32NX_GRAVITYGEAR_TURNED) 3 (>L:A32NX_GRAVITYGEAR_ROTATIONS)" : "0 (>L:A32NX_GRAVITYGEAR_ROTATIONS) 0 (>L:A32NX_GRAVITYGEAR_TURNED)");
+                return true;
+            }
+            // manovella (captura 215): fora / guardada i voltes (el FBW compta voltes senceres, 0 … 3)
+            if (id == "PED_GRAVITY_GEAR" && cmd.StartsWith("HANDLE:"))
+            {
+                SendGenericRpn($"{(cmd == "HANDLE:1" ? 1 : 0)} (>L:A32NX_GRAVITYGEAR_TURNED)");
+                return true;
+            }
+            if (id == "PED_GRAVITY_GEAR" && cmd.StartsWith("TURNS:")
+                && float.TryParse(cmd.AsSpan(6), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float gtn))
+            {
+                gtn = Math.Clamp(gtn, 0, 3);
+                _msGravSent = gtn;
+                SendGenericRpn($"{(int)Math.Floor(gtn + 0.001f)} (>L:A32NX_GRAVITYGEAR_ROTATIONS)");
+                return true;
+            }
             try
             {
                 for (int i = 0; i < MsfsA320Events.Length; i++)
@@ -894,6 +976,14 @@ namespace SimConnect3
             _msPos["PED_INTEG_LT_MAIN"] = (int)Math.Round(Math.Clamp(v[k++], 0, 100) / 12.5);
             _msPos["PED_FLOOD_LT_PED"] = (int)Math.Round(Math.Clamp(v[k++], 0, 100) / 12.5);
             _msXpdr = XpdrText(v[k++]);
+            // porta de la cabina: OPEN (llegenda de baix) quan no és tancada amb clau; RUD TRIM; GRAVITY GEAR (3 voltes = estesa)
+            _msLegends[("PED_COCKPIT_DOOR", true)] = v[k++] < 0.5;   // (OPEN: llegenda de dalt, ambre)
+            { double f1 = v[k++], f2 = v[k++], d2 = v[k++]; bool dc = v[k++] > 0.5, ann = Math.Abs(v[k++]) < 0.5;
+              _msRud = FbwRudText(f1, f2, d2, dc, ann); }
+            { double grot = v[k++]; bool gturn = v[k++] > 0.5; _msPos["PED_GRAVITY_GEAR"] = grot >= 2.5 ? 1 : 0;
+              // manovella: el FBW només compta voltes senceres; mentre l'app és dins la mateixa volta, mana el valor de l'app
+              float gt = _msGravSent is float gs && (int)Math.Floor(gs + 0.001f) == (int)Math.Round(grot) ? gs : (float)Math.Round(grot);
+              _msGrav = (gturn ? 1000 : 0) + (int)Math.Round(Math.Clamp(gt, 0, 3) * 100); }
             bool ad = _msGearAnimDown ?? gAnim > 0.5;
             if (ad && gAnim < 0.95) ad = false; else if (!ad && gAnim > 0.05) ad = true;
             _msGearAnimDown = ad;
@@ -913,6 +1003,8 @@ namespace SimConnect3
             ApplyMsfsAcp();
             if (_msReg != null) ov.SetRegistration(_msReg);
             if (_msXpdr != null && IsA320FBW()) ov.SetDisplay("PED_ATC_CODE", _msXpdr);
+            if (_msRud != null && IsA320FBW()) ov.SetDisplay("PED_RUD_TRIM_DISP", _msRud);
+            if (_msGrav is int mg && IsA320FBW()) ov.SetPosition("PED_GRAVITY_CRANK", mg);
             if (_msFcu != null) ov.SetFcu(_msFcu);
             if (_msAltStep is bool st) ov.SetKnobRing("MIP_FCU_ALT", st);
             foreach (var kv in _msLights) ov.SetLight(kv.Key, kv.Value);

@@ -62,12 +62,16 @@ internal sealed class OhAcpVol : OhElement, IOhSetIndex
     public override void Tick(float dt) { _o = Approach(_o, Out ? 1 : 0, dt * 9f); _rot = Approach(_rot, Angle(Vol), dt * 120f); }
     public override void Tap(PointF p)
     {
-        if (At(ZC).Contains(p)) { Out = !Out; Owner.RaiseCommand(Id, Out ? "ON" : "OFF"); Changed(); return; }
+        // REGLA D'OR: amb simulador, estirat / empès i volum només canvien quan l'avió ho confirma (SetIndex / SetVol);
+        // si l'avió no té aquest rotatiu (p.ex. HF, INT, CAB al FBW), no es mou ni s'encén.
+        bool sim = Owner.SimDriven;
+        if (At(ZC).Contains(p)) { Owner.RaiseCommand(Id, Out ? "OFF" : "ON"); if (!sim) { Out = !Out; Changed(); } return; }
         int dir = At(ZL).Contains(p) ? -1 : At(ZR).Contains(p) ? 1 : 0;
         if (dir == 0) return;
         int nv = Math.Clamp(Vol + dir, 0, Steps);
         if (nv == Vol) return;
-        Vol = nv; Owner.RaiseCommand(Id, "VOL:" + nv); Changed();
+        Owner.RaiseCommand(Id, "VOL:" + nv);
+        if (!sim) { Vol = nv; Changed(); }
     }
     /// <summary>Estat llegit del simulador (1 = estirat); true si ha canviat.</summary>
     public bool SetIndex(int i) { bool v = i == 1; if (Out == v) return false; Out = v; return true; }
@@ -98,7 +102,8 @@ internal sealed class OhAcpIntRad : OhElement, IOhSetIndex
     {
         int ni = Math.Clamp(Index + (p.Y < _c.Y ? -1 : 1), 0, 2);
         if (ni == Index) return;
-        Index = ni; Owner.RaiseCommand(Id, "POS:" + ni); Changed();
+        Owner.RaiseCommand(Id, "POS:" + ni);
+        if (!Owner.SimDriven) { Index = ni; Changed(); }   // (regla d'or: amb simulador, la posició la confirma l'avió)
     }
     public bool SetIndex(int i) { i = Math.Clamp(i, 0, 2); if (Index == i) return false; Index = i; return true; }
     public override void Draw(Graphics g) => A320OverheadControl.AcpIntRad(g, _c, _p);

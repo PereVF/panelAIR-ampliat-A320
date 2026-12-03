@@ -136,6 +136,9 @@ namespace SimConnect3
             [("PED_ATC_KEY_6", "PUSH")] = "AirbusFBW/ATCCodeKey6", [("PED_ATC_KEY_7", "PUSH")] = "AirbusFBW/ATCCodeKey7",
             [("PED_ATC_KEY_CLR", "PUSH")] = "AirbusFBW/ATCCodeKeyCLR",
             [("PED_ATC_IDENT", "PUSH")] = "sim/transponder/transponder_ident",
+            // RUD TRIM: RESET (el gir L / R es manté premut, a SendCommand)
+            [("PED_RUD_TRIM_RESET", "PUSH")] = "sim/flight_controls/rudder_trim_center",
+            [("PED_RUD_TRIM", "#L")] = "sim/flight_controls/rudder_trim_left", [("PED_RUD_TRIM", "#R")] = "sim/flight_controls/rudder_trim_right",
         };
         static readonly Dictionary<(string id, string cmd), (string dataref, double value)> WriteMap = new()
         {
@@ -265,6 +268,8 @@ namespace SimConnect3
             ("PED_WX_SYS", "AirbusFBW/WXPowerSwitch", new[] { 1, 0, 2 }),
             // ATC: SYS 1 / 2 (cockpit_INN.obj: XPDRSystem de 1 a 2)
             ("PED_ATC_SYS", "AirbusFBW/XPDRSystem", new[] { 1, 2 }),
+            // porta de la cabina (valors per comprovar: es registren a la diagnosi)
+            ("PED_COCKPIT_DOOR_SW", "AirbusFBW/CockpitDoorSwitch", null),
         };
         /// <summary>
         /// Lluminositat de les pantalles: AirbusFBW/DUBrightness (0 … 1), un element per pantalla; 4 = ECAM de dalt,
@@ -290,7 +295,14 @@ namespace SimConnect3
         /// <summary>Codi ATC tal com surt a la pantalla del ToLiss (text, inclou les xifres a mig escriure).</summary>
         const string XpdrStrDr = "AirbusFBW/XPDRString";
         /// <summary>(PROVISIONAL, diagnosi) rotatius de l'ATC / TCAS del ToLiss: no se sap encara quin valor és cada posició.</summary>
-        static readonly string[] XpdrDiag = { "AirbusFBW/XPDRPower", "AirbusFBW/XPDRTCASMode", "AirbusFBW/XPDRTCASAltSelect", "AirbusFBW/XPDRAltitude" };
+        static readonly string[] XpdrDiag = { "AirbusFBW/XPDRPower", "AirbusFBW/XPDRTCASMode", "AirbusFBW/XPDRTCASAltSelect", "AirbusFBW/XPDRAltitude", "AirbusFBW/CockpitDoorSwitch", "AirbusFBW/CockpitDoorLockState", "AirbusFBW/CockpitDoorAngle", GravityDr, GravityOnDr };
+        /// <summary>Maneta del GRAVITY GEAR del ToLiss (cockpit_INN.obj: de 0 a 1060 graus, 3 voltes).</summary>
+        const string GravityDr = "ckpt/gravityGear/anim";
+        /// <summary>Manovella fora (cockpit_INN.obj: 0 guardada … 1 tombada 90°).</summary>
+        const string GravityOnDr = "ckpt/gravityGearOn/anim";
+        /// <summary>Trim del timó (X-Plane, de −1 a 1; ×20 = graus de l'A320, per comprovar).</summary>
+        const string RudTrimDr = "sim/cockpit2/controls/rudder_trim";
+        string? _rudHold;
         static string AcpPushDr(int u) => $"AirbusFBW/ACP{u + 1}KnobPush";
         static string AcpVolDr(string tl, int u) => $"ckpt/oh/{tl}/{u + 1}/anim";
         const double AcpVolMax = 270;
@@ -319,6 +331,8 @@ namespace SimConnect3
             ("MIP_AUTOBRK_MAX", "AirbusFBW/AutoBrkMax", true, v => v >= 1.5),
             ("MIP_BRK_FAN", "AirbusFBW/BrakeFan", false, v => v >= 0.5),
             ("MIP_BRK_FAN", BrakeTempDr, true, v => v >= 300),     // HOT: algun fre per sobre de 300 °C
+            // COCKPIT DOOR: OPEN quan la porta no és tancada (angle de la porta del ToLiss; FAULT no hi és al ToLiss)
+            ("PED_COCKPIT_DOOR", "AirbusFBW/CockpitDoorAngle", true, v => Math.Abs(v) > 0.02),   // (OPEN: llegenda de dalt)
         };
         /// <summary>Temperatura dels frens (una per roda): es guarda la més alta.</summary>
         const string BrakeTempDr = "AirbusFBW/BrakeTemperatureArray";
@@ -369,6 +383,7 @@ namespace SimConnect3
             yield return DuBrtDr;
             foreach (var a in AnalogPos) yield return a.dataref;
             yield return XpdrStrDr;
+            yield return RudTrimDr;
             foreach (var n in XpdrDiag) yield return n;
             for (int u = 0; u < 2; u++)
             {
@@ -931,6 +946,22 @@ namespace SimConnect3
 
         void PublishPositions()
         {
+            // GRAVITY GEAR (maneta: 3 voltes = estesa) i pantalla del RUD TRIM
+            if (_values.TryGetValue(GravityDr, out var gv))
+            {
+                int gi = gv >= 1000 ? 1 : 0;
+                if (!_lastPos.TryGetValue("PED_GRAVITY_GEAR", out var gw) || gw != gi) { _lastPos["PED_GRAVITY_GEAR"] = gi; Post(() => PositionChanged?.Invoke("PED_GRAVITY_GEAR", gi)); }
+                // manovella: (fora ? 1000 : 0) + voltes × 100
+                bool gon = _values.TryGetValue(GravityOnDr, out var gov) && gov > 0.5;
+                int ge = (gon ? 1000 : 0) + (int)Math.Round(Math.Clamp(gv / 1060.0 * 3.0, 0, 3) * 100);
+                if (!_lastPos.TryGetValue("PED_GRAVITY_CRANK", out var gcw) || gcw != ge) { _lastPos["PED_GRAVITY_CRANK"] = ge; Post(() => PositionChanged?.Invoke("PED_GRAVITY_CRANK", ge)); }
+            }
+            if (_values.TryGetValue(RudTrimDr, out var rv))
+            {
+                double deg = rv * 20, a = Math.Round(Math.Abs(deg), 1);
+                string rt = (a < 0.05 ? " " : deg < 0 ? "L" : "R") + (a >= 10 ? "" : " ") + a.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+                if (!_lastDisp.TryGetValue("PED_RUD_TRIM_DISP", out var ro) || ro != rt) { _lastDisp["PED_RUD_TRIM_DISP"] = rt; Post(() => DisplayChanged?.Invoke("PED_RUD_TRIM_DISP", rt)); }
+            }
             foreach (var (aid, adr) in AnalogPos)
             {
                 if (!_values.TryGetValue(adr, out var av)) continue;
@@ -964,6 +995,39 @@ namespace SimConnect3
             // RMP abans que res (el bloc general de "POS:n" acaba sempre amb return i l'interruptor ON/OFF no hi arribava)
             if (id.StartsWith("PED_RMP") && SendRmp(id, cmd)) return;
             if (SendAcp(id, cmd)) return;
+            // RUD TRIM: mentre és a L / R es manté l'ordre activa; al mig, es deixa anar
+            if (id == "PED_RUD_TRIM" && cmd.StartsWith("POS:"))
+            {
+                string? want = cmd == "POS:0" ? CommandMap[(id, "#L")] : cmd == "POS:2" ? CommandMap[(id, "#R")] : null;
+                var cmds = new List<object>();
+                if (_rudHold != null && _rudHold != want && _cmdIds.TryGetValue(_rudHold, out var oh)) cmds.Add(new { id = oh, is_active = false });
+                if (want != null && want != _rudHold && _cmdIds.TryGetValue(want, out var nh)) cmds.Add(new { id = nh, is_active = true });
+                _rudHold = want;
+                if (cmds.Count > 0) _ = SendAsync(new { req_id = NextReq(), type = "command_set_is_active", @params = new { commands = cmds } });
+                return;
+            }
+            // GRAVITY GEAR: la maneta a 3 voltes (1060°) o a 0
+            if (id == "PED_GRAVITY_GEAR" && (cmd == "DOWN" || cmd == "UP"))
+            {
+                if (_drIds.TryGetValue(GravityDr, out var gid))
+                {
+                    lock (_values) _lastPos[id] = cmd == "DOWN" ? 1 : 0;
+                    _ = SendAsync(new { req_id = NextReq(), type = "dataref_set_values", @params = new { datarefs = new[] { new { id = gid, value = cmd == "DOWN" ? 1060.0 : 0.0 } } } });
+                }
+                return;
+            }
+            // manovella (captura 215): fora / guardada (gravityGearOn 0 … 1) i voltes (gravityGear: 3 voltes = 1060°)
+            if (id == "PED_GRAVITY_GEAR" && (cmd.StartsWith("HANDLE:") || cmd.StartsWith("TURNS:")))
+            {
+                bool hd = cmd.StartsWith("HANDLE:");
+                double val;
+                if (hd) val = cmd == "HANDLE:1" ? 1.0 : 0.0;
+                else if (double.TryParse(cmd.AsSpan(6), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var tn)) val = Math.Clamp(tn, 0, 3) / 3.0 * 1060.0;
+                else return;
+                if (_drIds.TryGetValue(hd ? GravityOnDr : GravityDr, out var gcid))
+                    _ = SendAsync(new { req_id = NextReq(), type = "dataref_set_values", @params = new { datarefs = new[] { new { id = gcid, value = val } } } });
+                return;
+            }
             if (id == "MIP_BARO" && (cmd == "INC" || cmd == "DEC") && TryBaroHpaStep(cmd == "INC" ? 1 : -1)) return;
             // pom del baròmetre de l'ISIS: AirbusFBW/ISISetSelRotation és un comptador (cada pas, ±1; comprovat al ToLiss)
             if (id == "MIP_ISIS_BARO" && (cmd == "INC" || cmd == "DEC"))
@@ -1113,7 +1177,7 @@ namespace SimConnect3
                     _acpDiag[name] = raw;
                     try { System.IO.File.AppendAllText("panelAIR_App_crash.txt", $"\r\n[TOLISS ACP {DateTime.Now:HH:mm:ss}] {name} = {raw}"); } catch { }
                 }
-                return true;
+                if (name.StartsWith("AirbusFBW/ACP")) return true;   // (la resta, a més, es guarda com sempre)
             }
             void Pub(string pid, int val)
             {

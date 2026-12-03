@@ -133,6 +133,11 @@ namespace SimConnect3
             ("PED_ATC_ALT_RPTG", "S_XPDR_ALTREPORTING", null),
             ("PED_TCAS_TRAFFIC", "S_TCAS_RANGE", null),
             ("PED_TCAS_MODE", "S_XPDR_MODE", null),
+            // part estreta del pedestal: porta de la cabina (3Position_Hold: 0 UNLOCK, 1 NORM, 2 LOCK, torna sola a 1), RUD TRIM
+            // (0 L, 1 al mig, 2 R) i GRAVITY GEAR (1 = estesa)
+            ("PED_COCKPIT_DOOR_SW", "S_PED_COCKPIT_DOOR", new[] { 2, 1, 0 }),   // (al Fenix 0 = LOCK i 2 = UNLOCK: al revés que l'app)
+            ("PED_RUD_TRIM", "S_FC_RUDDER_TRIM", null),
+            ("PED_GRAVITY_GEAR", "S_HYD_GRAVITY_GEAR_EXTEND", null),
         };
 
         /// <summary>Tecles de l'ECAM (app → nom del Fenix: S_ECAM_x és l'ordre, I_ECAM_x el llum quan n'hi ha).</summary>
@@ -166,6 +171,7 @@ namespace SimConnect3
             ("MIP_BRK_FAN", "I_MIP_BRAKE_FAN_U", true), ("MIP_BRK_FAN", "I_MIP_BRAKE_FAN_L", false),
             ("PED_ENG_FIRE_1", "I_ENG_FIRE_1", true), ("PED_ENG_FIRE_1", "I_ENG_FAULT_1", false),
             ("PED_ENG_FIRE_2", "I_ENG_FIRE_2", true), ("PED_ENG_FIRE_2", "I_ENG_FAULT_2", false),
+            ("PED_COCKPIT_DOOR", "I_PED_COCKPIT_DOOR_U", true), ("PED_COCKPIT_DOOR", "I_PED_COCKPIT_DOOR_L", false),
         };
 
         /// <summary>Rellotge: les tres pantalles (en el format de la pantalla) i el mode de la UTC.</summary>
@@ -204,7 +210,7 @@ namespace SimConnect3
         };
 
         // pantalla+QNH+palanques, llums, selectors, llegendes, rellotge i data
-        const int FenixReadCount = 20 + 32 + 26 + 18 + 4 + 4 + 1 + 2 + 5 + 1 + 1;   // (lluminositats: ECAM i FLOOD / INTEG LT)   // (+ codi del transponedor)   // … + flaps + lluminositat de l'ECAM + GCS
+        const int FenixReadCount = 20 + 32 + 29 + 20 + 4 + 4 + 1 + 2 + 5 + 1 + 1 + 4 + 2;   // (+ RUD TRIM: 4 L-vars del Fenix) (+ GRAVITY GEAR: maneta i voltes)   // (lluminositats: ECAM i FLOOD / INTEG LT)   // (+ codi del transponedor)   // … + flaps + lluminositat de l'ECAM + GCS
         /// <summary>
         /// FLAPS del Fenix (PROVISIONAL, per confirmar amb Pere): es llegeixen dues L-vars candidates i cada canvi
         /// s'apunta al registre (finestra de lectura en directe); la que es mogui és la bona. S'aplica S_FC_FLAPS (0 … 4).
@@ -282,6 +288,11 @@ namespace SimConnect3
             foreach (var b in FenixBrt) { simconnect.AddToDataDefinition(def, "L:" + b.lvar, "Number", SIMCONNECT_DATATYPE.FLOAT64, 0.01f, SimConnect.SIMCONNECT_UNUSED); n++; }
             simconnect.AddToDataDefinition(def, "L:S_WR_GCS", "Number", SIMCONNECT_DATATYPE.FLOAT64, 0, SimConnect.SIMCONNECT_UNUSED); n++;   // GCS (comptador: senar = premut)
             simconnect.AddToDataDefinition(def, "TRANSPONDER CODE:1", "Bco16", SIMCONNECT_DATATYPE.FLOAT64, 0, SimConnect.SIMCONNECT_UNUSED); n++;   // codi ATC
+            // pantalla del RUD TRIM: el Fenix no fa servir el RUDDER TRIM de l'MSFS; els valors són els del seu sistema (FenixSystem.exe)
+            foreach (var r in FenixRud) { simconnect.AddToDataDefinition(def, "L:" + r, "Number", SIMCONNECT_DATATYPE.FLOAT64, 0, SimConnect.SIMCONNECT_UNUSED); n++; }
+            // GRAVITY GEAR: maneta fora (0/1) i voltes (0 … 3)
+            simconnect.AddToDataDefinition(def, "L:S_HYD_GRAVITY_GEAR_HANDLE", "Number", SIMCONNECT_DATATYPE.FLOAT64, 0, SimConnect.SIMCONNECT_UNUSED); n++;
+            simconnect.AddToDataDefinition(def, "L:S_HYD_GRAVITY_GEAR_EXTEND_ROTATION", "Number", SIMCONNECT_DATATYPE.FLOAT64, 0.01f, SimConnect.SIMCONNECT_UNUSED); n++;
             if (n != FenixReadCount) throw new InvalidOperationException("Fenix: el nombre de L-vars llegides no quadra amb FenixReadCount");
             simconnect.RegisterDataDefineStruct<FenixGlareStruct>(def);
             simconnect.RequestDataOnSimObject((REQUESTS)FenixReadReq, def, SimConnect.SIMCONNECT_OBJECT_ID_USER,
@@ -548,6 +559,28 @@ namespace SimConnect3
 
         /// <summary>Polsador momentani del Fenix: +1 en prémer i, 150 ms després, el comptador fins a parell (deixar anar).</summary>
         private string? _fxXpdr;   // codi ATC llegit (4 xifres)
+        private string? _fxRud;    // pantalla del RUD TRIM
+        static readonly string[] FenixRud = { "N_FC_RUDDER_TRIM", "N_FC_RUDDER_TRIM_DECIMAL", "B_FC_RUDDER_TRIM", "B_FC_RUDDER_TRIM_DASHED" };
+        private string? _fxRudRaw;   // (PROVISIONAL: valors crus, al registre quan canvien)
+        private (bool handle, float turns)? _fxGrav;
+        /// <summary>Pantalla del RUD TRIM del Fenix: valor (amb o sense decimals) + xifra decimal a part, alimentació i guions.</summary>
+        internal static string FenixRudText(double val, double dec, bool power, bool dashed)
+        {
+            if (!power) return "";
+            if (dashed) return " ---";
+            // (registre 2026-12-03, trim cap a la dreta: N_FC_RUDDER_TRIM es queda a 0 i …_DECIMAL porta tot el valor en
+            //  dècimes, 13 = R 1.3. Cap a l'esquerra encara no comprovat: si arriba negatiu o amb N_FC_RUDDER_TRIM < 0, és L)
+            double deg = Math.Abs(dec) / 10.0;
+            if (dec < 0 || val < 0) deg = -deg;
+            return RudText(deg);
+        }
+        /// <summary>Trim del timó (graus, + cap a la dreta) → text de la pantalla del RUD TRIM: "L 0.7", "R 1.2", "  0.0".</summary>
+        internal static string RudText(double deg)
+        {
+            double a = Math.Round(Math.Abs(deg), 1);
+            string s = a.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+            return (a < 0.05 ? " " : deg < 0 ? "L" : "R") + (a >= 10 ? "" : " ") + s;
+        }
         /// <summary>Codi del transponedor (BCO16: cada xifra octal en un nibble) → text de 4 xifres.</summary>
         internal static string XpdrText(double bco) => ((int)Math.Round(bco) & 0xFFFF).ToString("X4");
 
@@ -594,6 +627,37 @@ namespace SimConnect3
             if (cmd == "PUSH" && id == "PED_ATC_IDENT") { FenixMomentary("S_XPDR_IDENT"); return true; }
             if (cmd == "PUSH" && id == "PED_AIDS_PRINT") { FenixMomentary("S_PED_AIDS_PRINT"); return true; }
             if (cmd == "PUSH" && id == "PED_DFDR_EVENT") { FenixMomentary("S_PED_DFDR_EVENT"); return true; }
+            if (cmd == "PUSH" && id == "PED_COCKPIT_DOOR_VIDEO") { FenixMomentary("S_PED_COCKPIT_DOOR_VIDEO"); return true; }
+            if (cmd == "PUSH" && id == "PED_RUD_TRIM_RESET") { FenixMomentary("S_FC_RUDDER_TRIM_RESET"); return true; }
+            // GRAVITY GEAR: com la cabina 3D (FNX32X_Interact_Emergency_Gear_Lever_Template): maneta fora i 3 voltes = estesa
+            if (id == "PED_GRAVITY_GEAR" && (cmd == "DOWN" || cmd == "UP"))
+            {
+                SendGenericRpn(cmd == "DOWN"
+                    ? "1 (>L:S_HYD_GRAVITY_GEAR_HANDLE) 3 (>L:S_HYD_GRAVITY_GEAR_EXTEND_ROTATION) 1 (>L:S_HYD_GRAVITY_GEAR_EXTEND)"
+                    : "0 (>L:S_HYD_GRAVITY_GEAR_EXTEND) 0 (>L:S_HYD_GRAVITY_GEAR_EXTEND_ROTATION) 0 (>L:S_HYD_GRAVITY_GEAR_HANDLE)");
+                return true;
+            }
+            // manovella (captura 215): maneta fora / guardada i voltes (0 … 3; a 3 voltes, estesa)
+            if (id == "PED_GRAVITY_GEAR" && cmd.StartsWith("HANDLE:"))
+            {
+                bool outH = cmd == "HANDLE:1";
+                // (com a la cabina 3D: amb el tren estès per gravetat, el Fenix no deixa guardar la manovella; l'app hi torna)
+                if (!outH && _fxGrav is var (_, ft) && ft > 2.99f)
+                {
+                    int back = 1000 + (int)Math.Round(ft * 100);   // (passat el marge en què l'app no accepta lectures després d'un toc)
+                    Task.Delay(900).ContinueWith(_ => { try { BeginInvoke(new Action(() => _a320Overhead?.SetPosition("PED_GRAVITY_CRANK", back))); } catch { } });
+                    return true;
+                }
+                SendGenericRpn($"{(outH ? 1 : 0)} (>L:S_HYD_GRAVITY_GEAR_HANDLE)");
+                return true;
+            }
+            if (id == "PED_GRAVITY_GEAR" && cmd.StartsWith("TURNS:")
+                && double.TryParse(cmd.AsSpan(6), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double turns))
+            {
+                turns = Math.Clamp(turns, 0, 3);
+                SendGenericRpn($"{turns.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)} (>L:S_HYD_GRAVITY_GEAR_EXTEND_ROTATION) {(turns >= 2.999 ? 1 : 0)} (>L:S_HYD_GRAVITY_GEAR_EXTEND)");
+                return true;
+            }
             // tecles de l'ECAM (polsadors momentanis del Fenix: comptador, +1 en prémer i en deixar anar) i GCS del radar
             if (cmd == "PUSH")
                 foreach (var e in FenixEcp)
@@ -708,6 +772,16 @@ namespace SimConnect3
             // GCS del radar (polsador momentani del Fenix, comptador): mentre és senar (premut a la VC), la palanca de l'app a OFF
             _fxPos["PED_WX_GCS"] = ((long)Math.Round(v[k++]) & 1) == 1 ? 0 : 1;
             _fxXpdr = XpdrText(v[k++]);
+            double rv = v[k++], rd = v[k++], rp = v[k++], rdash = v[k++];
+            _fxRud = FenixRudText(rv, rd, rp > 0.5, rdash > 0.5);
+            var ic0 = System.Globalization.CultureInfo.InvariantCulture;
+            string rraw = $"{rv.ToString(ic0)} {rd.ToString(ic0)} {rp.ToString(ic0)} {rdash.ToString(ic0)}";
+            if (rraw != _fxRudRaw)
+            {
+                _fxRudRaw = rraw;
+                try { System.IO.File.AppendAllText("panelAIR_App_crash.txt", $"\r\n[FENIX RUDTRIM {DateTime.Now:HH:mm:ss}] val dec pwr dashed = {rraw} -> \"{_fxRud}\""); } catch { }
+            }
+            _fxGrav = (v[k++] > 0.5, (float)v[k++]);
             ApplyFenixState();
         }
 
@@ -733,6 +807,8 @@ namespace SimConnect3
             ApplyFenixRmp();
             ApplyFenixAcp();
             if (_fxXpdr != null) ov.SetDisplay("PED_ATC_CODE", _fxXpdr);
+            if (_fxRud != null) ov.SetDisplay("PED_RUD_TRIM_DISP", _fxRud);
+            if (_fxGrav is var (gh, gt)) ov.SetPosition("PED_GRAVITY_CRANK", (gh ? 1000 : 0) + (int)Math.Round(Math.Clamp(gt, 0, 3) * 100));
         }
 
         // ── Pantalles pop-out del Fenix: totes es diuen "WASMINSTRUMENT" → s'assignen per ordre de sortida ──

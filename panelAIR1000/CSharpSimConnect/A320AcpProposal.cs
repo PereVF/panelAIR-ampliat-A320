@@ -95,7 +95,7 @@ public sealed partial class A320OverheadControl
             using (var bb = new LinearGradientBrush(RectangleF.Inflate(r, 0, 0.5f), Color.FromArgb(26, 32, 40), Color.FromArgb(12, 16, 21), 90f)) g.FillPath(bb, bp);
             using (var pe = new Pen(Color.FromArgb(150, 92, 102, 116), 0.45f)) g.DrawPath(pe, bp);
         }
-        if (small != null) Oh.Text(g, small, r.X + r.Width / 2, r.Y + r.Height * 0.27f, r.Height * 0.24f, smallLit ? Color.FromArgb(236, 240, 246) : Color.FromArgb(62, 72, 84), false);
+        if (small != null) Oh.Text(g, small, r.X + r.Width / 2, r.Y + r.Height * 0.27f, r.Height * 0.24f, smallLit ? Oh.Green :Color.FromArgb(62, 72, 84), false);
         Oh.Text(g, label, r.X + r.Width / 2, r.Y + r.Height * (small != null ? 0.67f : 0.58f), r.Height * 0.4f, Color.FromArgb(232, 234, 240), true);
     }
 

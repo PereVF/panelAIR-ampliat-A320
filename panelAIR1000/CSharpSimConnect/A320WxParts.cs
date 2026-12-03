@@ -59,6 +59,7 @@ internal sealed class OhWxKnob : OhElement, IOhSetIndex, IOhAutoZones
     {
         int ni = Math.Clamp(Index + (p.X < _c.X ? -1 : 1), 0, _angles.Length - 1);
         if (ni == Index) return;
+        if (Owner.SimDriven) { Owner.RaiseCommand(Id, "POS:" + ni); return; }   // (regla d'or: la posició la confirma l'avió)
         Index = ni; Owner.RaiseCommand(Id, "POS:" + ni); Changed();
     }
     public bool SetIndex(int i) { i = Math.Clamp(i, 0, _angles.Length - 1); if (Index == i) return false; Index = i; return true; }
@@ -102,6 +103,7 @@ internal sealed class OhWxToggle : OhElement, IOhSetIndex
         if (Spring) { if (Index == 1) { Index = 0; Owner.RaiseCommand(Id, "POS:0"); } _spring = SpringTime; Changed(); return; }
         int ni = _n == 2 ? 1 - Index : Math.Clamp(Index + (p.X < _c.X ? -1 : 1), 0, _n - 1);
         if (ni == Index) return;
+        if (Owner.SimDriven) { Owner.RaiseCommand(Id, "POS:" + ni); return; }   // (regla d'or: la posició la confirma l'avió)
         Index = ni; Owner.RaiseCommand(Id, "POS:" + ni); Changed();
     }
     public bool SetIndex(int i) { i = Math.Clamp(i, 0, _n - 1); if (Index == i) return false; Index = i; return true; }

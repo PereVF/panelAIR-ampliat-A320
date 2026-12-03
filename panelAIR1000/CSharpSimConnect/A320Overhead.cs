@@ -1706,13 +1706,15 @@ namespace panelAIR1000
             _cx = cx; _cy = cy; _r = r; _a0 = a0; _a1 = a1;
             Bounds = new RectangleF(cx - r - 6, cy - r - 6, (r + 6) * 2, (r + 6) * 2);
         }
+        /// <summary>Escala del gruix i de la punta (1 = com sempre).</summary>
+        public float Thick = 1f;
         public override void Draw(Graphics g)
         {
-            const float head = 3.2f;
+            float head = 3.2f * Thick;
             float dir = _a1 >= _a0 ? 1f : -1f;                     // sentit de la fletxa (horari / antihorari)
             float aStop = _a1 - dir * head / _r * 180f / MathF.PI;      // l'arc acaba on comença la punta
             var rect = new RectangleF(_cx - _r, _cy - _r, _r * 2, _r * 2);
-            using (var p = new Pen(Oh.Silk, 2.2f)) g.DrawArc(p, rect, _a0 - 90, aStop - _a0);
+            using (var p = new Pen(Oh.Silk, 2.2f * Thick)) g.DrawArc(p, rect, _a0 - 90, aStop - _a0);
             double ae = (_a1 - 90) * Math.PI / 180.0;
             float tx = -(float)Math.Sin(ae) * dir, ty = (float)Math.Cos(ae) * dir;   // tangent en el sentit de la fletxa
             float nx = (float)Math.Cos(ae), ny = (float)Math.Sin(ae);
@@ -1720,9 +1722,9 @@ namespace panelAIR1000
             using var b = new SolidBrush(Oh.Silk);
             g.FillPolygon(b, new[]
             {
-                new PointF(px + tx * 2.2f, py + ty * 2.2f),
-                new PointF(px - tx * head + nx * 2.8f, py - ty * head + ny * 2.8f),
-                new PointF(px - tx * head - nx * 2.8f, py - ty * head - ny * 2.8f)
+                new PointF(px + tx * 2.2f * Thick, py + ty * 2.2f * Thick),
+                new PointF(px - tx * head + nx * 2.8f * Thick, py - ty * head + ny * 2.8f * Thick),
+                new PointF(px - tx * head - nx * 2.8f * Thick, py - ty * head - ny * 2.8f * Thick)
             });
         }
     }
@@ -2096,6 +2098,8 @@ namespace panelAIR1000
             if (Wrap) ni = (ni + _angles.Length) % _angles.Length;
             else ni = Math.Clamp(ni, 0, _angles.Length - 1);
             if (ni == Index) return;
+            // REGLA D'OR: amb simulador, el rotatiu només gira quan l'avió confirma la posició (excepte les posicions amb molla)
+            if (Owner.SimDriven && !SendSteps && !(ni == MomentaryIndex || (SpringCenter && ni != MomentaryReturn))) { Owner.RaiseCommand(Id, "POS:" + ni); return; }
             if (Wrap && Math.Abs(_angles[ni] - _ang) > 180) _ang += _angles[ni] > _ang ? 360 : -360;
             Index = ni;
             if (ni == MomentaryIndex || (SpringCenter && ni != MomentaryReturn)) _momT = 0.5f;   // posició amb molla: hi és mig segon i torna sola
@@ -2605,6 +2609,9 @@ namespace panelAIR1000
             bool first = Horizontal ? p.X < _cx : p.Y < _cy;
             int ni = _n == 2 ? 1 - Index : Math.Clamp(Index + (first ? -1 : 1), 0, _n - 1);
             if (ni == Index) return;
+            // REGLA D'OR: amb simulador, una posició fixa només es mostra quan l'avió la confirma (llegida → SetIndex);
+            // aquí només s'envia l'ordre. (Les posicions amb molla, momentànies, sí que es mouen soles.)
+            if (Owner.SimDriven && !(SpringToCenter && _n == 3 && ni != 1)) { Owner.RaiseCommand(Id, "POS:" + ni); return; }
             Index = ni;
             if (SpringToCenter && _n == 3 && ni != 1) _spring = 0.45f;
             Owner.RaiseCommand(Id, "POS:" + ni);   // posició nova cap a l'avió
@@ -2912,7 +2919,7 @@ namespace panelAIR1000
         {
             ['0'] = "abcdef", ['1'] = "bc", ['2'] = "abged", ['3'] = "abgcd", ['4'] = "fgbc", ['5'] = "afgcd",
             ['6'] = "afgedc", ['7'] = "abc", ['8'] = "abcdefg", ['9'] = "abcdfg", ['-'] = "g", [' '] = "",
-            ['S'] = "afgcd", ['t'] = "fged", ['d'] = "bcdeg", ['o'] = "cdeg", ['L'] = "fed", ['r'] = "eg", ['a'] = "abcdeg", ['A'] = "abcefg", ['C'] = "afed"
+            ['S'] = "afgcd", ['t'] = "fged", ['d'] = "bcdeg", ['o'] = "cdeg", ['L'] = "fed", ['r'] = "eg", ['a'] = "abcdeg", ['A'] = "abcefg", ['C'] = "afed", ['R'] = "abefg", ['T'] = "fged"
         };
         public OhSeg7(string id, RectangleF r, string text, int cells, string suffix)
         {
@@ -2970,6 +2977,12 @@ namespace panelAIR1000
             using var on = new SolidBrush(col);
             using var off = new SolidBrush(Color.FromArgb(ghost ? 26 : 0, col));
             foreach (var (n, rr) in rects) if (ghost || segs.IndexOf(n) >= 0) g.FillRectangle(segs.IndexOf(n) >= 0 ? on : off, rr);
+            // R majúscula (pantalla del RUD TRIM): la P amb una pota en diagonal del mig fins a baix a la dreta
+            if (c == 'R')
+            {
+                float x0 = sx + swd * 0.42f, y0 = y + hh + t * 0.2f, x1 = sx + swd - t * 0.5f, y1 = y + h;
+                g.FillPolygon(on, new[] { new PointF(x0, y0), new PointF(x0 + t * 1.1f, y0), new PointF(x1 + t * 0.5f, y1), new PointF(x1 - t * 0.6f, y1) });
+            }
             if (ghost || dp) g.FillRectangle(dp ? on : off, sx + swd + w * 0.03f, y + h - t, t, t);
         }
     }
@@ -4651,6 +4664,14 @@ namespace panelAIR1000
             }
             // FLAPS (FBW i ToLiss el llegeixen com un selector): la palanca té el seu propi camí (pedestal i mòdul FLAP)
             if (id == "PED_FLAPS") { SetFlaps(index); return; }
+            // manovella del GRAVITY GEAR: (fora ? 1000 : 0) + voltes × 100
+            if (id == "PED_GRAVITY_CRANK")
+            {
+                if (_byId.TryGetValue("PED_GRAVITY_GEAR", out var gge) && gge is OhGravityGear gg && gg.SetCrank(index >= 1000, (index % 1000) / 100f))
+                { Redraw(TopDirty(gg)); if (gg.Animating) { _animating.Add(gg); StartAnim(); } }
+                _ov?.SetPosition(id, index); _ped?.SetPosition(id, index);
+                return;
+            }
             // tapa d'una tecla (p.ex. NAV de l'RMP): 1 = oberta
             if (_byId.TryGetValue(id, out var ge) && ge is OhGuard gd)
             {
@@ -5103,6 +5124,8 @@ namespace panelAIR1000
         int OverlayBottom => (int)Math.Ceiling(-_scrollY + LH * _s);
 
         /// <summary>(capa) Retalla la finestra a la forma de l'overhead (fora d'ella es veu el panell principal).</summary>
+        /// <summary>Torna a calcular la forma de la capa (p.ex. quan el bolet de la GRAVITY GEAR es tomba o torna).</summary>
+        internal void RefreshOverlayRegion() { if (_isOverlay && Visible && IsHandleCreated) UpdateOverlayRegion(); }
         void UpdateOverlayRegion()
         {
             var frame = ScreenFrame();
@@ -5113,9 +5136,15 @@ namespace panelAIR1000
             // pedestal: el pom de la GRAVITY GEAR sobresurt per sota del marc
             if (_isPed)
             {
-                using var kp = new GraphicsPath();
-                kp.AddPolygon(ToScreen(PedGearKnob));
-                rg.Union(kp);
+                // (manovella) només la silueta del bolet quan és guardat; amb la manovella fora, res per sota del marc
+                var over = _byId.TryGetValue("PED_GRAVITY_GEAR", out var gge) && gge is OhGravityGear gg && gg.CrankMode
+                    ? gg.Overhang() : new[] { PedGearKnob };
+                foreach (var poly in over)
+                {
+                    using var kp = new GraphicsPath();
+                    kp.AddPolygon(ToScreen(poly));
+                    rg.Union(kp);
+                }
                 // els racons on s'estreny també són del pedestal (s'hi pinta la paret: no s'hi veu el que hi ha a sota)
                 if (_page == 2)
                     foreach (var w in PedWells)
@@ -5254,6 +5283,7 @@ namespace panelAIR1000
         {
             if (_byId.TryGetValue(id, out var el) && el is OhSeg7 s && s.Text != text) { s.Text = text; Redraw(el.DirtyBounds); }
             else if (_byId.TryGetValue(id, out var el2) && el2 is OhAtcDisplay ad && ad.Text != text) { ad.Text = text; Redraw(TopDirty(ad)); }
+            else if (_byId.TryGetValue(id, out var el3) && el3 is OhLcdDisplay ld && ld.Text != text) { ld.Text = text; Redraw(TopDirty(ld)); }
             // (també a l'overhead i al pedestal, p.ex. les pantalles de l'RMP; si el pedestal encara no existeix, es guarda)
             if (!_isOverlay) _pedDisp[id] = text;
             _ov?.SetDisplay(id, text);
@@ -5326,7 +5356,7 @@ namespace panelAIR1000
             }
         }
 
-        static bool IsRotary(OhElement el) => el is OhKnob || el is OhBaroKnob || el is OhWxKnob || el is OhAcpVol || el is OhParkBrake || el is OhAtcKnob;
+        static bool IsRotary(OhElement el) => el is OhKnob || el is OhBaroKnob || el is OhWxKnob || el is OhAcpVol || el is OhParkBrake || el is OhAtcKnob || el is OhRudTrimKnob || (el is OhGravityGear gg && gg.CrankMode && gg.Deployed);
 
         /// <summary>Opció de l'usuari (menú AUX, OPTIONS): mostrar les zones d'un rotatiu en tocar-lo.</summary>
         public static bool ShowKnobZones = true;
