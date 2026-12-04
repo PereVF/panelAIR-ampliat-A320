@@ -4984,17 +4984,18 @@ namespace panelAIR1000
         }
 
         /// <summary>
-        /// Lloc del mòdul (coordenades de client): just sota la placa de la matrícula. Mida petita: entre la vora exterior
-        /// del marc del MFD (ND) i la del marc de les ECAM. ZOOM: la mida de la MCDU del pedestal al 100%, creixent només
+        /// Lloc del mòdul (coordenades de client): tocant la part baixa del glareshield, tapant la matrícula. Mida petita: entre
+        /// la vora esquerra de la planxa central i la del marc de les ECAM. ZOOM: la mida de la MCDU del pedestal al 100%, creixent només
         /// cap a la dreta i avall (la cantonada de dalt a l'esquerra queda fixa); si no hi cap per baix, la més gran que hi cap.
         /// </summary>
         Rectangle McduModRect()
         {
             const float k = 0.625f;
             float s = _s > 0 ? _s : Width / LW;
-            float x0 = 868f * k, x1 = 1254f * k, y0 = (393f + 4f) * k;   // marc de l'ND | marc de les ECAM | sota la matrícula
-            // amb el ZOOM puja fins a tapar la placa de la matrícula (la vora de dalt de la placa), per ser més gran
-            if (_mcduZoom) y0 = 348f * k;
+            // (Pere 2026-12-04) a dalt, tocant la part baixa del glareshield (vora de baix de la franja fosca, 332) i tapant
+            // la matrícula; a l'esquerra, on comença la planxa central (880, la de la matrícula i l'ISIS); a la dreta, el
+            // marc de les ECAM. Amb el ZOOM, la mateixa cantonada de dalt a l'esquerra.
+            float x0 = 880f * k, x1 = 1254f * k, y0 = 332f * k;
             float w = _mcduZoom ? McduUnitLW * PedA : x1 - x0;   // (mida a la que es veu al pedestal)
             float h = w * McduUnitLH / McduUnitLW;
             float left = _offX + x0 * s, top = _offY - _scrollY + (y0 - CurShift) * s;
@@ -5047,6 +5048,7 @@ namespace panelAIR1000
             Controls.Add(_ped);
             // pantalles de les MCDU que ja han arribat del simulador abans de crear el pedestal
             for (int u = 0; u < 2; u++) if (_mcduCache[u] is McduScreen ms) _ped.SetMcdu(u + 1, ms);
+            _ped.SetAtcToliss(_pedAtcTl);   // (XPDR / TCAS del ToLiss, abans de posar-hi els valors guardats)
             // pantalles, llums i posicions que han arribat del simulador abans de crear el pedestal (p.ex. l'RMP)
             foreach (var kv in _pedDisp) _ped.SetDisplay(kv.Key, kv.Value);
             foreach (var kv in _pedLight) _ped.SetLight(kv.Key, kv.Value);
@@ -5303,6 +5305,43 @@ namespace panelAIR1000
             if (_byId.TryGetValue(id, out var el) && el is OhKey k && k.Label != label) { k.Label = label; Redraw(TopDirty(k)); }
             _ov?.SetKeyLabel(id, label);
             _ped?.SetKeyLabel(id, label);
+        }
+
+        // XPDR / TCAS: el d'ara (FBW, Fenix) i el del ToLiss (A320AtcToliss.cs), amb els mateixos Id; només un és al panell
+        readonly List<OhElement> _atcFxEls = new(), _atcTlEls = new();
+        readonly List<OhSilk> _atcFxSilk = new(), _atcTlSilk = new();
+        PageData? _atcPage;
+        bool _atcTl, _pedAtcTl;
+
+        /// <summary>Posa el panell XPDR / TCAS del ToLiss (true) o el d'ara (false), al pedestal i al panell principal.</summary>
+        public void SetAtcToliss(bool on)
+        {
+            if (!_isOverlay) _pedAtcTl = on;
+            if (_atcPage != null && _atcTl != on && _atcTlEls.Count > 0)
+            {
+                var (outE, inE) = on ? (_atcFxEls, _atcTlEls) : (_atcTlEls, _atcFxEls);
+                var (outS, inS) = on ? (_atcFxSilk, _atcTlSilk) : (_atcTlSilk, _atcFxSilk);
+                foreach (var e in outE) { _atcPage.Els.Remove(e); _animating.Remove(e); }
+                foreach (var s in outS) _atcPage.Silk.Remove(s);
+                foreach (var e in inE) { e.Owner = this; _byId[e.Id] = e; _atcPage.Els.Add(e); }
+                _atcPage.Silk.AddRange(inS);
+                _atcTl = on;
+                if (ReferenceEquals(_pages[_page], _atcPage))
+                {
+                    AutoZones();
+                    const float k = 0.625f;
+                    Redraw(RectangleF.FromLTRB(1390 * k, 1676 * k, 1935 * k, 1936 * k));
+                }
+            }
+            _ov?.SetAtcToliss(on); _ped?.SetAtcToliss(on);
+            // (el panell nou no té els valors que ja havien arribat del simulador: es tornen a posar)
+            if (!_isOverlay && _ped != null)
+            {
+                bool Atc(string id) => id.StartsWith("PED_ATC_") || id.StartsWith("PED_TCAS_");
+                foreach (var kv in _pedPos) if (Atc(kv.Key)) _ped.SetPosition(kv.Key, kv.Value);
+                foreach (var kv in _pedDisp) if (Atc(kv.Key)) _ped.SetDisplay(kv.Key, kv.Value);
+                foreach (var kv in _pedLight) if (Atc(kv.Key)) _ped.SetLight(kv.Key, kv.Value);
+            }
         }
 
         /// <summary>Recorregut dels rotatius de volum de l'ACP (graus): el ToLiss el té diferent del FBW i del Fenix.</summary>

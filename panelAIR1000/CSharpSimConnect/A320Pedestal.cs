@@ -580,6 +580,25 @@ namespace panelAIR1000
             Pp(1396, 1682, 1929, 1930, Y(1735, 1880), Y(1735, 1880));
             if (AtcNew)
             {
+                // XPDR / TCAS del ToLiss (A320AtcToliss.cs): es construeix a part, amb els mateixos Id, i SetAtcToliss el
+                // posa en lloc del d'ara quan l'avió és el ToLiss (Pere 2026-12-04)
+                {
+                    _atcTlEls.Clear(); _atcTlSilk.Clear();
+                    _atcTlSilk.Add(new OhAtcSilk(true));
+                    PointF Tp(PointF p) => TlP(p.X, p.Y);
+                    _atcTlEls.Add(new OhAtcKnob("PED_ATC_MODE", Tp(TlKnobMode), TlKnobR * TlL, TlModeAng, 0, false) { Look = 1 });       // AUTO, ON
+                    _atcTlEls.Add(new OhAtcKnob("PED_ATC_SYS", Tp(TlKnobSys), TlKnobR * TlL, TlSysAng, 0, false) { Look = 1 });         // 1, 2
+                    _atcTlEls.Add(new OhAtcKnob("PED_TCAS_TRAFFIC", Tp(TlKnobAbv), TlKnobR * TlL, TlAbvAng, 1, false) { Look = 1 });    // ABV, N, BLW
+                    _atcTlEls.Add(new OhAtcKnob("PED_TCAS_MODE", Tp(TlTcasC), TlTcasR * TlL, TlTcasAng, 2, false) { Look = 2 });        // STBY, ALT RPTG OFF, XPNDR, TA ONLY, TA/RA
+                    string[] tk = { "1", "2", "3", "4", "5", "6", "7", "0", "CLR" };
+                    for (int i = 0; i < 9; i++) _atcTlEls.Add(new OhTlKey("PED_ATC_KEY_" + tk[i], TlP(TlKeyX[i % 3], TlKeyY[i / 3]), TlKeyHalf * TlL, tk[i]));
+                    _atcTlEls.Add(new OhAtcDisplay("PED_ATC_CODE", "2000", true));
+                    _atcTlEls.Add(new OhAtcLamp("PED_ATC_FAIL", Tp(TlLampC), 22.5f * TlL) { Toliss = true });
+                    _atcTlEls.Add(new OhAtcIdent("PED_ATC_IDENT", Tp(TlIdentC), 40.5f * TlL) { Toliss = true });
+                    _atcPage = _pages[_page];
+                    _atcFxEls.Clear(); _atcFxSilk.Clear();
+                }
+                int atcE0 = _els.Count, atcS0 = _silk.Count;
                 // panell nou (A320AtcProposal.cs / A320AtcParts.cs); els mateixos Id que l'antic
                 _silk.Add(new OhAtcSilk());
                 Add(new OhAtcLamp("PED_ATC_FAIL", AtcP(441, 39), 22.5f * AtcL));
@@ -593,6 +612,7 @@ namespace panelAIR1000
                 Add(new OhAtcIdent("PED_ATC_IDENT", AtcP(761, 230), 31 * AtcL));
                 Add(new OhAtcKnob("PED_TCAS_TRAFFIC", AtcP(731, 372), 33 * AtcL, new float[] { -60, -20, 20, 60 }, 2, true));   // THRT, ALL, ABV, BLW
                 Add(new OhAtcKnob("PED_TCAS_MODE", AtcP(957, 380), 33 * AtcL, new float[] { -40, 0, 40 }, 2, true));           // STBY, TA, TA/RA
+                _atcFxEls.AddRange(_els.Skip(atcE0)); _atcFxSilk.AddRange(_silk.Skip(atcS0));   // (el d'ara: el que SetAtcToliss treu amb el ToLiss)
             }
             else
             {

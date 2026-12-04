@@ -280,6 +280,12 @@ namespace SimConnect3
             ("PED_WX_SYS", "AirbusFBW/WXPowerSwitch", null),   // (Pere: 0 = SYS 1, 1 = OFF, 2 = SYS 2, com l'app; abans 1 i OFF invertits)
             // ATC: SYS 1 / 2 (cockpit_INN.obj: XPDRSystem de 1 a 2)
             ("PED_ATC_SYS", "AirbusFBW/XPDRSystem", new[] { 1, 2 }),
+            // XPDR / TCAS del ToLiss (cockpit_INN.obj: ckpt/transponder/*/anim, manipuladors sobre aquests datarefs; Pere 2026-12-04):
+            // AUTO / ON (XPDRTCASMode 0 … 1), ABV / N / BLW (XPDRTCASAltSelect 0 … 2: 0 ABV, per comprovar) i el gran del TCAS
+            // (XPDRPower 0 … 4: STBY, ALT RPTG OFF, XPNDR, TA ONLY, TA/RA, en sentit horari)
+            ("PED_ATC_MODE", "AirbusFBW/XPDRTCASMode", null),
+            ("PED_TCAS_TRAFFIC", "AirbusFBW/XPDRTCASAltSelect", null),
+            ("PED_TCAS_MODE", "AirbusFBW/XPDRPower", null),
             // porta de la cabina (valors per comprovar: es registren a la diagnosi)
             ("PED_COCKPIT_DOOR_SW", "AirbusFBW/CockpitDoorSwitch", null),
             // tapa transparent de l'EMER CANC (només la té el ToLiss; knobs.obj: dataref enter, 0 tancada, 1 oberta 113°)
