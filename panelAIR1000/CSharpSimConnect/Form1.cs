@@ -5376,6 +5376,10 @@ namespace SimConnect3
             _xp.A320Changed += on => { if (!on) _xpDisp.Clear(); };
             _xp.A320Changed += on => { if (!on) _xpTrim = null; };
             // la tecla LOAD de l'RMP només la té el FBW
+            // tapa de l'EMER CANC: només el ToLiss en té
+            _xp.A320Changed += on => _a320Overhead?.SetKeyHidden("PED_ECP_EMERCANC_GUARD", !on);
+            // rotatius de volum de l'ACP: al ToLiss van de 47 a 32 minuts (FBW / Fenix: de 37 a 22)
+            _xp.A320Changed += on => { if (on) _a320Overhead?.SetAcpKnobRange(-78f, 192f); else _a320Overhead?.SetAcpKnobRange(-135f, 135f); panelAIR1000.OhAcpIntRad.TwoPos = on; panelAIR1000.OhAcpKey.InopVoiceResetPa = on; };
             _xp.A320Changed += on => { if (on) { _a320Overhead?.SetKeyHidden("PED_RMP1_LOAD", true); _a320Overhead?.SetKeyHidden("PED_RMP2_LOAD", true); foreach (var rp in new[] { "PED_RMP1", "PED_RMP2" }) { _a320Overhead?.SetKeyLabel(rp + "_ADF", "ADF"); _a320Overhead?.SetKeyLabel(rp + "_BFO", "BFO"); } } };
             _xp.BrakesChanged += (a, l, r) => { _xpBrakes = (a, l, r); _a320Overhead?.SetBrakeGauge(a, l, r); };
             // pantalles de les MCDU del pedestal (text dels datarefs del ToLiss)
@@ -6567,6 +6571,10 @@ namespace SimConnect3
                     if (_xp != null && _xp.A320Loaded)
                     {
                         _a320Overhead.SimDriven = true;
+                        _a320Overhead.SetKeyHidden("PED_ECP_EMERCANC_GUARD", false);   // (tapa de l'EMER CANC: només ToLiss)
+                        _a320Overhead.SetAcpKnobRange(-78f, 192f);                     // (rotatius de l'ACP del ToLiss)
+                        panelAIR1000.OhAcpIntRad.TwoPos = true;                                     // (INT / RAD del ToLiss: 2 posicions)
+                        panelAIR1000.OhAcpKey.InopVoiceResetPa = true;                 // (VOICE, RESET, PA: inoperatives al ToLiss)
                         foreach (var kv in _xpLights) _a320Overhead.SetLight(kv.Key, kv.Value);
                         foreach (var kv in _xpPos) _a320Overhead.SetPosition(kv.Key, kv.Value);
                         if (_xpThr is var (tl, tr)) _a320Overhead.SetThrottle(tl, tr);

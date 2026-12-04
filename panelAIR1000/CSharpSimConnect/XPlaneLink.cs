@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Net.Http;
 using System.Net.WebSockets;
@@ -139,6 +139,16 @@ namespace SimConnect3
             // RUD TRIM: RESET (el gir L / R es manté premut, a SendCommand)
             [("PED_RUD_TRIM_RESET", "PUSH")] = "sim/flight_controls/rudder_trim_center",
             [("PED_RUD_TRIM", "#L")] = "sim/flight_controls/rudder_trim_left", [("PED_RUD_TRIM", "#R")] = "sim/flight_controls/rudder_trim_right",
+            // ACP: tecles de transmissió CALL / MECH / ATT i PA (commands del plugin del ToLiss: AirbusFBW/ACP{n}/{tecla}Press)
+            [("PED_WX_GCS", "#HOLD")] = GcsCmd,   // (mantinguda des de SendCommand; aquí perquè se'n busqui l'id)
+            [("PED_ACP1_CALL_VHF1", "PUSH")] = "AirbusFBW/ACP1/VHF1Press", [("PED_ACP1_CALL_VHF2", "PUSH")] = "AirbusFBW/ACP1/VHF2Press",
+            [("PED_ACP1_CALL_VHF3", "PUSH")] = "AirbusFBW/ACP1/VHF3Press", [("PED_ACP1_CALL_HF1", "PUSH")] = "AirbusFBW/ACP1/HF1Press",
+            [("PED_ACP1_CALL_HF2", "PUSH")] = "AirbusFBW/ACP1/HF2Press", [("PED_ACP1_CALL_INT", "PUSH")] = "AirbusFBW/ACP1/INTPress",
+            [("PED_ACP1_CALL_CAB", "PUSH")] = "AirbusFBW/ACP1/CABPress", [("PED_ACP1_PA", "PUSH")] = "AirbusFBW/ACP1/PAPress",
+            [("PED_ACP2_CALL_VHF1", "PUSH")] = "AirbusFBW/ACP2/VHF1Press", [("PED_ACP2_CALL_VHF2", "PUSH")] = "AirbusFBW/ACP2/VHF2Press",
+            [("PED_ACP2_CALL_VHF3", "PUSH")] = "AirbusFBW/ACP2/VHF3Press", [("PED_ACP2_CALL_HF1", "PUSH")] = "AirbusFBW/ACP2/HF1Press",
+            [("PED_ACP2_CALL_HF2", "PUSH")] = "AirbusFBW/ACP2/HF2Press", [("PED_ACP2_CALL_INT", "PUSH")] = "AirbusFBW/ACP2/INTPress",
+            [("PED_ACP2_CALL_CAB", "PUSH")] = "AirbusFBW/ACP2/CABPress", [("PED_ACP2_PA", "PUSH")] = "AirbusFBW/ACP2/PAPress",
         };
         static readonly Dictionary<(string id, string cmd), (string dataref, double value)> WriteMap = new()
         {
@@ -146,6 +156,8 @@ namespace SimConnect3
             [("MIP_BARO", "HPA")] = ("AirbusFBW/BaroUnitCapt", 1),    // 1 = hPa
             [("MIP_FCU_ALT", "STEP100")] = ("AirbusFBW/ALT100_1000", 0),    // 0 = 100 (comprovat al ToLiss)
             [("MIP_FCU_ALT", "STEP1000")] = ("AirbusFBW/ALT100_1000", 1),   // 1 = 1000
+            [("PED_ECP_EMERCANC_GUARD", "OPEN")] = ("ckpt/emerCanc/cover", 1),
+            [("PED_ECP_EMERCANC_GUARD", "CLOSE")] = ("ckpt/emerCanc/cover", 0),
         };
         // datarefs que es llegeixen (estat que es mostra al panell)
         static readonly string[] ReadDatarefs =
@@ -235,8 +247,9 @@ namespace SimConnect3
         };
         /// <summary>
         /// Selectors amb posicions numerades: element del panell → dataref. toSim: valor del dataref per a cada posició
-        /// de l'app (null = mateixa numeració a tots dos costats).
+        /// de l'app (null = mateixa numeració a tots dos costats); NoPos = l'avió no té aquesta posició (no s'envia).
         /// </summary>
+        const int NoPos = int.MinValue;
         static readonly (string id, string dataref, int[]? toSim)[] PosMap =
         {
             ("MIP_ND_MODE", "AirbusFBW/NDmodeCapt", null),                         // 0 LS, 1 VOR, 2 NAV, 3 ARC, 4 PLAN
@@ -262,14 +275,21 @@ namespace SimConnect3
             // RADAR (plugin del ToLiss; valors per comprovar): MODE 0 … 3, TILT en graus, MULTISCAN i PWS 1 = AUTO,
             // SYS 0 OFF / 1 SYS 1 / 2 SYS 2
             ("PED_WX_MODE", "AirbusFBW/WXSwitchMode", null),
-            ("PED_WX_TILT", "AirbusFBW/WXRadarTilt", Enumerable.Range(-15, 31).ToArray()),
             ("PED_WX_MULTISCAN", "AirbusFBW/WXSwitchMultiscan", null),
             ("PED_WX_PWS", "AirbusFBW/WXSwitchPWS", null),
-            ("PED_WX_SYS", "AirbusFBW/WXPowerSwitch", new[] { 1, 0, 2 }),
+            ("PED_WX_SYS", "AirbusFBW/WXPowerSwitch", null),   // (Pere: 0 = SYS 1, 1 = OFF, 2 = SYS 2, com l'app; abans 1 i OFF invertits)
             // ATC: SYS 1 / 2 (cockpit_INN.obj: XPDRSystem de 1 a 2)
             ("PED_ATC_SYS", "AirbusFBW/XPDRSystem", new[] { 1, 2 }),
             // porta de la cabina (valors per comprovar: es registren a la diagnosi)
             ("PED_COCKPIT_DOOR_SW", "AirbusFBW/CockpitDoorSwitch", null),
+            // tapa transparent de l'EMER CANC (només la té el ToLiss; knobs.obj: dataref enter, 0 tancada, 1 oberta 113°)
+            ("PED_ECP_EMERCANC_GUARD", "ckpt/emerCanc/cover", null),
+            // INT / RAD de l'ACP (knobs.obj: ckpt/oh/{n}/intrad/anim, enter): al ToLiss només té 2 posicions (Pere), 1 INT i
+            // 0 RAD (l'app la dibuixa tombada avall). Posicions de l'app: 0 INT, 1 mig (no n'hi ha: no s'envia), 2 RAD
+            ("PED_ACP1_INT_RAD", "ckpt/oh/1/intrad/anim", new[] { 1, NoPos, 0 }),
+            ("PED_ACP2_INT_RAD", "ckpt/oh/2/intrad/anim", new[] { 1, NoPos, 0 }),
+            // GCS del radar (knobs.obj: 0 … 1 = 55°): 1 AUTO (repòs), 0 OFF
+            ("PED_WX_GCS", "ckpt/ped/radar/gcs/anim", null),
         };
         /// <summary>
         /// Lluminositat de les pantalles: AirbusFBW/DUBrightness (0 … 1), un element per pantalla; 4 = ECAM de dalt,
@@ -283,6 +303,34 @@ namespace SimConnect3
         };
         const string DuBrtDr = "AirbusFBW/DUBrightness";
         /// <summary>
+        /// GAIN i TILT del radar del ToLiss (mesurat movent-los a la VC, 2026-12-04): el valor és el gir del pom en graus,
+        /// el mateix que la seva animació. GAIN de −150 (MIN) a +150 (MAX); TILT de −120 a +120 amb 0 = TILT 0 (positiu =
+        /// sentit horari = UP). L'app els passa als seus angles (WxGainA, WxTiltA) i tria la posició més propera.
+        /// </summary>
+        const string WxGainDr = "AirbusFBW/WXRadarGain", WxTiltDr = "AirbusFBW/WXRadarTilt";
+        /// <summary>GCS a OFF mentre es manté (command del plugin del ToLiss).</summary>
+        const string GcsCmd = "AirbusFBW/WX_GCS_HoldToOff";
+        static double WxGainVal(int i)
+        {
+            // (calibrat pel Pere a la VC, 2026-12-04: MIN = −150, CAL = −10, MAX = +120) per trams, amb els angles de l'app
+            var a = panelAIR1000.A320OverheadControl.WxGainA; i = Math.Clamp(i, 0, a.Length - 1);
+            const int cal = 5;
+            double v = i <= cal ? -150 + (a[i] - a[0]) / (a[cal] - a[0]) * 140 : -10 + (a[i] - a[cal]) / (a[^1] - a[cal]) * 130;
+            return Math.Round(v);
+        }
+        static double WxTiltVal(int i)
+        {
+            var a = panelAIR1000.A320OverheadControl.WxTiltA; i = Math.Clamp(i, 0, a.Length - 1);
+            // gir respecte de TILT 0 (a[15] = −90°): UP fins a +120,6°, DN fins a −120,6° (els angles DN de l'app van per sota de −180)
+            return Math.Round(Math.Clamp(a[i] - a[15], -120, 120));
+        }
+        static int WxNearest(Func<int, double> f, int n, double v)
+        {
+            int best = 0; double bd = double.MaxValue;
+            for (int i = 0; i < n; i++) { double dd = Math.Abs(f(i) - v); if (dd < bd) { bd = dd; best = i; } }
+            return best;
+        }
+        /// <summary>
         /// Rotatius de l'ACP (cockpit_INN.obj del ToLiss): estirat = AirbusFBW/ACP{n}KnobPush[i] (1 = escolta, per comprovar),
         /// volum = ckpt/oh/{nom}/{n}/anim (0 … 270). (nom de l'app, nom del ToLiss, índex a KnobPush)
         /// </summary>
@@ -295,14 +343,16 @@ namespace SimConnect3
         /// <summary>Codi ATC tal com surt a la pantalla del ToLiss (text, inclou les xifres a mig escriure).</summary>
         const string XpdrStrDr = "AirbusFBW/XPDRString";
         /// <summary>(PROVISIONAL, diagnosi) rotatius de l'ATC / TCAS del ToLiss: no se sap encara quin valor és cada posició.</summary>
-        static readonly string[] XpdrDiag = { "AirbusFBW/XPDRPower", "AirbusFBW/XPDRTCASMode", "AirbusFBW/XPDRTCASAltSelect", "AirbusFBW/XPDRAltitude", "AirbusFBW/CockpitDoorSwitch", "AirbusFBW/CockpitDoorLockState", "AirbusFBW/CockpitDoorAngle", GravityDr, GravityOnDr };
+        static readonly string[] XpdrDiag = { "AirbusFBW/XPDRPower", "AirbusFBW/XPDRTCASMode", "AirbusFBW/XPDRTCASAltSelect", "AirbusFBW/XPDRAltitude", "AirbusFBW/CockpitDoorSwitch", "AirbusFBW/CockpitDoorLockState", "AirbusFBW/CockpitDoorAngle", GravityDr, GravityOnDr, "ckpt/oh/1/intrad/anim" };
         /// <summary>Maneta del GRAVITY GEAR del ToLiss (cockpit_INN.obj: de 0 a 1060 graus, 3 voltes).</summary>
         const string GravityDr = "ckpt/gravityGear/anim";
         /// <summary>Manovella fora (cockpit_INN.obj: 0 guardada … 1 tombada 90°).</summary>
         const string GravityOnDr = "ckpt/gravityGearOn/anim";
         /// <summary>Trim del timó (X-Plane, de −1 a 1; ×20 = graus de l'A320, per comprovar).</summary>
         const string RudTrimDr = "sim/cockpit2/controls/rudder_trim";
-        string? _rudHold;
+        string? _rudHold, _rudPending; int _rudGen; readonly System.Diagnostics.Stopwatch _rudClock = new();
+        /// <summary>Temps mínim d'ordre activa per un toc: el ToLiss trima a 1°/s (mesurat: 0,1 s → 0,09°, 0,15 s → 0,13°), així un toc ≈ 0,1° (Pere 2026-12-04).</summary>
+        const int RudTapMs = 110;
         static string AcpPushDr(int u) => $"AirbusFBW/ACP{u + 1}KnobPush";
         static string AcpVolDr(string tl, int u) => $"ckpt/oh/{tl}/{u + 1}/anim";
         const double AcpVolMax = 270;
@@ -381,6 +431,7 @@ namespace SimConnect3
             foreach (var n in ClockReads) yield return n;
             foreach (var n in RmpReads) yield return n;
             yield return DuBrtDr;
+            yield return WxGainDr; yield return WxTiltDr;
             foreach (var a in AnalogPos) yield return a.dataref;
             yield return XpdrStrDr;
             yield return RudTrimDr;
@@ -809,8 +860,8 @@ namespace SimConnect3
                 if (_drIds.TryGetValue(dr, out var did))
                     _ = SendAsync(new { req_id = NextReq(), type = "dataref_set_values", @params = new { datarefs = new[] { new { id = did, value = val } } } });
             }
-            if (id == p + "ON_OFF" && cmd.StartsWith("POS:") && int.TryParse(cmd.AsSpan(4), out var pp)) { lock (_values) _lastPos[id] = pp; SetDr($"AirbusFBW/RMP{u}Switch", pp == 0 ? 1 : 0); return true; }
-            if (id == p + "NAV_GUARD") { int o = cmd == "OPEN" ? 1 : 0; lock (_values) _lastPos[id] = o; SetDr($"ckpt/radio/{u}/radioNavCover", o); return true; }
+            if (id == p + "ON_OFF" && cmd.StartsWith("POS:") && int.TryParse(cmd.AsSpan(4), out var pp)) { SetDr($"AirbusFBW/RMP{u}Switch", pp == 0 ? 1 : 0); return true; }
+            if (id == p + "NAV_GUARD") { int o = cmd == "OPEN" ? 1 : 0; SetDr($"ckpt/radio/{u}/radioNavCover", o); return true; }
             if (RmpCmdMap.TryGetValue(id + "|" + cmd, out var c))
             {
                 if (_cmdIds.TryGetValue(c, out var cid))
@@ -958,9 +1009,21 @@ namespace SimConnect3
             }
             if (_values.TryGetValue(RudTrimDr, out var rv))
             {
-                double deg = rv * 20, a = Math.Round(Math.Abs(deg), 1);
+                // (rudder_trim −1 … 1 → graus × 30: el ToLiss marca 25,0 on abans l'app en deia 16,7 amb × 20, Pere 2026-12-04)
+                double deg = rv * 30, a = Math.Round(Math.Abs(deg), 1);
                 string rt = (a < 0.05 ? " " : deg < 0 ? "L" : "R") + (a >= 10 ? "" : " ") + a.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
                 if (!_lastDisp.TryGetValue("PED_RUD_TRIM_DISP", out var ro) || ro != rt) { _lastDisp["PED_RUD_TRIM_DISP"] = rt; Post(() => DisplayChanged?.Invoke("PED_RUD_TRIM_DISP", rt)); }
+            }
+            // GAIN i TILT del radar: gir del pom en graus → posició de l'app més propera
+            foreach (var (wid, wdr, wf, wn) in new (string, string, Func<int, double>, int)[]
+                     { ("PED_WX_GAIN", WxGainDr, WxGainVal, panelAIR1000.A320OverheadControl.WxGainA.Length),
+                       ("PED_WX_TILT", WxTiltDr, WxTiltVal, panelAIR1000.A320OverheadControl.WxTiltA.Length) })
+            {
+                if (!_values.TryGetValue(wdr, out var wv)) continue;
+                int wi = WxNearest(wf, wn, wv);
+                if (_lastPos.TryGetValue(wid, out var ww) && ww == wi) continue;
+                _lastPos[wid] = wi;
+                Post(() => PositionChanged?.Invoke(wid, wi));
             }
             foreach (var (aid, adr) in AnalogPos)
             {
@@ -973,6 +1036,9 @@ namespace SimConnect3
             foreach (var (id, dr, toSim) in PosMap)
             {
                 if (!_values.TryGetValue(dr, out var v)) continue;
+                // INT / RAD: l'animació (knobs.obj) va de 0 (RAD) a 1 (INT, 60°) i el ToLiss en carregar-se hi posa valors fora
+                // de rang (150, −1) que la VC retalla: ≥ 0,5 és INT i la resta RAD (sinó l'app la deixava al mig)
+                if (id.EndsWith("_INT_RAD")) v = v >= 0.5 ? 1 : 0;
                 int idx = toSim == null ? (int)Math.Round(v) : Array.IndexOf(toSim, (int)Math.Round(v));
                 if (idx < 0) continue;
                 if (_lastPos.TryGetValue(id, out var was) && was == idx) continue;
@@ -995,15 +1061,49 @@ namespace SimConnect3
             // RMP abans que res (el bloc general de "POS:n" acaba sempre amb return i l'interruptor ON/OFF no hi arribava)
             if (id.StartsWith("PED_RMP") && SendRmp(id, cmd)) return;
             if (SendAcp(id, cmd)) return;
-            // RUD TRIM: mentre és a L / R es manté l'ordre activa; al mig, es deixa anar
+            // RUD TRIM: mentre és a L / R es manté l'ordre activa (com el pom de la VC, que la segueix); al mig, es deixa anar,
+            // però com a mínim RudTapMs després de prémer (un toc = 0,1°)
             if (id == "PED_RUD_TRIM" && cmd.StartsWith("POS:"))
             {
                 string? want = cmd == "POS:0" ? CommandMap[(id, "#L")] : cmd == "POS:2" ? CommandMap[(id, "#R")] : null;
                 var cmds = new List<object>();
-                if (_rudHold != null && _rudHold != want && _cmdIds.TryGetValue(_rudHold, out var oh)) cmds.Add(new { id = oh, is_active = false });
-                if (want != null && want != _rudHold && _cmdIds.TryGetValue(want, out var nh)) cmds.Add(new { id = nh, is_active = true });
+                void Off(string c) { if (_cmdIds.TryGetValue(c, out var oid)) cmds.Add(new { id = oid, is_active = false }); }
+                if (want != null)
+                {
+                    // (un toc d'abans encara actiu, esperant el temps mínim: si és el mateix sentit, s'hi continua)
+                    string? still = _rudPending; _rudPending = null; _rudGen++;
+                    if (_rudHold != null && _rudHold != want) Off(_rudHold);
+                    if (still != null && still != want) Off(still);
+                    if (want != _rudHold && want != still && _cmdIds.TryGetValue(want, out var nh)) cmds.Add(new { id = nh, is_active = true });
+                    if (want != _rudHold) _rudClock.Restart();
+                }
+                else if (_rudHold != null)
+                {
+                    long rest = RudTapMs - _rudClock.ElapsedMilliseconds;
+                    if (rest > 0)
+                    {
+                        int gen = ++_rudGen; string held = _rudHold; _rudPending = held; _rudHold = null;
+                        _ = Task.Delay((int)rest).ContinueWith(_ => Post(() =>
+                        {
+                            if (gen != _rudGen || _rudPending != held) return;
+                            _rudPending = null;
+                            if (_cmdIds.TryGetValue(held, out var hid))
+                                _ = SendAsync(new { req_id = NextReq(), type = "command_set_is_active", @params = new { commands = new[] { new { id = hid, is_active = false } } } });
+                        }));
+                        return;
+                    }
+                    Off(_rudHold);
+                }
                 _rudHold = want;
                 if (cmds.Count > 0) _ = SendAsync(new { req_id = NextReq(), type = "command_set_is_active", @params = new { commands = cmds } });
+                return;
+            }
+            // GCS del radar (palanca amb molla): mentre l'app la té a OFF (POS:0) es manté AirbusFBW/WX_GCS_HoldToOff; en tornar a
+            // AUTO (POS:1) es deixa anar
+            if (id == "PED_WX_GCS" && cmd.StartsWith("POS:"))
+            {
+                if (_cmdIds.TryGetValue(GcsCmd, out var gcsid))
+                    _ = SendAsync(new { req_id = NextReq(), type = "command_set_is_active", @params = new { commands = new[] { new { id = gcsid, is_active = cmd == "POS:0" } } } });
                 return;
             }
             // GRAVITY GEAR: la maneta a 3 voltes (1060°) o a 0
@@ -1011,7 +1111,6 @@ namespace SimConnect3
             {
                 if (_drIds.TryGetValue(GravityDr, out var gid))
                 {
-                    lock (_values) _lastPos[id] = cmd == "DOWN" ? 1 : 0;
                     _ = SendAsync(new { req_id = NextReq(), type = "dataref_set_values", @params = new { datarefs = new[] { new { id = gid, value = cmd == "DOWN" ? 1060.0 : 0.0 } } } });
                 }
                 return;
@@ -1092,11 +1191,17 @@ namespace SimConnect3
                 _ = SendAsync(new { req_id = NextReq(), type = "dataref_set_values", @params = new { datarefs = drs } });
                 return;
             }
+            if ((id == "PED_WX_GAIN" || id == "PED_WX_TILT") && cmd.StartsWith("POS:") && int.TryParse(cmd.AsSpan(4), out var wpos))
+            {
+                bool gain = id == "PED_WX_GAIN";
+                if (_drIds.TryGetValue(gain ? WxGainDr : WxTiltDr, out var wxid))
+                    _ = SendAsync(new { req_id = NextReq(), type = "dataref_set_values", @params = new { datarefs = new[] { new { id = wxid, value = gain ? WxGainVal(wpos) : WxTiltVal(wpos) } } } });
+                return;
+            }
             foreach (var (aid, adr) in AnalogPos)
                 if (aid == id && cmd.StartsWith("POS:") && int.TryParse(cmd.AsSpan(4), out var apos))
                 {
                     if (!_drIds.TryGetValue(adr, out var adid)) return;
-                    lock (_values) _lastPos[id] = apos;
                     _ = SendAsync(new { req_id = NextReq(), type = "dataref_set_values", @params = new { datarefs = new[] { new { id = adid, value = Math.Clamp(apos, 0, 8) / 8.0 } } } });
                     return;
                 }
@@ -1105,14 +1210,13 @@ namespace SimConnect3
                 if (bid == id && cmd.StartsWith("POS:") && int.TryParse(cmd.AsSpan(4), out var bpos))
                 {
                     if (!_drIds.TryGetValue(DuBrtDr, out var bdr)) return;
-                    lock (_values) _lastPos[id] = bpos;
                     _ = SendAsync(new { req_id = NextReq(), type = "dataref_set_values", @params = new { datarefs = new[] { new { id = bdr, value = Math.Clamp(bpos, 0, 8) / 8.0, index = bix } } } });
                     return;
                 }
             // selectors amb command propi per a cada posició (panell ENG)
             if (cmd.StartsWith("POS:") && CommandMap.TryGetValue((id, cmd), out var pc) && _cmdIds.TryGetValue(pc, out var pcid))
             {
-                if (int.TryParse(cmd.AsSpan(4), out var pp)) lock (_values) _lastPos[id] = pp;
+                // (regla d'or: no es dona per feta la posició; la publica l'eco del ToLiss)
                 _ = SendAsync(new { req_id = NextReq(), type = "command_set_is_active", @params = new { commands = new[] { new { id = pcid, is_active = true, duration = 0.0 } } } });
                 return;
             }
@@ -1122,9 +1226,8 @@ namespace SimConnect3
                 foreach (var (pid, dr, toSim) in PosMap)
                     if (pid == id && _drIds.TryGetValue(dr, out var pdid))
                     {
-                        if (toSim != null && (pos < 0 || pos >= toSim.Length)) continue;
+                        if (toSim != null && (pos < 0 || pos >= toSim.Length || toSim[pos] == NoPos)) continue;
                         double val = toSim == null ? pos : toSim[pos];
-                        lock (_values) _lastPos[id] = pos;   // ja és on toca: no cal tornar-lo a moure quan arribi l'eco
                         var drs = new List<object> { new { id = pdid, value = val } };
                         // (p.ex. el pom RUN del rellotge: l'animació s'ha d'escriure a part)
                         if (PosMirror.TryGetValue(id, out var mdr) && _drIds.TryGetValue(mdr, out var mid)) drs.Add(new { id = mid, value = val });
@@ -1177,6 +1280,22 @@ namespace SimConnect3
                     _acpDiag[name] = raw;
                     try { System.IO.File.AppendAllText("panelAIR_App_crash.txt", $"\r\n[TOLISS ACP {DateTime.Now:HH:mm:ss}] {name} = {raw}"); } catch { }
                 }
+                // llum de les tecles de transmissió: ACP{n}Lights[i] = 1 a la tecla triada (vist al registre: 0 VHF1, 1 VHF2,
+                // 2 VHF3, 3 HF1, 4 HF2, 5 INT, 6 CAB; la PA encara no se sap)
+                for (int u = 0; u < 2; u++)
+                    if (name == $"AirbusFBW/ACP{u + 1}Lights" && v.ValueKind == JsonValueKind.Array)
+                    {
+                        // (18: la PA, s'encén amb PAPress i el ToLiss la dibuixa damunt del RESET; VOICE, RESET i PA són inoperatives al ToLiss i a l'app no es mostren, Pere 2026-12-04)
+                        (int ix, string key)[] keys = { (0, "CALL_VHF1"), (1, "CALL_VHF2"), (2, "CALL_VHF3"), (3, "CALL_HF1"), (4, "CALL_HF2"), (5, "CALL_INT"), (6, "CALL_CAB") };
+                        foreach (var (i, key) in keys)
+                        {
+                            if (i >= v.GetArrayLength() || v[i].ValueKind != JsonValueKind.Number) continue;
+                            string lid = $"PED_ACP{u + 1}_{key}"; bool on = v[i].GetDouble() > 0.5;
+                            bool same;
+                            lock (_values) { same = _lastLights.TryGetValue(lid, out var was) && was == on; if (!same) _lastLights[lid] = on; }
+                            if (!same) Post(() => LightChanged?.Invoke(lid, on));
+                        }
+                    }
                 if (name.StartsWith("AirbusFBW/ACP")) return true;   // (la resta, a més, es guarda com sempre)
             }
             void Pub(string pid, int val)
@@ -1218,14 +1337,12 @@ namespace SimConnect3
                 {
                     if ((cmd == "ON" || cmd == "OFF") && _drIds.TryGetValue(AcpPushDr(u), out var pid))
                     {
-                        lock (_values) _lastPos[id] = cmd == "ON" ? 1 : 0;
                         _ = SendAsync(new { req_id = NextReq(), type = "dataref_set_values", @params = new { datarefs = new[] { new { id = pid, value = cmd == "ON" ? 1.0 : 0.0, index = ix } } } });
                     }
                     else if (cmd.StartsWith("VOL:") && int.TryParse(cmd.AsSpan(4), out int n) && _drIds.TryGetValue(AcpVolDr(tl, u), out var vid))
                     {
                         n = Math.Clamp(n, 0, panelAIR1000.OhAcpVol.Steps);
-                        lock (_values) _lastPos[id + "#VOL"] = n;
-                        _ = SendAsync(new { req_id = NextReq(), type = "dataref_set_values", @params = new { datarefs = new[] { new { id = vid, value = n * AcpVolMax / panelAIR1000.OhAcpVol.Steps } } } });
+                        _ = SendAsync(new { req_id = NextReq(), type = "dataref_set_values", @params = new { datarefs = new[] { new { id = vid, value = Math.Round(n * AcpVolMax / panelAIR1000.OhAcpVol.Steps) } } } });   // (dataref enter: amb decimals el ToLiss el rebutja)
                     }
                     return true;
                 }

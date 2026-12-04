@@ -670,8 +670,8 @@ namespace SimConnect3
             {
                 _msRudDir = rp == 0 ? -1 : rp == 2 ? 1 : 0;
                 SendGenericRpn($"{Math.Clamp(rp, 0, 2)} (>L:XMLVAR_RudderTrim)");
-                // un toc = 0,1° (Pere): dos esdeveniments (0 i 60 ms; abans en sortien ~6, 0,3°); mantenint-lo més de 0,5 s,
-                // seguits cada 60 ms
+                // un toc = 0,1° (Pere 2026-12-04: amb dos esdeveniments sortien 0,3–0,4°): un sol esdeveniment; mantenint-lo,
+                // de 0,5 s a 2 s un cada 250 ms i després de pressa, un cada 60 ms
                 if (_msRudTimer == null)
                 {
                     _msRudTimer = new System.Windows.Forms.Timer { Interval = 60 };
@@ -679,7 +679,8 @@ namespace SimConnect3
                     {
                         if (_msRudDir == 0) { _msRudTimer!.Stop(); return; }
                         long ms = _msRudClock.ElapsedMilliseconds;
-                        if (ms >= 50 && ms < 500 && _msRudSent >= 2) return;
+                        if (ms < 500) return;
+                        if (ms < 2000) { if (ms < 500 + 250L * (_msRudSent - 1)) return; }
                         _msRudSent++;
                         SendGenericRpn(_msRudDir < 0 ? "(>K:RUDDER_TRIM_LEFT)" : "(>K:RUDDER_TRIM_RIGHT)");
                     };

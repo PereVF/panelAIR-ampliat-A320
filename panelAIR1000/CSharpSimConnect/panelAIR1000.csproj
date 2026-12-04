@@ -86,10 +86,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Update="Properties\Resources.resx">
-      <Generator>ResXFileCodeGenerator</Generator>
-      <LastGenOutput>Resources.Designer.cs</LastGenOutput>
-    </EmbeddedResource>
+    <!-- (sense <Generator>: el C# Dev Kit de VS Code regenerava Resources.Designer.cs i s'hi perdien logo,
+         light_off i light_on. El Designer.cs ja és al git i no cal regenerar-lo.) -->
+    <EmbeddedResource Update="Properties\Resources.resx" />
   </ItemGroup>
 
   <ItemGroup>

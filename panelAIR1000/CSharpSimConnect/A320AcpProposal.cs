@@ -95,6 +95,13 @@ public sealed partial class A320OverheadControl
             using (var bb = new LinearGradientBrush(RectangleF.Inflate(r, 0, 0.5f), Color.FromArgb(26, 32, 40), Color.FromArgb(12, 16, 21), 90f)) g.FillPath(bb, bp);
             using (var pe = new Pen(Color.FromArgb(150, 92, 102, 116), 0.45f)) g.DrawPath(pe, bp);
         }
+        if (small == null && smallLit)
+        {
+            // RESET encès (captura del ToLiss, Pere 2026-12-04): barreta verda a dalt, centrada, amb una mica de resplendor
+            var bar = new RectangleF(r.X + r.Width * 0.33f, r.Y + r.Height * 0.13f, r.Width * 0.34f, r.Height * 0.11f);
+            using (var gb = new SolidBrush(Color.FromArgb(70, Oh.Green))) g.FillRectangle(gb, RectangleF.Inflate(bar, 1.2f, 1.0f));
+            using (var lb = new SolidBrush(Oh.Green)) g.FillRectangle(lb, bar);
+        }
         if (small != null) Oh.Text(g, small, r.X + r.Width / 2, r.Y + r.Height * 0.27f, r.Height * 0.24f, smallLit ? Oh.Green :Color.FromArgb(62, 72, 84), false);
         Oh.Text(g, label, r.X + r.Width / 2, r.Y + r.Height * (small != null ? 0.67f : 0.58f), r.Height * 0.4f, Color.FromArgb(232, 234, 240), true);
     }
@@ -154,7 +161,7 @@ public sealed partial class A320OverheadControl
         }
         else
         {
-            using var b = new LinearGradientBrush(fr, Color.FromArgb(94, 99, 150), Color.FromArgb(66, 71, 116), 70f); g.FillEllipse(b, fr);
+            using var b = new LinearGradientBrush(fr, Color.FromArgb(78, 80, 86), Color.FromArgb(50, 52, 57), 70f); g.FillEllipse(b, fr);   // (Pere: gris fosc com al ToLiss i al FBW; abans lavanda del Fenix)
         }
         using (var pe = new Pen(Color.FromArgb(150, 10, 12, 16), 0.45f)) g.DrawEllipse(pe, fr);
         // ratlla blanca del centre cap amunt

@@ -1,4 +1,4 @@
-﻿// (Pere 2026-12-03) part estreta del pedestal refeta a partir de la seva captura del Fenix (1877 × 1116 px), sense tocar
+// (Pere 2026-12-03) part estreta del pedestal refeta a partir de la seva captura del Fenix (1877 × 1116 px), sense tocar
 // SPEED BRAKE, FLAPS ni PARKING BRK: RUD TRIM (pantalla, RESET, rotatiu de barra), COCKPIT DOOR (llum, palanca amb guardes,
 // VIDEO), dues tires i el panell de la impressora, sortida del paper, nansa en U, SLEW i pom, GRAVITY GEAR, reposapeus
 // d'alumini i el pom vermell de baix. Planxes, serigrafia i DZUS de l'app; peces, posicions i colors de la captura.
@@ -354,12 +354,14 @@ internal sealed class OhRudTrimKnob : OhElement, IOhSetIndex, IOhAutoZones
     {
         if (!Zone.Contains(p)) return;
         _down = true;
-        Index = p.X < _c.X ? 0 : 2; _minT = 0.35f;   // (un toc curt també fa un pas petit)
+        // un toc curt: el pom es veu girat 0,12 s; el temps mínim d'ordre (0,1°) el fixa cada enllaç (Pere 2026-12-04: abans 0,35 s → 0,3°)
+        Index = p.X < _c.X ? 0 : 2; _minT = 0.12f;
         Owner.RaiseCommand(Id, "POS:" + Index); Changed();
     }
     public override void PressEnd() { _down = false; Changed(); }
     public override void Tap(PointF p) { }
-    public bool SetIndex(int i) { i = Math.Clamp(i, 0, 2); if (Index == i || _down) return false; Index = i; return true; }
+    /// <summary>El pom té molla: la seva animació és només de l'app (Pere 2026-12-04: esperant el simulador feia rebots).</summary>
+    public bool SetIndex(int i) => false;
     public override void Draw(Graphics g) => A320OverheadControl.RudTrimKnob(g, _c, _rd, _w, _len, _ang);
 }
 

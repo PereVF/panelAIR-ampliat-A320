@@ -1925,33 +1925,67 @@ namespace panelAIR1000
         public RectangleF? Cover { get => _cover; set { _cover = value; Bounds = G; } }
         /// <summary>Angle d'obertura (168 = gairebé plana a sobre; la del NAV de l'RMP s'atura 5° abans de quedar dreta).</summary>
         public float OpenDeg = 168f;
+        /// <summary>Frontissa a l'esquerra (s'obre cap a l'esquerra; p.ex. la tapa de l'EMER CANC del ToLiss). Per defecte, a dalt.</summary>
+        public bool HingeLeft;
+        /// <summary>Amagada: només es veu i es toca la tecla de sota (p.ex. tapa que només té un dels avions).</summary>
+        public bool Hidden;
+        /// <summary>Amb simulador, obrir / tancar només envia l'ordre: la tapa es mou quan l'avió ho confirma (regla d'or).</summary>
+        public bool SimConfirmed;
         RectangleF G => RectangleF.Inflate(_cover ?? Inner.Bounds, 3.5f, 3.5f);
-        RectangleF OpenRect { get { var g = G; return RectangleF.FromLTRB(g.Left - 2, g.Top - g.Height, g.Right + 2, g.Top); } }
+        RectangleF OpenRect
+        {
+            get
+            {
+                var g = G;
+                return HingeLeft ? RectangleF.FromLTRB(g.Left - g.Width, g.Top - 2, g.Left, g.Bottom + 2)
+                                 : RectangleF.FromLTRB(g.Left - 2, g.Top - g.Height, g.Right + 2, g.Top);
+            }
+        }
 
         public override RectangleF DirtyBounds
         {
             get
             {
-                var g = G; float m = g.Width * 0.14f + 4f;
+                var g = G;
+                if (HingeLeft) { float mh = g.Height * 0.14f + 4f; return RectangleF.FromLTRB(g.Left - g.Width - 6, g.Top - mh, g.Right + 5, g.Bottom + mh); }
+                float m = g.Width * 0.14f + 4f;
                 return RectangleF.FromLTRB(g.Left - m, g.Top - g.Height - 6, g.Right + m, g.Bottom + 5);
             }
         }
         public override int State => Open ? 1 : 0;
-        public override bool HitTest(PointF p) => Inner.HitTest(p) || (_a > 0.5f && OpenRect.Contains(p));
+        public override bool HitTest(PointF p) => Inner.HitTest(p) || (!Hidden && _a > 0.5f && OpenRect.Contains(p));
         public override bool Animating => Math.Abs(_a - (Open ? 1 : 0)) > 0.001f;
         public override void Tick(float dt) => _a = Approach(_a, Open ? 1 : 0, dt * 3.4f);
 
         public override void Tap(PointF p)
         {
-            if (!Open) { Open = true; Owner.RaiseCommand(Id, "OPEN"); Changed(); return; }
-            if (OpenRect.Contains(p) && !Inner.HitTest(p)) { Open = false; Owner.RaiseCommand(Id, "CLOSE"); Changed(); return; }
+            if (Hidden) { Inner.Tap(p); return; }
+            bool wait = SimConfirmed && Owner.SimDriven;
+            if (!Open) { Owner.RaiseCommand(Id, "OPEN"); if (!wait) { Open = true; Changed(); } return; }
+            if (OpenRect.Contains(p) && !Inner.HitTest(p)) { Owner.RaiseCommand(Id, "CLOSE"); if (!wait) { Open = false; Changed(); } return; }
             Inner.Tap(p);
         }
 
         public override void Draw(Graphics g)
         {
             Inner.Draw(g);
+            if (Hidden) return;
             var gr = G;
+            if (HingeLeft)
+            {
+                // la mateixa tapa (frontissa a dalt) dibuixada girada −90°: el cantell de dalt queda a l'esquerra
+                var st = g.Save();
+                float cx = gr.X + gr.Width / 2f, cy = gr.Y + gr.Height / 2f;
+                g.TranslateTransform(cx, cy); g.RotateTransform(-90f); g.TranslateTransform(-cx, -cy);
+                DrawCover(g, new RectangleF(cx - gr.Height / 2f, cy - gr.Width / 2f, gr.Height, gr.Width));
+                g.Restore(st);
+                return;
+            }
+            DrawCover(g, gr);
+        }
+
+        void DrawCover(Graphics g, RectangleF gr)
+        {
             double th = _a * OpenDeg * Math.PI / 180.0;
             float c = (float)Math.Cos(th), s = (float)Math.Sin(th);
             float w = gr.Width * (1f + 0.12f * s);
@@ -5271,10 +5305,19 @@ namespace panelAIR1000
             _ped?.SetKeyLabel(id, label);
         }
 
+        /// <summary>Recorregut dels rotatius de volum de l'ACP (graus): el ToLiss el té diferent del FBW i del Fenix.</summary>
+        public void SetAcpKnobRange(float min, float max)
+        {
+            if (!_isOverlay) { panelAIR1000.OhAcpVol.AngMin = min; panelAIR1000.OhAcpVol.AngMax = max; }
+            foreach (var el in _els) if (el is OhAcpVol av) { av.SnapAngle(); Redraw(av.DirtyBounds); }
+            _ov?.SetAcpKnobRange(min, max); _ped?.SetAcpKnobRange(min, max);
+        }
+
         public void SetKeyHidden(string id, bool hidden)
         {
             if (!_isOverlay) _pedHidden[id] = hidden;
             if (_byId.TryGetValue(id, out var el) && el is OhKey k && k.Hidden != hidden) { k.Hidden = hidden; Redraw(TopDirty(k)); }
+            else if (el is OhGuard gd && gd.Hidden != hidden) { gd.Hidden = hidden; Redraw(gd.DirtyBounds); }
             _ov?.SetKeyHidden(id, hidden);
             _ped?.SetKeyHidden(id, hidden);
         }

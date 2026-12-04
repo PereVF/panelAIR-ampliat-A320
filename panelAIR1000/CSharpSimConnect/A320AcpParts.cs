@@ -1,4 +1,4 @@
-// Peces de l'ACP nou (aprovat pel Pere a la URL, 2026-12-02): les dibuixa el codi de A320AcpProposal.cs.
+﻿// Peces de l'ACP nou (aprovat pel Pere a la URL, 2026-12-02): les dibuixa el codi de A320AcpProposal.cs.
 using System.Drawing;
 
 namespace panelAIR1000;
@@ -16,6 +16,11 @@ internal sealed class OhAcpKey : OhElement
     float _hold;
     public OhAcpKey(string id, RectangleF r, string label, bool text = false, string? small = null) { Id = id; Bounds = r; Label = label; _text = text; _small = small; }
     public override RectangleF DirtyBounds => RectangleF.Inflate(Bounds, 3, 3);
+    /// <summary>ToLiss: VOICE, RESET i PA hi són inoperatives (Pere 2026-12-04): a l'app tampoc no es poden prémer.</summary>
+    public static bool InopVoiceResetPa;
+    bool Inop => InopVoiceResetPa && (Label == "VOICE" || Label == "RESET" || Id.EndsWith("_PA"));
+    public override bool HitTest(PointF p) => !Inop && base.HitTest(p);
+    public override IEnumerable<RectangleF> HitAreas => Inop ? Array.Empty<RectangleF>() : base.HitAreas;
     public override int State => Lit ? 1 : 0;
     public override bool Animating => _hold > 0;
     public override void Tick(float dt) => _hold = Math.Max(0, _hold - dt);
@@ -51,8 +56,10 @@ internal sealed class OhAcpVol : OhElement, IOhSetIndex
     static readonly RectangleF ZR = RectangleF.FromLTRB(0.25f, 4f, 19f, 23.25f);
     RectangleF At(RectangleF z) => new(_c.X + z.X, _c.Y + z.Y, z.Width, z.Height);
     public OhAcpVol(string id, PointF c) { Id = id; _c = c; Bounds = new RectangleF(c.X - 13.5f, c.Y - 13.5f, 27, 27); _rot = Angle(Vol); }
-    /// <summary>Gir del pom: de −135° (volum 0) a +135° (màxim).</summary>
-    static float Angle(int v) => -135f + 270f * v / Steps;
+    /// <summary>Recorregut del pom (graus des de dalt, horari): FBW / Fenix de −135° (37 min, volum 0) a +135° (22 min); el
+    /// ToLiss el té girat, de 47 min (−78°) a 32 min (+192°): 270°, com el seu dataref (Pere, 2026-12-04). L'app el canvia en connectar-se al ToLiss.</summary>
+    public static float AngMin = -135f, AngMax = 135f;
+    static float Angle(int v) => AngMin + (AngMax - AngMin) * v / Steps;
     public override bool HitTest(PointF p) => At(ZL).Contains(p) || At(ZC).Contains(p) || At(ZR).Contains(p);
     public override IEnumerable<RectangleF> HitAreas { get { yield return At(ZL); yield return At(ZC); yield return At(ZR); } }
     public override int ZoneSign(int index) => index == 0 ? -1 : index == 2 ? 1 : 0;
@@ -73,6 +80,8 @@ internal sealed class OhAcpVol : OhElement, IOhSetIndex
         Owner.RaiseCommand(Id, "VOL:" + nv);
         if (!sim) { Vol = nv; Changed(); }
     }
+    /// <summary>Posa el pom a l'angle del volum actual (després de canviar AngMin / AngMax).</summary>
+    public void SnapAngle() => _rot = Angle(Vol);
     /// <summary>Estat llegit del simulador (1 = estirat); true si ha canviat.</summary>
     public bool SetIndex(int i) { bool v = i == 1; if (Out == v) return false; Out = v; return true; }
     /// <summary>Volum llegit del simulador (0 … 20); true si ha canviat.</summary>
@@ -98,9 +107,11 @@ internal sealed class OhAcpIntRad : OhElement, IOhSetIndex
     float Target => Index - 1;
     public override bool Animating => Math.Abs(_p - Target) > 0.001f;
     public override void Tick(float dt) => _p = Approach(_p, Target, dt * 8f);
+    /// <summary>ToLiss: només INT i RAD (sense posició al mig); cada toc, a qualsevol punt, la canvia (Pere 2026-12-04).</summary>
+    public static bool TwoPos;
     public override void Tap(PointF p)
     {
-        int ni = Math.Clamp(Index + (p.Y < _c.Y ? -1 : 1), 0, 2);
+        int ni = TwoPos ? (Index == 0 ? 2 : 0) : Math.Clamp(Index + (p.Y < _c.Y ? -1 : 1), 0, 2);
         if (ni == Index) return;
         Owner.RaiseCommand(Id, "POS:" + ni);
         if (!Owner.SimDriven) { Index = ni; Changed(); }   // (regla d'or: amb simulador, la posició la confirma l'avió)

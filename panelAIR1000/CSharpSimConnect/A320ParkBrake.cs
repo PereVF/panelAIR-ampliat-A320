@@ -31,7 +31,6 @@ internal sealed class OhParkBrake : OhElement, IOhAutoZones
 
     public bool On;
     float _ang, _pull, _from, _to, _t = -1;
-    double _hold;
     readonly PointF _piv;
 
     public OhParkBrake(string id)
@@ -43,41 +42,32 @@ internal sealed class OhParkBrake : OhElement, IOhAutoZones
     }
     public override RectangleF DirtyBounds => Bounds;
     const float HitR = 75;
-    // (Pere 2026-12-03: tot rotatiu té com a mínim dues zones, quadrades si no xoquen) meitat esquerra = OFF, dreta = ON
-    public bool AutoEnabled => true;
+    // (Pere 2026-12-04: és un interruptor de 2 posicions, encara que giri: una sola zona; cada toc el commuta)
+    public bool AutoEnabled => false;
     public PointF ZCenter => _piv;
     public float ZHeight => HitR * 2;
     public float ZMinHalf => HitR;
     public float AutoHalfW { get; set; }
     float HalfW => AutoHalfW > 0 ? AutoHalfW : HitR;
     public override bool HitTest(PointF p) => Math.Abs(p.X - _piv.X) <= HalfW && Math.Abs(p.Y - _piv.Y) <= HitR;
-    public override IEnumerable<RectangleF> HitAreas
-    {
-        get
-        {
-            yield return new RectangleF(_piv.X - HalfW, _piv.Y - HitR, HalfW, HitR * 2);
-            yield return new RectangleF(_piv.X, _piv.Y - HitR, HalfW, HitR * 2);
-        }
-    }
-    public override int ZoneSign(int index) => index == 0 ? -1 : 1;
+    public override IEnumerable<RectangleF> HitAreas { get { yield return new RectangleF(_piv.X - HalfW, _piv.Y - HitR, HalfW * 2, HitR * 2); } }
     public override int State => On ? 1 : 0;
     public override bool Animating => _t >= 0;
 
     void Start() { _from = _ang; _to = On ? 90 : 0; _t = 0; }
     public override void Tap(PointF p)
     {
-        bool want = p.X >= _piv.X;
-        if (want == On) return;
+        bool want = !On;
+        Owner.RaiseCommand(Id, "POS:" + (want ? 1 : 0));
+        if (Owner.SimDriven) return;   // (regla d'or: amb simulador, gira quan l'avió ho confirma, a SetIndex)
         On = want; Start();
-        _hold = OhThrottle.Now + 2.0;   // el simulador triga una mica a tornar el valor nou
-        Owner.RaiseCommand(Id, "POS:" + (On ? 1 : 0));
         Changed();
     }
     /// <summary>Posició llegida del simulador (0 OFF, 1 ON). Retorna true si canvia (i comença l'animació).</summary>
     public bool SetIndex(int i)
     {
         bool on = i == 1;
-        if (on == On || OhThrottle.Now < _hold) return false;
+        if (on == On) return false;
         On = on; Start();
         return true;
     }
