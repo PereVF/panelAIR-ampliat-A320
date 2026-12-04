@@ -574,6 +574,7 @@ namespace SimConnect3
                 ov.SetPosition(p + "_NAV_GUARD", v[15 + u] > 0.5 ? 1 : 0);   // tapa del NAV
                 ov.SetKeyHidden(p + "_LOAD", false);                        // LOAD: només el FBW
                 ov.SetKeyLabel(p + "_ADF", "MLS"); ov.SetKeyLabel(p + "_BFO", "ADF");   // rètols del FBW
+                ov.SetKeyLabel(p + "_ILS", "LS"); ov.SetKeyLabel(p + "_MLS", "GLS");    // (el ToLiss hi posa ILS / MLS)
                 string act = "", sby = "";
                 if (on && mode >= 1 && mode <= 3)
                 {

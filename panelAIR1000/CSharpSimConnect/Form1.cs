@@ -5380,7 +5380,7 @@ namespace SimConnect3
             _xp.A320Changed += on => _a320Overhead?.SetKeyHidden("PED_ECP_EMERCANC_GUARD", !on);
             // rotatius de volum de l'ACP: al ToLiss van de 47 a 32 minuts (FBW / Fenix: de 37 a 22)
             _xp.A320Changed += on => { if (on) _a320Overhead?.SetAcpKnobRange(-78f, 192f); else _a320Overhead?.SetAcpKnobRange(-135f, 135f); panelAIR1000.OhAcpIntRad.TwoPos = on; panelAIR1000.OhAcpKey.InopVoiceResetPa = on; _a320Overhead?.SetAtcToliss(on); };
-            _xp.A320Changed += on => { if (on) { _a320Overhead?.SetKeyHidden("PED_RMP1_LOAD", true); _a320Overhead?.SetKeyHidden("PED_RMP2_LOAD", true); foreach (var rp in new[] { "PED_RMP1", "PED_RMP2" }) { _a320Overhead?.SetKeyLabel(rp + "_ADF", "ADF"); _a320Overhead?.SetKeyLabel(rp + "_BFO", "BFO"); } } };
+            _xp.A320Changed += on => { if (on) { _a320Overhead?.SetKeyHidden("PED_RMP1_LOAD", true); _a320Overhead?.SetKeyHidden("PED_RMP2_LOAD", true); foreach (var rp in new[] { "PED_RMP1", "PED_RMP2" }) { _a320Overhead?.SetKeyLabel(rp + "_ADF", "ADF"); _a320Overhead?.SetKeyLabel(rp + "_BFO", "BFO"); _a320Overhead?.SetKeyLabel(rp + "_ILS", "ILS"); _a320Overhead?.SetKeyLabel(rp + "_MLS", "MLS"); } } };   // (ILS / MLS: rètols del ToLiss, Pere 2026-12-04)
             _xp.BrakesChanged += (a, l, r) => { _xpBrakes = (a, l, r); _a320Overhead?.SetBrakeGauge(a, l, r); };
             // pantalles de les MCDU del pedestal (text dels datarefs del ToLiss)
             _xp.McduChanged += (u, s) => { _xpMcdu[u - 1] = s; _a320Overhead?.SetMcdu(u, s); };
@@ -6542,6 +6542,12 @@ namespace SimConnect3
                         EngModuleBox = AppSettings.Instance.A320EngBox is { Length: 4 } enb ? new RectangleF(enb[0], enb[1], enb[2], enb[3]) : null,
                         EcpVisible = AppSettings.Instance.A320EcpVisible,
                         EcpModuleBox = AppSettings.Instance.A320EcpBox is { Length: 4 } ecb ? new RectangleF(ecb[0], ecb[1], ecb[2], ecb[3]) : null,
+                        ParkBrakeVisible = AppSettings.Instance.A320ParkBrakeVisible,
+                        ParkBrakeModuleBox = AppSettings.Instance.A320ParkBrakeBox is { Length: 4 } pbb ? new RectangleF(pbb[0], pbb[1], pbb[2], pbb[3]) : null,
+                        Rmp1Visible = AppSettings.Instance.A320Rmp1Visible,
+                        Rmp1ModuleBox = AppSettings.Instance.A320Rmp1Box is { Length: 4 } r1b ? new RectangleF(r1b[0], r1b[1], r1b[2], r1b[3]) : null,
+                        Rmp2Visible = AppSettings.Instance.A320Rmp2Visible,
+                        Rmp2ModuleBox = AppSettings.Instance.A320Rmp2Box is { Length: 4 } r2b ? new RectangleF(r2b[0], r2b[1], r2b[2], r2b[3]) : null,
                         ThModuleBox = AppSettings.Instance.A320ThBox is { Length: 4 } thb ? new RectangleF(thb[0], thb[1], thb[2], thb[3]) : null
                     };
                     _a320Overhead.AuxButtonClicked += () => _toggleAux?.Invoke();
@@ -6553,6 +6559,12 @@ namespace SimConnect3
                     _a320Overhead.EngModuleMoved += r => { AppSettings.Instance.A320EngBox = new[] { r.X, r.Y, r.Width, r.Height }; try { AppSettings.Instance.Save(); } catch { } };
                     _a320Overhead.EcpVisibleChanged += on => { AppSettings.Instance.A320EcpVisible = on; try { AppSettings.Instance.Save(); } catch { } };
                     _a320Overhead.EcpModuleMoved += r => { AppSettings.Instance.A320EcpBox = new[] { r.X, r.Y, r.Width, r.Height }; try { AppSettings.Instance.Save(); } catch { } };
+                    _a320Overhead.ParkBrakeVisibleChanged += on => { AppSettings.Instance.A320ParkBrakeVisible = on; try { AppSettings.Instance.Save(); } catch { } };
+                    _a320Overhead.ParkBrakeModuleMoved += r => { AppSettings.Instance.A320ParkBrakeBox = new[] { r.X, r.Y, r.Width, r.Height }; try { AppSettings.Instance.Save(); } catch { } };
+                    _a320Overhead.Rmp1VisibleChanged += on => { AppSettings.Instance.A320Rmp1Visible = on; try { AppSettings.Instance.Save(); } catch { } };
+                    _a320Overhead.Rmp1ModuleMoved += r => { AppSettings.Instance.A320Rmp1Box = new[] { r.X, r.Y, r.Width, r.Height }; try { AppSettings.Instance.Save(); } catch { } };
+                    _a320Overhead.Rmp2VisibleChanged += on => { AppSettings.Instance.A320Rmp2Visible = on; try { AppSettings.Instance.Save(); } catch { } };
+                    _a320Overhead.Rmp2ModuleMoved += r => { AppSettings.Instance.A320Rmp2Box = new[] { r.X, r.Y, r.Width, r.Height }; try { AppSettings.Instance.Save(); } catch { } };
                     _a320Overhead.ThModuleMoved += r => { AppSettings.Instance.A320ThBox = new[] { r.X, r.Y, r.Width, r.Height }; try { AppSettings.Instance.Save(); } catch { } };
                     _a320Overhead.ThrottleVisibleChanged += on =>
                     {

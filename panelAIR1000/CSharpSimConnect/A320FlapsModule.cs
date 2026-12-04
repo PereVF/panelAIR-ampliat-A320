@@ -9,8 +9,10 @@ namespace panelAIR1000;
 /// <summary>Mòdul del panell principal que es pot moure i redimensionar amb F12 (sense canviar la proporció).</summary>
 internal interface IOhModule { RectangleF Box { get; set; } bool IsShown { get; } float Aspect { get; } OhElement Elem { get; } }
 
-internal sealed class OhFlapsModule : OhElement, IOhDraggable, IOhModule
+internal sealed class OhFlapsModule : OhElement, IOhDraggable, IOhModule, IOhCloseCorner
 {
+    /// <summary>Cantonada de dalt a la dreta de la planxa (creu de tancar).</summary>
+    public PointF CloseCorner { get { var b = ToBox(RectangleF.Inflate(_plate.Bounds, -3, -3)); return new(b.Right, b.Top); } }
     const float K = 0.625f;   // px de referència del pedestal → unitats del pedestal
     /// <summary>La palanca de flaps (la mateixa del pedestal, en coordenades del pedestal; Host = aquest mòdul).</summary>
     public readonly OhFlapsLever Lever;

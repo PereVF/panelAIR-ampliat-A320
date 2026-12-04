@@ -784,6 +784,8 @@ namespace SimConnect3
             "AirbusFBW/RMP1/ActiveWindowString", "AirbusFBW/RMP1/StandbyWindowString",
             "AirbusFBW/RMP2/ActiveWindowString", "AirbusFBW/RMP2/StandbyWindowString",
         };
+        /// <summary>Llums en intensitat (RMP, ACP): per sobre d'això, encès (apagat = 0; encès, de 0,1 a 1 segons la brillantor).</summary>
+        const double LitMin = 0.02;
         static readonly string[] RmpLightKeys = { "", "VHF1", "VHF2", "VHF3", "HF1", "HF2", "AM", "VOR", "ILS", "MLS", "ADF", "BFO", "SEL", "NAV" };
         static readonly Dictionary<string, string> RmpCmdMap = BuildRmpCmdMap();
         static Dictionary<string, string> BuildRmpCmdMap()
@@ -830,7 +832,9 @@ namespace SimConnect3
                 for (int i = 1; i < n; i++)
                 {
                     if (v[i].ValueKind != JsonValueKind.Number) continue;
-                    string id = p + RmpLightKeys[i]; bool on = v[i].GetDouble() > 0.5;
+                    // (Pere 2026-12-04) el ToLiss dona la intensitat del llum, que baixa amb la brillantor de la cabina (encès
+                    // a 0,25 amb la cabina fosca; apagat = 0 exacte): encès és qualsevol valor per sobre de 0
+                    string id = p + RmpLightKeys[i]; bool on = v[i].GetDouble() > LitMin;
                     lock (_values) { if (_lastLights.TryGetValue(id, out var was) && was == on) continue; _lastLights[id] = on; }
                     Post(() => LightChanged?.Invoke(id, on));
                 }
@@ -1296,7 +1300,7 @@ namespace SimConnect3
                         foreach (var (i, key) in keys)
                         {
                             if (i >= v.GetArrayLength() || v[i].ValueKind != JsonValueKind.Number) continue;
-                            string lid = $"PED_ACP{u + 1}_{key}"; bool on = v[i].GetDouble() > 0.5;
+                            string lid = $"PED_ACP{u + 1}_{key}"; bool on = v[i].GetDouble() > LitMin;   // (intensitat: com a l'RMP)
                             bool same;
                             lock (_values) { same = _lastLights.TryGetValue(lid, out var was) && was == on; if (!same) _lastLights[lid] = on; }
                             if (!same) Post(() => LightChanged?.Invoke(lid, on));

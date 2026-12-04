@@ -6,8 +6,10 @@ using System.Drawing;
 
 namespace panelAIR1000;
 
-internal sealed class OhSpeedBrakeModule : OhElement, IOhDraggable, IOhModule
+internal sealed class OhSpeedBrakeModule : OhElement, IOhDraggable, IOhModule, IOhCloseCorner
 {
+    /// <summary>Cantonada de dalt a la dreta de la planxa (creu de tancar).</summary>
+    public PointF CloseCorner { get { var b = ToBox(RectangleF.Inflate(_plate.Bounds, -3, -3)); return new(b.Right, b.Top); } }
     const float K = 0.625f;
     /// <summary>Rètol: 0 = lletres apilades (una columna), 1 = paraules girades (de dalt a baix).</summary>
     public static int TextMode = 0;   // (Pere: lletres apilades)

@@ -491,6 +491,7 @@ namespace SimConnect3
                 ov.SetPosition(p + "_NAV_GUARD", v[o + 3] > 0.5 ? 1 : 0);       // 1 = tapa oberta
                 ov.SetKeyHidden(p + "_LOAD", true);                             // (LOAD només el té el FBW)
                 ov.SetKeyLabel(p + "_ADF", "ADF"); ov.SetKeyLabel(p + "_BFO", "BFO");   // rètols del Fenix
+                ov.SetKeyLabel(p + "_ILS", "LS"); ov.SetKeyLabel(p + "_MLS", "GLS");    // (el ToLiss hi posa ILS / MLS)
                 for (int i = 0; i < FenixRmpLights.Length; i++) ov.SetLight(p + "_" + FenixRmpLights[i], v[o + 4 + i] > 0.5);
             }
         }
