@@ -1,0 +1,100 @@
+- generic [active] [ref=f49e1]:
+  - banner [ref=f49e2]:
+    - 'heading "Overhead del Fenix: part de baix" [level=1] [ref=f49e3]'
+    - paragraph [ref=f49e4]: "Per a cada zona: com és l'app ara, la captura del Fenix i, just a sota, la proposta amb els elements i rètols del Fenix dibuixats a l'estil de l'app. ELEC, AIR COND i ANTI ICE a SIGNS fan servir les captures de cara de Pere; la resta, fotos de sota. La proposta encara no és a l'app."
+    - navigation [ref=f49e5]:
+      - link "Tota la part de baix" [ref=f49e6] [cursor=pointer]:
+        - /url: "#tot"
+      - link "Columna esquerra" [ref=f49e7] [cursor=pointer]:
+        - /url: "#esquerra"
+      - link "ELEC" [ref=f49e8] [cursor=pointer]:
+        - /url: "#centre"
+      - link "AIR COND" [ref=f49e9] [cursor=pointer]:
+        - /url: "#air"
+      - link "Columna dreta" [ref=f49e10] [cursor=pointer]:
+        - /url: "#dreta"
+      - link "ANTI ICE a SIGNS" [ref=f49e11] [cursor=pointer]:
+        - /url: "#baix"
+      - link "Palanques" [ref=f49e12] [cursor=pointer]:
+        - /url: "#palanques"
+  - generic [ref=f49e13]:
+    - heading "Tota la part de baix" [level=2] [ref=f49e14]
+    - figure "App ara" [ref=f49e15]:
+      - img "Overhead de l'app ara" [ref=f49e17]
+    - figure "Fenix" [ref=f49e18]:
+      - img "Overhead del Fenix, part de baix" [ref=f49e20]
+    - figure "Proposta" [ref=f49e21]:
+      - img "Proposta" [ref=f49e23]
+  - generic [ref=f49e24]:
+    - 'heading "Columna esquerra: EVAC a WIPER" [level=2] [ref=f49e25]'
+    - list [ref=f49e26]:
+      - listitem [ref=f49e27]: "OXYGEN: s'afegeix HIGH ALT LANDING a l'esquerra (tapa de marc vermell, com IDG) i MASK MAN ON es mou una mica a l'esquerra."
+      - listitem [ref=f49e28]: "CALLS: s'afegeix ALL entre MECH i FWD."
+      - listitem [ref=f49e29]: "Tapes de COMMAND, EMER GEN TEST i CALLS EMER: fosques, com al Fenix (a l'app són gris clar)."
+    - figure "App ara" [ref=f49e30]
+    - figure "Fenix" [ref=f49e32]
+    - figure "Proposta" [ref=f49e34]
+  - generic [ref=f49e36]:
+    - heading "ELEC" [level=2] [ref=f49e37]
+    - list [ref=f49e38]:
+      - listitem [ref=f49e39]: En lloc de GALLEY, COMMERCIAL a dalt i GALY & CAB (AUTO) a sota.
+      - listitem [ref=f49e40]: Pantalles BAT dins d'un marc gris i amb dígits blancs; les dues tecles BAT, en un sol marc i una mica més petites.
+      - listitem [ref=f49e41]: Fletxes cap a AC ESS BUS des de banda i banda; sota DC BUS 1 i 2, una barra i una fletxa.
+      - listitem [ref=f49e42]: GEN1 i GEN2 amb el "⊓" verd per sobre.
+      - listitem [ref=f49e43]: "Línies verdes de sota: IDG – GEN, APU GEN – BUS TIE i BUS TIE – EXT PWR."
+      - listitem [ref=f49e44]: Tapes IDG de reixa, amb creu; i els cinc visos de dins el panell.
+      - listitem [ref=f49e45]: "FUEL (no surt a les captures): les dues bombes del mig són CTR TK PUMP 1 i PUMP 2."
+    - figure "App ara" [ref=f49e46]
+    - figure "Fenix" [ref=f49e48]
+    - figure "Proposta" [ref=f49e50]
+  - generic [ref=f49e52]:
+    - heading "AIR COND" [level=2] [ref=f49e53]
+    - list [ref=f49e54]:
+      - listitem [ref=f49e55]: "COCKPIT, FWD CABIN i AFT CABIN: arc fi just fora de la base del pom, que uneix les marques de COLD a HOT."
+      - listitem [ref=f49e56]: Tots els requadres de serigrafia (COCKPIT, PACK 1, DC BUS…) del color del panell, sense fons més clar.
+      - listitem [ref=f49e57]: PACK FLOW i X BLEED, només marques (al Fenix no es veu arc); poms una mica més grans.
+      - listitem [ref=f49e58]: Triangle verd cap amunt, tocant COCKPIT, FWD CABIN i AFT CABIN (a l'app, cap avall).
+      - listitem [ref=f49e59]: ENG 1 BLEED, GND HP, APU BLEED i ENG 2 BLEED amb un "⊓" prim per sobre del rètol i una fletxa cap amunt a cada purga.
+      - listitem [ref=f49e60]: RAM AIR sense requadre i amb tapa fosca de reixa; X BLEED més amunt, amb AUTO a sobre.
+      - listitem [ref=f49e61]: Els cinc visos de dins el panell.
+    - figure "App ara" [ref=f49e62]
+    - figure "Fenix" [ref=f49e64]
+    - figure "Proposta" [ref=f49e66]
+  - generic [ref=f49e68]:
+    - 'heading "Columna dreta: FLT CTL a WIPER" [level=2] [ref=f49e69]'
+    - list [ref=f49e70]:
+      - listitem [ref=f49e71]: El panell buit va a dalt i el FLT CTL 2 a sota, a la mateixa alçada que el FLT CTL 1 de l'esquerra.
+      - listitem [ref=f49e72]: "CARGO HEAT en lloc de CARGO VENT: només HOT AIR, AFT ISOL VALVE i el pom AFT; la meitat esquerra queda buida."
+      - listitem [ref=f49e73]: "Tapes de MAN START: fosques. Ratlles separadores a CAB FANS i a MAN START."
+      - listitem [ref=f49e74]: Al Fenix, les dues tapes vermelles d'AGENT de CARGO SMOKE són d'interruptor (s'obren de costat); encara no ho he canviat.
+    - figure "App ara" [ref=f49e75]
+    - figure "Fenix" [ref=f49e77]
+    - figure "Proposta" [ref=f49e79]
+  - generic [ref=f49e81]:
+    - heading "ANTI ICE, CABIN PRESS, EXT LT, APU, INT LT, SIGNS" [level=2] [ref=f49e82]
+    - list [ref=f49e83]:
+      - listitem [ref=f49e84]: "Tot repartit com al Fenix: la fila de dalt més alta i EXT LT, APU, INT LT i SIGNS més avall, fins a baix del panell."
+      - listitem [ref=f49e85]: Títols grans i sense ratlles a banda i banda; separadors on els té el Fenix, ara de serigrafia blanca (abans eren solcs).
+      - listitem [ref=f49e86]: DOME amb pala plana, com STROBE. EMER EXIT LT més gran que els altres i metàl·lica; en moure's s'estira (es fa gran), canvia de posició i torna a entrar (vegeu la secció de palanques).
+      - listitem [ref=f49e87]: "LDG ELEV com al Fenix: AUTO a dalt i −2, 0, 2 … 14 al voltant (a l'app, 0 a 12 i AUTO a baix)."
+      - listitem [ref=f49e88]: "SIGNS: NO SMOKING en lloc de NO PORTABLE ELEC DEVICE, amb AUTO en vertical; títol SIGNS damunt d'EMER EXIT LT."
+      - listitem [ref=f49e89]: OFF sota ICE IND & STBY COMPASS; NOSE amb TO; tapa de DITCHING fosca de reixa; visos de dins el panell.
+      - listitem [ref=f49e90]: Tots els interruptors rectes (no com les LAND girades de la captura).
+    - figure "App ara" [ref=f49e91]
+    - figure "Fenix" [ref=f49e93]
+    - figure "Proposta" [ref=f49e95]
+  - generic [ref=f49e97]:
+    - 'heading "Palanques al mig: 3 mostres" [level=2] [ref=f49e98]'
+    - paragraph [ref=f49e99]: "Palanca centrada (MAN V/S CTL, ANN LT, NO SMOKING, EMER EXIT LT): ara sembla una bola dins un cercle. Tria'n una; les palanques que no són al mig no canvien."
+    - figure "Ara de cara" [ref=f49e100]:
+      - img "Palanques centrades vistes de cara" [ref=f49e102]
+    - 'figure "Mostra 1 una mica des de dalt: la punta baixa i es veu un tros de tija" [ref=f49e103]':
+      - img "Mostra 1" [ref=f49e105]
+    - 'figure "Mostra 2 una mica des de dalt a l''esquerra: punta en diagonal" [ref=f49e106]':
+      - img "Mostra 2" [ref=f49e108]
+    - figure "Mostra 3 de cara, però amb el cap pla del cilindre i ombra llarga (es veu que sobresurt)" [ref=f49e109]:
+      - img "Mostra 3" [ref=f49e111]
+    - 'heading "EMER EXIT LT: estirar per moure" [level=2] [ref=f49e112]'
+    - paragraph [ref=f49e113]: "D'esquerra a dreta, de ARM a ON: quieta, s'estira (es fa gran), estirada, es mou, arriba a ON i torna a entrar."
+    - figure [ref=f49e114]:
+      - img "Seqüència de l'EMER EXIT LT" [ref=f49e115]

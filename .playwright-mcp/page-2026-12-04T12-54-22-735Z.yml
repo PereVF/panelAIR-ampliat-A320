@@ -1,0 +1,39 @@
+- generic [ref=f1e2]:
+  - 'heading "XPDR / TCAS del ToLiss: proposta" [level=1] [ref=f1e3]'
+  - paragraph [ref=f1e4]: "Només per al ToLiss: el FBW i el Fenix es queden amb el panell d'ara. Mateixos identificadors que l'actual, així el teclat i la pantalla continuen funcionant igual."
+  - list [ref=f1e5]:
+    - listitem [ref=f1e6]: "Rotatius de l'esquerra: AUTO / ON (2 posicions), SYS 1 / 2, ABV / N / BLW (3 posicions), de barra, vistos des de dalt."
+    - listitem [ref=f1e7]: Teclat de tecles quadrades negres (com a la captura, no rodones), sense la ratlla clara a la part de baix.
+    - listitem [ref=f1e8]: Pantalla fosca sense marc de metall; les xifres beix, ara més gruixudes (com en negreta).
+    - listitem [ref=f1e9]: "Rotatiu gran del TCAS amb 5 posicions: STBY, ALT RPTG OFF, XPNDR, TA ONLY, TA/RA. El punt blanc de la tapa i l'índex fosc que sobresurt de la base giren junts i sempre assenyalen la posició triada (aquí ALT RPTG OFF, com a la captura)."
+    - listitem [ref=f1e10]: El teclat s'ha mogut uns 18 px de la captura a la dreta perquè ABV / N / BLW no toquin la tecla 7 (la lletra de l'app és una mica més gran).
+  - heading "1. La teva captura, tal qual" [level=2] [ref=f1e11]
+  - figure "1339 × 523 px, sense cap retoc." [ref=f1e12]:
+    - img "Captura del panell XPDR / TCAS del ToLiss, sense retocar" [ref=f1e13]
+  - heading "2. El panell que dibuixa ara l'app" [level=2] [ref=f1e15]
+  - 'figure "El d''ara (fet a partir del Fenix): és el que continuarà amb el FBW i el Fenix." [ref=f1e16]':
+    - img "Panell ATC / TCAS tal com és ara a l'app" [ref=f1e17]
+  - heading "3. La captura refeta amb l'estil de l'app" [level=2] [ref=f1e19]
+  - figure "Planxa, serigrafia i DZUS de l'app; peces, colors i distribució de la captura, a la mateixa escala que la imatge 2." [ref=f1e20]:
+    - img "Panell XPDR / TCAS del ToLiss refet amb l'estil de l'app" [ref=f1e21]
+  - heading "Zona per zona (captura a dalt, proposta a sota)" [level=2] [ref=f1e23]
+  - generic [ref=f1e24]:
+    - 'figure "Captura: rotatius de l''esquerra." [ref=f1e25]':
+      - 'img "Captura: rotatius AUTO ON, SYS i ABV N BLW" [ref=f1e26]'
+    - 'figure "Proposta: rotatius de l''esquerra." [ref=f1e28]':
+      - 'img "Proposta: rotatius AUTO ON, SYS i ABV N BLW" [ref=f1e29]'
+  - generic [ref=f1e31]:
+    - 'figure "Captura: teclat." [ref=f1e32]':
+      - 'img "Captura: teclat" [ref=f1e33]'
+    - 'figure "Proposta: teclat." [ref=f1e35]':
+      - 'img "Proposta: teclat" [ref=f1e36]'
+  - generic [ref=f1e38]:
+    - 'figure "Captura: pantalla i IDENT." [ref=f1e39]':
+      - 'img "Captura: pantalla i IDENT" [ref=f1e40]'
+    - 'figure "Proposta: pantalla i IDENT." [ref=f1e42]':
+      - 'img "Proposta: pantalla i IDENT" [ref=f1e43]'
+  - generic [ref=f1e45]:
+    - 'figure "Captura: ATC FAIL i rotatiu del TCAS." [ref=f1e46]':
+      - 'img "Captura: llum ATC FAIL i rotatiu del TCAS" [ref=f1e47]'
+    - 'figure "Proposta: ATC FAIL i rotatiu del TCAS." [ref=f1e49]':
+      - 'img "Proposta: llum ATC FAIL i rotatiu del TCAS" [ref=f1e50]'
