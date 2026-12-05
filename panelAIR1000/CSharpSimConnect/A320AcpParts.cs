@@ -119,6 +119,8 @@ internal sealed class OhAcpIntRad : OhElement, IOhSetIndex
         if (!Owner.SimDriven) { Index = ni; Changed(); }   // (regla d'or: amb simulador, la posició la confirma l'avió)
     }
     public bool SetIndex(int i) { i = Math.Clamp(i, 0, 2); if (Index == i) return false; Index = i; return true; }
+    /// <summary>Posa la palanca directament a la posició, sense animació (renders de la proposta).</summary>
+    public void Snap(int i) { Index = Math.Clamp(i, 0, 2); _p = Target; }
     public override void Draw(Graphics g)
     {
         if (_s == 1f) { A320OverheadControl.AcpIntRad(g, _c, _p); return; }
