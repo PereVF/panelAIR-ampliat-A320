@@ -2305,6 +2305,8 @@ namespace SimConnect3
                 ForeColor = Color.White,
                 BackColor = Color.FromArgb(40, 40, 40)
             };
+            // (Pere 2026-12-05) tres línies: títol, simulador i avió (amb un A320, el tipus i el motor que ha detectat l'app, que
+            // és el que tria l'overhead; amb un altre avió, el títol que dona l'MSFS)
             textBox21.Font = new Font("Segoe UI Emoji", 26f, FontStyle.Bold, GraphicsUnit.Pixel);
             textBox21.Size = new Size(353, 55);
             textBox21.Location = new Point(5, 63);
@@ -2314,10 +2316,11 @@ namespace SimConnect3
                 Location = new Point(5, 121),
                 Size = new Size(353, 55),
                 TextAlign = ContentAlignment.MiddleCenter,
-                Font = new Font("Segoe UI Emoji", 18f, FontStyle.Bold, GraphicsUnit.Pixel),
+                Font = new Font("Segoe UI Emoji", 24f, FontStyle.Bold, GraphicsUnit.Pixel),
                 ForeColor = Color.White,
                 BackColor = Color.FromArgb(40, 40, 40),
-                AutoEllipsis = true
+                AutoEllipsis = true,
+                UseMnemonic = false   // ("P&W": sense això el & no surt)
             };
             _fsConnPanel.Controls.Add(_fsConnTitle);
             _fsConnPanel.Controls.Add(textBox21);
@@ -5320,8 +5323,7 @@ namespace SimConnect3
             // Si s'ha obert RAM abans que MSFS, quedem en "waiting" i reintentem sols.
             if (simconnect == null)
             {
-                textBox21.Text = "waiting";
-                textBox21.ForeColor = Color.Orange;
+                SetFsWaiting();
 
                 simReconnectPending = true;
                 simReconnectTimer.Start();
@@ -5373,6 +5375,9 @@ namespace SimConnect3
             _xp.DisplayChanged += (id, t) => { _xpDisp[id] = t; _a320Overhead?.SetDisplay(id, t); };   // pantalles de l'RMP
             _xp.SpeedBrakeChanged += (pos, armed) => { _xpSpdBrk = (pos, armed); _a320Overhead?.SetSpeedBrake(pos, armed); };
             _xp.A320Changed += on => { if (!on) _xpSpdBrk = null; };
+            _xp.A320Changed += on => UpdateOvhdVariant();   // (overhead nou del ToLiss)
+            _xp.XpRunningChanged += on => RefreshFsConn();   // (FS CONNECTION: X-Plane 12)
+            _xp.PwgChanged += p => { _xpPwg = p; UpdateOvhdVariant(); };   // (ToLiss P&W: ENG amb DUAL COOLING)
             _xp.A320Changed += on => { if (!on) _xpDisp.Clear(); };
             _xp.A320Changed += on => { if (!on) _xpTrim = null; };
             // la tecla LOAD de l'RMP només la té el FBW
@@ -6524,6 +6529,7 @@ namespace SimConnect3
             {
                 if (_a320Overhead == null)
                 {
+                    UpdateOvhdVariant();   // (overhead nou: el de l'avió carregat, abans de crear el panell)
                     _a320Overhead = new panelAIR1000.A320OverheadControl
                     {
                         Visible = false,
@@ -8331,8 +8337,7 @@ namespace SimConnect3
             catch (COMException ex)
             {
                 // Evitem mostrar el missatge repetit cada 5 s; només marquem "waiting"
-                textBox21.Text = "waiting";
-                textBox21.ForeColor = Color.Orange;
+                SetFsWaiting();
 
                 if (!_suppressCloseOnConnectFail)
                 {
@@ -8417,8 +8422,7 @@ namespace SimConnect3
                     simReconnectPending = false;
                     simReconnectTimer.Stop();
 
-                    textBox21.Text = "MSFS";
-                    textBox21.ForeColor = Color.DodgerBlue;
+                    SetFsMsfs("MSFS");
 
                     try
                     {
@@ -8432,8 +8436,7 @@ namespace SimConnect3
                     simReconnectPending = true;
                     if (!simReconnectTimer.Enabled) simReconnectTimer.Start();
 
-                    textBox21.Text = "waiting";
-                    textBox21.ForeColor = Color.Orange;
+                    SetFsWaiting();
                 }
             }
             catch
@@ -8475,8 +8478,7 @@ namespace SimConnect3
                         }
                         catch { }
 
-                        textBox21.Text = "waiting";
-                        textBox21.ForeColor = Color.Orange;
+                        SetFsWaiting();
 
                         simReconnectPending = true;
                         simReconnectTimer.Start();
@@ -9242,8 +9244,7 @@ namespace SimConnect3
             Console.WriteLine("SimConnect connection established");
 
             _isMsfs2024 = data.dwApplicationVersionMajor >= 12;
-            textBox21.Text = _isMsfs2024 ? "MSFS 2024" : "MSFS 2020";
-            textBox21.ForeColor = Color.DodgerBlue;
+            SetFsMsfs(_isMsfs2024 ? "MSFS 2024" : "MSFS 2020");
             // Ens acabem de connectar: aturem reintents i forcem un "refresh" inicial.
             simReconnectPending = false;
             if (simReconnectTimer.Enabled) simReconnectTimer.Stop();
@@ -9292,10 +9293,8 @@ namespace SimConnect3
         {
             Console.WriteLine("SimConnect connection closed");
 
-            textBox21.Text = "waiting";
-            textBox21.ForeColor = Color.Orange;
-            if (_aircraftTitleLbl != null) _aircraftTitleLbl.Text = "—";
-            _currentAircraftTitle = ""; // força re-detecció (i re-sync fuel pumps Baron) a la propera connexió
+            _currentAircraftTitle = "";
+            SetFsWaiting(); // força re-detecció (i re-sync fuel pumps Baron) a la propera connexió
 
             _dataPollTimer?.Stop();
             _flapsActiveReadTimer?.Stop();
@@ -9385,8 +9384,7 @@ namespace SimConnect3
                 bool wasTBM930 = IsTBM930();
                 bool wasA320 = IsA320Msfs();
                 _currentAircraftTitle = newTitle;
-                if (_aircraftTitleLbl != null && _aircraftTitleLbl.Text != newTitle)
-                    _aircraftTitleLbl.Text = newTitle;
+                if (aircraftChanged) UpdateOvhdVariant(); else RefreshFsConn();   // (overhead nou i FS CONNECTION: l'avió carregat)
                 if (IsBaronG58() && !wasBaron)
                     ForceBaronFuelPumpsOff();
                 else if ((IsCaravan() || IsCirrusSR22()) && !wasCaravanScheme)

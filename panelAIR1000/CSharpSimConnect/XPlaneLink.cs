@@ -179,7 +179,17 @@ namespace SimConnect3
             TrimDr,                                                         // trim de profunditat (graus)
             FlapsDr,                                                        // palanca de flaps (0 … 1)
             SpdBrkDr,                                                       // speed brake (−0,5 armat, 0 RET … 1 FULL)
+            DualCoolRemDr, EngIdxDr,                                        // motor (overhead: ENG amb DUAL COOLING o no)
         };
+        /// <summary>
+        /// Motor del ToLiss A320neo (la lliurea el tria: eng_type = PWG al livery.tlscfg). Els objectes de la VC amaguen el
+        /// DUAL COOLING amb anim/dualcooling/rem = 1; si aquest no es pot llegir, AirbusFBW/EngineTypeIndex (el motor LEAP
+        /// s'amaga amb 0 … 2, per tant LEAP ≥ 3). Comprovat amb el ToLiss del Pere (2026-12-05): [PWG] = 0 / 2, LEAP = 1 / 3.
+        /// </summary>
+        const string DualCoolRemDr = "anim/dualcooling/rem", EngIdxDr = "AirbusFBW/EngineTypeIndex";
+        /// <summary>true = ToLiss amb motor Pratt &amp; Whitney (al fil de la interfície).</summary>
+        public event Action<bool>? PwgChanged;
+        bool? _lastPwg;
         /// <summary>
         /// Trim de profunditat del ToLiss: AirbusFBW/PitchTrimPosition, en graus de l'indicador (+ UP, − DN; comprovat
         /// 2026-11-30: escrivint-hi 2, X-Plane posa elevator_trim = 2/13,5 cap a UP). Es pot escriure i respon a l'instant.
@@ -505,10 +515,12 @@ namespace SimConnect3
             {
                 try
                 {
-                    if (await LookupId("datarefs", ToLissProbe, ct) is long)
+                    var probe = await LookupId("datarefs", ToLissProbe, ct);
+                    SetRunning(true);   // (X-Plane respon, hi hagi o no un ToLiss)
+                    if (probe is long)
                         await SessionAsync(ct);
                 }
-                catch { /* X-Plane no respon o s'ha tancat: es torna a provar */ }
+                catch { SetRunning(false); /* X-Plane no respon o s'ha tancat: es torna a provar */ }
                 SetLoaded(false);
                 try { await Task.Delay(3000, ct); } catch { }
             }
@@ -517,7 +529,7 @@ namespace SimConnect3
         /// <summary>Una sessió amb el ToLiss carregat: resol IDs, se subscriu i escolta fins que es tanca o canvia l'avió.</summary>
         async Task SessionAsync(CancellationToken ct)
         {
-            _cmdIds.Clear(); _drIds.Clear(); _drNames.Clear(); _values.Clear(); _lastBaro = null; _lastFcu = null; _lastAltStep = null; _lastLights.Clear(); _lastPos.Clear(); _lastThr = null; _lastLegends.Clear(); _lastClock = null; _lastGear = null; _lastBrakes = null; _pendingIsiRot = null; _lastTail = null; _lastTrim = null; _trimTarget = null; _lastFlaps = null; _lastDisp.Clear(); _lastSpdBrk = null;
+            _cmdIds.Clear(); _drIds.Clear(); _drNames.Clear(); _values.Clear(); _lastBaro = null; _lastFcu = null; _lastAltStep = null; _lastLights.Clear(); _lastPos.Clear(); _lastThr = null; _lastLegends.Clear(); _lastClock = null; _lastGear = null; _lastBrakes = null; _pendingIsiRot = null; _lastTail = null; _lastTrim = null; _trimTarget = null; _lastFlaps = null; _lastDisp.Clear(); _lastSpdBrk = null; _lastPwg = null;
             foreach (var name in AllReads())
                 if (!_drIds.ContainsKey(name) && await LookupId("datarefs", name, ct) is long id) { _drIds[name] = id; _drNames[id] = name; }
             foreach (var w in WriteMap.Values)
@@ -767,7 +779,7 @@ namespace SimConnect3
                 if (v.ValueKind == JsonValueKind.Array) { if (v.GetArrayLength() == 0) continue; v = v[0]; }
                 if (v.ValueKind == JsonValueKind.Number) lock (_values) _values[name] = v.GetDouble();
             }
-            lock (_values) { PublishBaro(); PublishFcu(); PublishLights(); PublishPositions(); PublishLegends(); PublishClock(); PublishGear(); PublishTrim(); PublishFlaps(); PublishRmp(); PublishSpdBrk(); }
+            lock (_values) { PublishBaro(); PublishFcu(); PublishLights(); PublishPositions(); PublishLegends(); PublishClock(); PublishGear(); PublishEngine(); PublishTrim(); PublishFlaps(); PublishRmp(); PublishSpdBrk(); }
             if (mcduDirty[0] || mcduDirty[1]) PublishMcdu(mcduDirty);
         }
 
@@ -907,6 +919,16 @@ namespace SimConnect3
             if (_lastTrim == t) return;
             _lastTrim = t;
             Post(() => TrimChanged?.Invoke(t));
+        }
+
+        void PublishEngine()
+        {
+            bool hasDc = _values.TryGetValue(DualCoolRemDr, out var dc), hasIdx = _values.TryGetValue(EngIdxDr, out var ix);
+            if (!hasDc && !hasIdx) return;
+            bool pwg = hasDc ? dc < 0.5 : ix < 2.5;
+            if (_lastPwg == pwg) return;
+            _lastPwg = pwg;
+            Post(() => PwgChanged?.Invoke(pwg));
         }
 
         void PublishGear()
@@ -1055,6 +1077,17 @@ namespace SimConnect3
                 _lastPos[id] = idx;
                 Post(() => PositionChanged?.Invoke(id, idx));
             }
+        }
+
+        /// <summary>true = X-Plane respon a l'API web (hi hagi o no un ToLiss carregat).</summary>
+        public bool XpRunning { get; private set; }
+        /// <summary>X-Plane ha començat o deixat de respondre (al fil de la interfície).</summary>
+        public event Action<bool>? XpRunningChanged;
+        void SetRunning(bool on)
+        {
+            if (XpRunning == on) return;
+            XpRunning = on;
+            Post(() => XpRunningChanged?.Invoke(on));
         }
 
         void SetLoaded(bool on)

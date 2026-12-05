@@ -23,6 +23,54 @@ namespace SimConnect3
         /// <summary>Qualsevol A320 de l'MSFS que l'app sap fer anar (FlyByWire o Fenix).</summary>
         bool IsA320Msfs() => IsA320FBW() || IsA320Fenix();
 
+        bool _msfsConnected; string _msfsStatus = "";
+        /// <summary>L'MSFS s'ha desconnectat o encara no hi és (FS CONNECTION).</summary>
+        void SetFsWaiting() { _msfsConnected = false; RefreshFsConn(); }
+        /// <summary>L'MSFS s'ha connectat (FS CONNECTION: "MSFS 2020" / "MSFS 2024").</summary>
+        void SetFsMsfs(string text) { _msfsConnected = true; _msfsStatus = text; RefreshFsConn(); }
+
+        /// <summary>
+        /// (Pere 2026-12-05) Quadre FS CONNECTION: simulador connectat (amb un ToLiss carregat, X-Plane passa davant de l'MSFS),
+        /// i avió: amb un A320, el tipus i el motor que ha detectat l'app (el que tria l'overhead); amb un altre avió, el títol.
+        /// </summary>
+        void RefreshFsConn()
+        {
+            if (textBox21 == null) return;
+            bool tl = _xp != null && _xp.A320Loaded, xp = _xp != null && _xp.XpRunning;
+            string st; Color col; string ac;
+            if (tl) { st = "X-Plane 12"; col = Color.DodgerBlue; ac = "ToLiss A320neo"; }
+            else if (_msfsConnected) { st = _msfsStatus; col = Color.DodgerBlue; ac = _currentAircraftTitle.Length > 0 ? _currentAircraftTitle : "—"; }
+            else if (xp) { st = "X-Plane 12"; col = Color.DodgerBlue; ac = "—"; }
+            else { st = "waiting"; col = Color.Orange; ac = "—"; }
+            if (textBox21.Text != st) textBox21.Text = st;
+            if (textBox21.ForeColor != col) textBox21.ForeColor = col;
+            string v = tl ? "ToLiss A320neo · " + (_xpPwg ? "P&W" : "CFM LEAP")
+                     : _msfsConnected && IsA320Fenix() ? "Fenix A320 · " + (_currentAircraftTitle.IndexOf("IAE", StringComparison.OrdinalIgnoreCase) >= 0 ? "IAE" : "CFM")
+                     : _msfsConnected && IsA320FBW() ? "FBW A32NX · CFM LEAP" : "—";
+            if (v != "—") ac = v;   // (amb un A320, el tipus i el motor en lloc del títol)
+            if (_aircraftTitleLbl != null && _aircraftTitleLbl.Text != ac) _aircraftTitleLbl.Text = ac;
+        }
+
+        /// <summary>ToLiss amb motor Pratt &amp; Whitney (lliurea PWG), llegit d'X-Plane.</summary>
+        bool _xpPwg;
+
+        /// <summary>
+        /// (Pere 2026-12-05) Overhead nou: cada avió té el seu (Fenix, FBW, ToLiss) i, dins de cada un, el mòdul ENG depèn del
+        /// motor (Fenix IAE: N1 MODE; ToLiss P&amp;W: DUAL COOLING). Es tria segons l'avió carregat; sense cap A320 conegut es
+        /// queda el que hi havia (al principi, el del Fenix). El motor del Fenix es treu del títol ("IAE" o no).
+        /// </summary>
+        void UpdateOvhdVariant()
+        {
+            RefreshFsConn();
+            int sim; bool iae = false, pwg = false;
+            if (_xp != null && _xp.A320Loaded) { sim = 2; pwg = _xpPwg; }
+            else if (IsA320Fenix()) { sim = 0; iae = _currentAircraftTitle.IndexOf("IAE", StringComparison.OrdinalIgnoreCase) >= 0; }
+            else if (IsA320FBW()) sim = 1;
+            else if (panelAIR1000.A320OverheadControl.FenixOvhd) return;
+            else sim = 0;
+            if (panelAIR1000.A320OverheadControl.SetOvhdVariant(sim, iae, pwg)) _a320Overhead?.RebuildOverlay();
+        }
+
         const uint FenixReadDef = 7300, FenixReadReq = 7300;
 
         // ── Ordres: element + acció → codi en prémer (i en deixar anar, si cal) ──

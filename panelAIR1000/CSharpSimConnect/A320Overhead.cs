@@ -7796,6 +7796,49 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
 
         void Build()
         {
+            // (Pere 2026-12-05) l'overhead nou (FenixOvhd) només canvia la pàgina 0: el pedestal, la MCDU i el panell principal
+            // es fan sempre com fins ara (les peces comunes, p.ex. GrayGuard o Box, miren FenixOvhd)
+            bool newOv = FenixOvhd;
+            try { FenixOvhd = false; BuildPages(newOv); }
+            finally { FenixOvhd = newOv; }
+        }
+
+        /// <summary>
+        /// (Pere 2026-12-05) Tria l'overhead nou segons l'avió carregat: sim 0 = Fenix, 1 = FBW, 2 = ToLiss; iae = Fenix amb motor
+        /// IAE (ENG amb N1 MODE); pwg = ToLiss amb motor Pratt &amp; Whitney (ENG amb DUAL COOLING). true si ha canviat (cal
+        /// RebuildOverlay).
+        /// </summary>
+        public static bool SetOvhdVariant(int sim, bool iae, bool pwg)
+        {
+            sim = Math.Clamp(sim, 0, 2);
+            if (FenixOvhd && OvhdSim == sim && OvhdIae == iae && OvhdPwg == pwg) return false;
+            FenixOvhd = true; OvhdSim = sim; OvhdIae = iae; OvhdPwg = pwg;
+            return true;
+        }
+
+        /// <summary>(panell principal) Torna a fer la capa overhead amb la variant actual (SetOvhdVariant), amb el mateix zoom.</summary>
+        public void RebuildOverlay()
+        {
+            if (_isOverlay || _ov == null) return;
+            var old = _ov;
+            bool open = OverlayOpen, sd = old.SimDriven;
+            int zoom = old._zoom;
+            _ov = null;
+            Controls.Remove(old);
+            old.Dispose();
+            CreateOverlay();
+            if (_ov != null)
+            {
+                _ov._zoom = zoom;
+                _ov.SimDriven = sd;
+                if (open) _ov.OpenAtCut();
+            }
+            InvalidateButtons();
+            HolesChanged?.Invoke();
+        }
+
+        void BuildPages(bool newOv)
+        {
             // mòdul MCDU del panell principal: només la pàgina 3 (la MCDU esquerra del pedestal, sencera)
             if (_isMcduMod)
             {
@@ -7837,9 +7880,11 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             _pages[0].LH = LH;
             _pages[0].Frame = FramePoly;
             _ls = TextScale;
+            FenixOvhd = newOv;
             BuildLeft();
             BuildCenter();
             BuildRight();
+            FenixOvhd = false;
             _els = _els.OrderBy(e => e.Z).ToList(); AutoZones();
             // pàgina 1: panell principal
             _page = 1;
