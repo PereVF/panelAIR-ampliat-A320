@@ -87,6 +87,8 @@ internal sealed class OhAcpVol : OhElement, IOhSetIndex
     /// <summary>Estat llegit del simulador (1 = estirat); true si ha canviat.</summary>
     public bool SetIndex(int i) { bool v = i == 1; if (Out == v) return false; Out = v; return true; }
     /// <summary>Volum llegit del simulador (0 … 20); true si ha canviat.</summary>
+    /// <summary>Llum llegida del simulador (Fenix ACP3: I_ASP3_x_REC); null = s'encén amb l'estirat.</summary>
+    public bool? LitSim;
     public bool SetVol(int v) { v = Math.Clamp(v, 0, Steps); if (Vol == v) return false; Vol = v; return true; }
     public override void Draw(Graphics g)
     {
@@ -94,7 +96,7 @@ internal sealed class OhAcpVol : OhElement, IOhSetIndex
         float s = (1f + 0.14f * _o) * _s;
         var st = g.Save();
         g.TranslateTransform(_c.X, _c.Y); g.ScaleTransform(s, s); g.TranslateTransform(-_c.X, -_c.Y);
-        A320OverheadControl.AcpVolKnob(g, _c, _o > 0.5f, _rot);
+        A320OverheadControl.AcpVolKnob(g, _c, LitSim ?? _o > 0.5f, _rot);
         g.Restore(st);
     }
 }

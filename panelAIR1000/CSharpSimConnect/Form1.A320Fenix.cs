@@ -408,10 +408,12 @@ namespace SimConnect3
             ("PA", "PA"),
         };
         static string FenixAcp(int u) => u == 0 ? "ASP" : u == 1 ? "ASP2" : "ASP3";   // (ASP3: l'ACP de l'overhead)
+        /// <summary>Nom de la llum d'un rotatiu de l'ACP al Fenix (VOR 1 / 2 = NAV_1 / NAV_2, MLS = MLS_1).</summary>
+        static string AcpRecLight(string fx) => fx switch { "VOR_1" => "NAV_1", "VOR_2" => "NAV_2", "MLS" => "MLS_1", _ => fx };
         static string AcpPrefix(int u) => u == 2 ? "ACP" : $"PED_ACP{u + 1}";
         const uint FenixAcpDef = 7303, FenixAcpReq = 7303;
         [StructLayout(LayoutKind.Sequential, Pack = 1)]
-        struct FenixAcpStruct { [MarshalAs(UnmanagedType.ByValArray, SizeConst = 3 * (15 * 2 + FenixAcpKeyReads))] public double[] v; }
+        struct FenixAcpStruct { [MarshalAs(UnmanagedType.ByValArray, SizeConst = 3 * (15 * 2 + FenixAcpKeyReads) + 15)] public double[] v; }   // (+15: llums dels rotatius de l'ACP3)
         // tecles: transmissió (S_<acp>_<nom>_SEND, momentànies; llum verd I_<acp>_<nom>_SEND i rètol CALL I_<acp>_<nom>_CALL),
         // VOICE i RESET (momentànies, llum I_<acp>_VOICE / _RESET) i INT / RAD (S_<acp>_INTRAD: 0 INT, 1 al mig, 2 RAD)
         static readonly (string app, string fx, bool call)[] FenixAcpTx =
@@ -443,6 +445,10 @@ namespace SimConnect3
                 foreach (var n in new[] { $"I_{p}_PA_SEND", $"I_{p}_VOICE", $"I_{p}_RESET", $"S_{p}_INTRAD" })
                     simconnect.AddToDataDefinition(def, "L:" + n, "Number", SIMCONNECT_DATATYPE.FLOAT64, 0, SimConnect.SIMCONNECT_UNUSED);
             }
+            // (Pere 2026-12-05) llum de cada rotatiu de l'ACP3: I_ASP3_<nom>_REC (apagada si l'ACP3 no està en servei, p.ex. AUDIO
+            // SWITCHING a NORM); al pedestal no es toca (s'encén amb l'estirat)
+            foreach (var (_, fx) in FenixAcpKnobs)
+                simconnect.AddToDataDefinition(def, $"L:I_ASP3_{AcpRecLight(fx)}_REC", "Number", SIMCONNECT_DATATYPE.FLOAT64, 0, SimConnect.SIMCONNECT_UNUSED);
             simconnect.RegisterDataDefineStruct<FenixAcpStruct>(def);
             simconnect.RequestDataOnSimObject((REQUESTS)FenixAcpReq, def, SimConnect.SIMCONNECT_OBJECT_ID_USER,
                 SIMCONNECT_PERIOD.VISUAL_FRAME, SIMCONNECT_DATA_REQUEST_FLAG.CHANGED, 0, 0, 0);
@@ -480,6 +486,7 @@ namespace SimConnect3
                 ov.SetLight(p + "_RESET", v[k++] > 0.5);
                 ov.SetPosition(p + "_INT_RAD", (int)Math.Round(Math.Clamp(v[k++], 0, 2)));
             }
+            foreach (var (app, _) in FenixAcpKnobs) ov.SetLight($"ACP_VOL_{app}", v[k++] > 0.5);
         }
 
         /// <summary>Ordre d'un rotatiu de l'ACP cap al Fenix ("ON" / "OFF" estirar / empènyer, "VOL:n" volum). true si l'ha gestionada.</summary>
@@ -535,6 +542,8 @@ namespace SimConnect3
                 string act = adf ? Adf(v[o]) : Freq(v[o]);
                 double sbv = v[o + 1];
                 string sby = adf ? Adf(sbv) : vorIls && sbv >= 0 && sbv < 1000 ? $"C-{(int)Math.Round(sbv):000}" : Freq(sbv);
+                // (Pere 2026-12-05) RMP3 de l'overhead apagat (S_PED_RMP3_POWER = 0): pantalles fosques, com al Fenix
+                if (u == 2 && v[o + 2] <= 0.5) { act = ""; sby = ""; }
                 ov.SetDisplay(p + "_ACTIVE", act);
                 ov.SetDisplay(p + "_STBY", sby);
                 ov.SetPosition(p + "_ON_OFF", v[o + 2] > 0.5 ? 0 : 1);          // app 0 = ON (amunt)

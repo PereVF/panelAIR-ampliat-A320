@@ -54,11 +54,11 @@ namespace SimConnect3
             OvMom("EMER_GEN_TEST", "S_OH_ELEC_EMER_GEN_TEST", cover: true),
             OvMom("EMER_MAN_ON", "S_OH_ELEC_EMER_GEN_MAN_ON", cover: true),
             OvLight("EMER_RAT_EMER_GEN", "I_OH_ELEC_EMERG_GEN_FAULT"),
-            // ── ADIRS (IR / ADR: momentanis al Fenix; mode 0 OFF, 1 NAV, 2 ATT) ──
-            OvMom("ADIRS_IR1", "S_OH_NAV_IR1_SWITCH", "UL", k: FxK.MomOut), OvMom("ADIRS_IR2", "S_OH_NAV_IR2_SWITCH", "UL", k: FxK.MomOut),
-            OvMom("ADIRS_IR3", "S_OH_NAV_IR3_SWITCH", "UL", k: FxK.MomOut),
-            OvMom("ADIRS_ADR1", "S_OH_NAV_ADR1", "UL", k: FxK.MomOut), OvMom("ADIRS_ADR2", "S_OH_NAV_ADR2", "UL", k: FxK.MomOut),
-            OvMom("ADIRS_ADR3", "S_OH_NAV_ADR3", "UL", k: FxK.MomOut),
+            // ── ADIRS (IR / ADR: momentanis al Fenix i a l'app, tornen enrere, Pere 2026-12-05; mode 0 OFF, 1 NAV, 2 ATT) ──
+            OvMom("ADIRS_IR1", "S_OH_NAV_IR1_SWITCH", "UL"), OvMom("ADIRS_IR2", "S_OH_NAV_IR2_SWITCH", "UL"),
+            OvMom("ADIRS_IR3", "S_OH_NAV_IR3_SWITCH", "UL"),
+            OvMom("ADIRS_ADR1", "S_OH_NAV_ADR1", "UL"), OvMom("ADIRS_ADR2", "S_OH_NAV_ADR2", "UL"),
+            OvMom("ADIRS_ADR3", "S_OH_NAV_ADR3", "UL"),
             OvPos("ADIRS_IR1_MODE", "S_OH_NAV_IR1_MODE", Same3), OvPos("ADIRS_IR2_MODE", "S_OH_NAV_IR2_MODE", Same3),
             OvPos("ADIRS_IR3_MODE", "S_OH_NAV_IR3_MODE", Same3),
             // ── FLT CTL ──
@@ -187,6 +187,8 @@ namespace SimConnect3
                 if (e.L != null) names.Add((e.L, 0.05f));
                 if (e.Cover) names.Add((e.Var + "_Cover", 0f));
             }
+            // voltatge de les bateries (volts; trobat provant noms al Fenix, 2026-12-05)
+            names.Add(("N_ELEC_VOLT_BAT_1", 0.05f)); names.Add(("N_ELEC_VOLT_BAT_2", 0.05f));
             if (names.Count > FenixOvhdReads)
             {
                 try { System.IO.File.AppendAllText("panelAIR_App_crash.txt", $"\r\n[FENIX OVHD] massa L-vars ({names.Count} > {FenixOvhdReads}): overhead sense lectura"); } catch { }
@@ -284,6 +286,9 @@ namespace SimConnect3
                 if (OvIsMom(e)) ov.SetPosition(e.Id + "#HELD", ((long)Math.Round(s) & 1) == 1 ? 1 : 0);
                 if (e.Cover) ov.SetPosition(e.Id + "_GUARD", cov > 0.5 ? 1 : 0);
             }
+            // pantalles BAT 1 / BAT 2 (0: apagada)
+            static string Volt(double x) => x < 0.5 ? "" : x.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+            ov.SetDisplay("ELEC_BAT1_V", Volt(v[k++])); ov.SetDisplay("ELEC_BAT2_V", Volt(v[k++]));
             static int Nearest(double[] map, double x)
             {
                 int best = 0;

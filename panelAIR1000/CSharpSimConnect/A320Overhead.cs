@@ -1882,48 +1882,56 @@ namespace panelAIR1000
                 using (var bb = new LinearGradientBrush(r, Color.FromArgb(104, 110, 116), Color.FromArgb(28, 31, 34), 90f)) g.FillPath(bb, bp);
                 using (var pe = new Pen(Color.FromArgb(24, 26, 28), 0.8f)) g.DrawPath(pe, bp);
             }
+            if (OvNew) { DrawOvNew(g, r); return; }
             float inset = 3.2f + _depth * 0.7f;
-            if (OvNew)
-            {
-                // forat del bisell (mida fixa), fosc: és l'ombra que queda entre el bisell i la cara enfonsada
-                var well = RectangleF.Inflate(r, -3.2f, -3.2f);
-                using (var wp = Oh.RoundRect(well, 2f))
-                using (var wb = new LinearGradientBrush(RectangleF.Inflate(well, 0.5f, 0.5f), Color.FromArgb(2, 2, 3), Color.FromArgb(14, 15, 17), 90f)) g.FillPath(wb, wp);
-                // (Pere 2026-12-05: que es vegi clar) fora: la cara surt del forat (més gran, vora clara i ombra a sota);
-                // dins: cara clarament més petita i fosca, amb un marc negre ample al voltant
-                inset = 2.6f + _depth * 3.4f;
-                if (_depth < 0.99f)
-                {
-                    var cs = RectangleF.Inflate(r, -2.6f, -2.6f); cs.Offset(0.4f, 1.3f);
-                    using var csp = Oh.RoundRect(cs, 2f);
-                    using var csb = new SolidBrush(Color.FromArgb((int)(150 * (1 - _depth)), 0, 0, 0));
-                    g.FillPath(csb, csp);
-                }
-            }
             var f = RectangleF.Inflate(r, -inset, -inset);
-            f.Offset(0, _depth * (OvNew ? 0.6f : 0.7f));
+            f.Offset(0, _depth * 0.7f);
             using (var fp = Oh.RoundRect(f, 2f))
             {
-                int fc = OvNew ? (int)(24 - 14 * _depth) : 0;
-                using (var fb = new SolidBrush(OvNew ? Color.FromArgb(fc, fc + 2, fc + 4) : Color.FromArgb(18, 20, 22))) g.FillPath(fb, fp);
-                if (OvNew)
-                {
-                    // vora: clara a dalt quan és fora (llum de dalt), gairebé invisible quan és dins
-                    using (var hb = new LinearGradientBrush(RectangleF.Inflate(f, 0.5f, 0.5f), Color.FromArgb((int)(150 - 135 * _depth), 255, 255, 255), Color.FromArgb((int)(40 - 35 * _depth), 255, 255, 255), 90f))
-                    using (var pe = new Pen(hb, 0.8f)) g.DrawPath(pe, fp);
-                }
-                else using (var pe = new Pen(Color.FromArgb((int)(80 - 60 * _depth), 255, 255, 255), 0.6f)) g.DrawPath(pe, fp);
+                using (var fb = new SolidBrush(Color.FromArgb(18, 20, 22))) g.FillPath(fb, fp);
+                using (var pe = new Pen(Color.FromArgb((int)(80 - 60 * _depth), 255, 255, 255), 0.6f)) g.DrawPath(pe, fp);
             }
             float half = f.Height / 2f;
             var up = new RectangleF(f.X, f.Y, f.Width, half);
             var lo = new RectangleF(f.X, f.Y + half, f.Width, half);
             using (var sep = new Pen(Color.FromArgb(40, 44, 48), 0.6f)) g.DrawLine(sep, f.X + 2, f.Y + half, f.Right - 2, f.Y + half);
-            // (overhead nou) enfonsat: ombra a la part de dalt de la cara, que queda per sota del bisell
-            if (OvNew && _depth > 0.01f)
-                using (var ib = new LinearGradientBrush(new RectangleF(f.X, f.Y - 0.5f, f.Width, f.Height * 0.35f + 1f), Color.FromArgb((int)(210 * _depth), 0, 0, 0), Color.FromArgb(0, 0, 0, 0), 90f))
-                using (var ip = Oh.RoundRect(f, 2f)) { var st = g.Save(); g.SetClip(ip, CombineMode.Intersect); g.FillRectangle(ib, f.X, f.Y, f.Width, f.Height * 0.35f); g.Restore(st); }
-            Oh.Legend(g, up, Upper, UpperColor, Owner.Level(UpperLevel, Test), false, !OvNew);
-            Oh.Legend(g, lo, Lower, LowerColor, Owner.Level(LowerLevel, Test), Oh.Boxed(Lower), !OvNew);
+            Oh.Legend(g, up, Upper, UpperColor, Owner.Level(UpperLevel, Test), false);
+            Oh.Legend(g, lo, Lower, LowerColor, Owner.Level(LowerLevel, Test), Oh.Boxed(Lower));
+        }
+
+        /// <summary>
+        /// (overhead nou, Pere 2026-12-05) Cara gris fosca (no negra) dins una vora clara fina que no es mou. En enfonsar-se,
+        /// entre la vora clara i la tecla queda un marc negre, i la tecla es fa més petita i una mica més fosca. Els textos
+        /// no canvien ni de mida ni de lloc.
+        /// </summary>
+        void DrawOvNew(Graphics g, RectangleF r)
+        {
+            // forat de la tecla (mida fixa), negre
+            var well = RectangleF.Inflate(r, -2.6f, -2.6f);
+            using (var wp = Oh.RoundRect(well, 2.2f))
+                using (var wb = new SolidBrush(Color.FromArgb(3, 3, 4))) g.FillPath(wb, wp);
+            // tecla
+            var f = RectangleF.Inflate(well, -0.7f - _depth * 2.4f, -0.7f - _depth * 2.4f);
+            int fc = (int)(54 - 16 * _depth);
+            using (var fp = Oh.RoundRect(f, 1.8f))
+            {
+                using (var fb = new LinearGradientBrush(RectangleF.Inflate(f, 0.5f, 0.5f), Color.FromArgb(fc + 4, fc + 7, fc + 10), Color.FromArgb(fc - 8, fc - 6, fc - 4), 90f)) g.FillPath(fb, fp);
+                // ombra de dalt quan és enfonsada (la vora del forat li fa ombra)
+                if (_depth > 0.01f)
+                    using (var ib = new LinearGradientBrush(new RectangleF(f.X, f.Y - 0.5f, f.Width, f.Height * 0.3f + 1f), Color.FromArgb((int)(170 * _depth), 0, 0, 0), Color.FromArgb(0, 0, 0, 0), 90f))
+                    { var st = g.Save(); g.SetClip(fp, CombineMode.Intersect); g.FillRectangle(ib, f.X, f.Y, f.Width, f.Height * 0.3f); g.Restore(st); }
+                using (var pe = new Pen(Color.FromArgb((int)(150 - 110 * _depth), 0, 0, 0), 0.5f)) g.DrawPath(pe, fp);
+            }
+            // vora clara fina (fixa): el petit bisell blanc de la tecla
+            using (var rp = Oh.RoundRect(well, 2.2f))
+            using (var hb = new LinearGradientBrush(RectangleF.Inflate(well, 0.5f, 0.5f), Color.FromArgb(150, 225, 230, 235), Color.FromArgb(60, 200, 205, 210), 90f))
+            using (var pe = new Pen(hb, 0.6f)) g.DrawPath(pe, rp);
+            // separador i llegendes: mida i lloc fixos (els de la tecla fora)
+            var fr = RectangleF.Inflate(r, -3.3f, -3.3f);
+            float fh = fr.Height / 2f, cy = fr.Y + fh;
+            using (var sep = new Pen(Color.FromArgb(70, 0, 0, 0), 0.6f)) g.DrawLine(sep, f.X + 2, cy, f.Right - 2, cy);
+            Oh.Legend(g, new RectangleF(fr.X, fr.Y, fr.Width, fh), Upper, UpperColor, Owner.Level(UpperLevel, Test), false, false);
+            Oh.Legend(g, new RectangleF(fr.X, cy, fr.Width, fh), Lower, LowerColor, Owner.Level(LowerLevel, Test), Oh.Boxed(Lower), false);
         }
     }
 
@@ -2115,8 +2123,8 @@ namespace panelAIR1000
                 float fw = Math.Min(3.6f, Math.Min(cover.Width, cover.Height) / 3f);
                 using (var fp = new Pen(col, fw) { Alignment = PenAlignment.Inset }) g.DrawPath(fp, path);
                 using (var hp = new Pen(Color.FromArgb(120, 255, 255, 255), 0.7f)) g.DrawLine(hp, cover.X + 3, cover.Y + 1.2f, cover.Right - 3, cover.Y + 1.2f);
-                // (proposta Fenix) tapa de reixa: creu de barres al mig
-                if (Grid && !underside && cover.Height > 6f)
+                // (proposta Fenix) tapa de reixa: creu de barres al mig; també oberta, vista de sota en perspectiva (Pere 2026-12-05)
+                if (Grid && cover.Height > 6f)
                     using (var gp = new Pen(col, fw * 0.75f))
                     {
                         g.DrawLine(gp, cover.X + cover.Width / 2f, cover.Y + fw, cover.X + cover.Width / 2f, cover.Bottom - fw);
@@ -2159,7 +2167,7 @@ namespace panelAIR1000
             ring.AddPath(Oh.RoundRect(cover, 3f), false);
             if (win.Height > 1f) ring.AddPath(Oh.RoundRect(win, 2f), false);
             // ombra projectada
-            using (var shp = new GraphicsPath(FillMode.Winding)) { shp.AddPath(ring, false); shp.AddPath(tab, false); Oh.SoftShadow(g, shp, 1.5f + 2.5f * s, 2.2f, 2.6f, 140); }
+            using (var shp = new GraphicsPath(FillMode.Winding)) { shp.AddPath(ring, false); if (tab.PointCount > 0) shp.AddPath(tab, false); Oh.SoftShadow(g, shp, 1.5f + 2.5f * s, 2.2f, 2.6f, 140); }   // (tab buida a prop dels 90°: AddPath petava)
             var bounds = RectangleF.Union(cover, tab.PointCount > 0 ? tab.GetBounds() : cover);
             using (var fb = new LinearGradientBrush(RectangleF.Inflate(bounds, 0.5f, 0.5f), Oh.Lerp(col, Color.White, 0.08f), Oh.Shade(col, 0.66f), 90f))
             {
@@ -5464,6 +5472,7 @@ namespace panelAIR1000
             {
                 if (e is OhKey key) { if (key.On != on) { key.On = on; Redraw(TopDirty(key)); } }
                 else if (e is OhAcpKey ak) { if (ak.Lit != on) { ak.Lit = on; Redraw(TopDirty(ak)); } }
+                else if (e is OhAcpVol avl) { if (avl.LitSim != on) { avl.LitSim = on; Redraw(TopDirty(avl)); } }
                 else if (e is OhAtcLamp al) { if (al.Lit != on) { al.Lit = on; Redraw(TopDirty(al)); } }
                 else if (e is OhSelInd si) { if (si.On != on) { si.On = on; Redraw(TopDirty(si)); } }
                 else if (e is OhPushButton pb)
@@ -8113,6 +8122,14 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                 BuildTolissAdirs();
                 goto FltCtl1;
             }
+            if (FenixOnly)
+            {
+                // (Pere 2026-12-05, captura del Fenix) el COCKPIT DOOR VIDEO és al panell just a sobre de l'ADIRS; a dalt, un panell buit
+                Panel(26, 14, 282, 88);
+                Panel(26, 108, 282, 86);
+                BuildFenixDoorVideo(26 - 946, 108 - 357);
+                goto Adirs;
+            }
             Panel(26, 14, 282, 112);
             if (FbwOv)
             {
@@ -8132,6 +8149,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             Panel(26, 132, 282, 62);
 
             // ADIRS
+            Adirs:
             Panel(26, 200, 282, 262);
             if (FenixOvhd) BuildFenixAdirs(); else {
             L("ADIRS", 167, 214, 11f);
@@ -8193,7 +8211,13 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             L("RAT &", 192, 664, 5.5f); L("EMER GEN", 192, 673, 5.5f);
             PB("EMER_RAT_EMER_GEN", 192, 686, "FAULT", "••", 42);
             L("MAN ON", 248, 665, 6f);
-            RedGuard("EMER_MAN_ON", 248, 676, "••", "••", 42, 46, true);
+            if (FenixOnly)
+            {
+                // (Pere 2026-12-05) dins la tapa vermella hi ha un polsador rodó com el d'EMER GEN TEST
+                var mo = Guarded(new OhRoundButton("EMER_MAN_ON", 248, 699, 13f) { DarkKey = true, Ring = true }, Oh.GuardRed, 235);
+                mo.Cover = new RectangleF(248 - 21, 676, 42, 46);
+            }
+            else RedGuard("EMER_MAN_ON", 248, 676, "••", "••", 42, 46, true);
             VT("AUTO", 285, 702, 5.5f);
 
             LeftTitle("GPWS", FenixOvhd ? 167 : 178, 748, 44, 738);
@@ -9342,7 +9366,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             PB("FLTCTL_SEC3", 1113, 389 + fy, "FAULT", "OFF");
             PB("FLTCTL_FAC2", 1169, 389 + fy, "FAULT", "OFF");
 
-            if (FenixOvhd) { Panel(946, 357, 280, 86); if (FenixOnly) BuildFenixDoorVideo(); } else Panel(946, 450, 280, 94);   // (FBW / ToLiss: buit)
+            if (FenixOvhd) Panel(946, 357, 280, 86); else Panel(946, 450, 280, 94);   // (FBW / ToLiss: buit)
 
             // Panell inferior dret
             _silk.Add(new OhPanel(new PointF[] { new(946, 550), new(1226, 550), new(1226, 1098), new(946, 1248) },
@@ -9468,12 +9492,12 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             {
                 float x = irx[i];
                 L(ir[i], x, 185.5f, 7f);
-                PB("ADIRS_" + ir[i], x, 190, "FAULT", "OFF");
+                PB("ADIRS_" + ir[i], x, 190, "FAULT", "OFF", momentary: FenixOnly);   // (Fenix: momentani, Pere 2026-12-05)
                 L("OFF", x - 35, 266, 6f); L("NAV", x, 246, 6.5f); L("ATT", x + 31, 258, 6f);
                 _silk.Add(new OhDial(x, 279.5f, 27, modeAng, null, 5f) { Arc = true, ArcFrom = -55, ArcTo = 55 });
                 Knob("ADIRS_" + ir[i] + "_MODE", x, 279.5f, 22, 0, modeAng);
                 L(adr[i], x, 320, 7f);
-                PB("ADIRS_" + adr[i], x, 327, "FAULT", "OFF");
+                PB("ADIRS_" + adr[i], x, 327, "FAULT", "OFF", momentary: FenixOnly);
             }
             FenixScrew(211, 183); FenixScrew(46, 237); FenixScrew(211, 370);
         }
@@ -9723,12 +9747,13 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
         }
 
         /// <summary>COCKPIT DOOR VIDEO (27VU): separador i polsador OFF a la dreta; la resta del panell, buida.</summary>
-        void BuildFenixDoorVideo()
+        /// <param name="dx">desplaçament respecte del panell de la columna dreta on es va dibuixar primer (946, 357)</param>
+        void BuildFenixDoorVideo(float dx, float dy)
         {
-            WLn(1145, 366, 1145, 431);
-            L("COCKPIT", 1171, 371, 6.5f); L("DOOR VIDEO", 1171, 380.5f, 6.5f);
-            PB("COCKPIT_DOOR_VIDEO", 1171, 388, "••", "OFF");
-            FenixScrew(1198.5f, 372); FenixScrew(976, 426);
+            WLn(1145 + dx, 366 + dy, 1145 + dx, 431 + dy);
+            L("COCKPIT", 1171 + dx, 371 + dy, 6.5f); L("DOOR VIDEO", 1171 + dx, 380.5f + dy, 6.5f);
+            PB("COCKPIT_DOOR_VIDEO", 1171 + dx, 388 + dy, "••", "OFF");
+            FenixScrew(1198.5f + dx, 372 + dy); FenixScrew(976 + dx, 426 + dy);
         }
 
         /// <summary>
