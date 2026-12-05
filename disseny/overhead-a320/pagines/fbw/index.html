@@ -41,19 +41,19 @@ li{margin:3px 0}
 <body>
 <header>
 <h1>Overhead del FBW (A32NX)</h1>
-<p>La proposta del Fenix, adaptada a l'overhead del FBW. A dalt, el FBW sencer i la proposta sencera. A sota, mòdul a mòdul. Els mòduls marcats <b style="color:var(--new)">DIFERENT</b> canvien respecte del Fenix; la resta són iguals que la proposta del Fenix. Els marcats <b style="color:var(--acc)">NOU</b> són els que he canviat amb les teves correccions d'avui. Les imatges del FBW són de la seva <a href="https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/">documentació</a>. La vista sencera hi és petita; els mòduls hi tenen més resolució.</p>
+<p>La proposta del Fenix, adaptada a l'overhead del FBW. A dalt, el FBW sencer i la proposta sencera. A sota, mòdul a mòdul. Els mòduls marcats <b style="color:var(--new)">DIFERENT</b> canvien respecte del Fenix; la resta són iguals que la proposta del Fenix. Els marcats <b style="color:var(--acc)">NOU</b> són els que he canviat amb les teves captures del FBW: FUEL, ACP, ENG i SIGNS. En aquests mòduls i a la vista sencera, la imatge del FBW és la teva captura; a la resta encara és de la <a href="https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/">documentació</a> del FBW, perquè no hi he trobat cap diferència.</p>
 <nav>
 <a href="#tot">Com quedaria</a>
-<a class="new" href="#pa">PA</a><a class="new" href="#adirs">ADIRS</a><a class="new" href="#buits">Panells buits</a><a href="#fire">FIRE</a><a href="#hyd">HYD / FUEL</a><a class="new" href="#acp">ACP</a><a href="#fltctl">FLT CTL</a>
-<a class="new" href="#left">Columna esquerra</a><a class="new" href="#elec">ELEC</a><a href="#air">AIR COND</a><a class="new" href="#right">Columna dreta</a><a href="#bottom">ANTI ICE a SIGNS</a>
+<a href="#pa">PA</a><a href="#adirs">ADIRS</a><a href="#buits">Panells buits</a><a href="#fire">FIRE</a><a class="new" href="#hyd">HYD / FUEL</a><a class="new" href="#acp">ACP</a><a href="#fltctl">FLT CTL</a>
+<a href="#left">Columna esquerra</a><a href="#elec">ELEC</a><a href="#air">AIR COND</a><a class="new" href="#right">Columna dreta</a><a class="new" href="#bottom">ANTI ICE a SIGNS</a>
 </nav>
 </header>
 
 <section id="tot">
 <h2>Com quedaria</h2>
 <div class="pair">
-<figure><figcaption>FBW</figcaption><img src="full_sim.jpg" alt="Overhead del FBW sencer"></figure>
-<figure><figcaption>Proposta</figcaption><img src="full_prop.jpg" alt="Proposta de tot l'overhead per al FBW"></figure>
+<figure><figcaption>FBW (les teves dues captures, l'una sota l'altra)</figcaption><img src="full_sim_top.jpg" alt="FBW: captura de la part de dalt"><img src="full_sim_bottom.jpg" alt="FBW: captura de la part de baix"></figure>
+<figure><figcaption>Proposta</figcaption><img src="full_prop2.jpg" alt="Proposta de tot l'overhead per al FBW"></figure>
 </div>
 </section>
 
@@ -101,19 +101,23 @@ li{margin:3px 0}
 </section>
 
 <section id="hyd">
-<h2>HYD / FUEL</h2>
+<h2>HYD / FUEL<span class="tag" style="background:#7be495">NOU</span></h2>
+<ul class="nou">
+<li>FUEL: <b>L XFR</b> i <b>R XFR</b> sota CTR TK, en lloc de PUMP 1 i PUMP 2. El CTR TK no puja a la línia del X FEED: les dues CTR TK s'uneixen per sota i van cap als dipòsits L i R amb una <b>fletxa</b> a cada banda (com al ToLiss).</li>
+<li>Sense el rètol «40 VU».</li>
+</ul>
 <div class="stack">
-<figure><figcaption>FBW</figcaption><img src="m_hyd_sim.jpg" alt="FBW: HYD i FUEL"></figure>
-<figure><figcaption>Proposta</figcaption><img src="m_hyd_prop.jpg" alt="Proposta: HYD i FUEL"></figure>
+<figure><figcaption>FBW (la teva captura)</figcaption><img src="m_hyd_sim2.jpg" alt="FBW: HYD i FUEL"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_hyd_prop2.jpg" alt="Proposta: HYD i FUEL"></figure>
 </div>
 </section>
 
 <section id="acp">
 <h2>ACP<span class="tag" style="background:#7be495">NOU</span></h2>
-<ul class="nou"><li>INT / RAD <b>sense posició al mig</b>: a la captura del FBW és a RAD.</li><li>Etiqueta <b>MLS</b> al cinquè rotatiu de baix, com al FBW.</li></ul>
+<ul class="nou"><li><b>LS</b> en lloc d'ILS.</li><li>El cinquè rotatiu de baix <b>sense rètol</b>: a la teva captura no hi diu MLS.</li><li>INT / RAD sense posició al mig, com ja estava.</li></ul>
 <div class="stack">
-<figure><figcaption>FBW</figcaption><img src="m_acp_sim.jpg" alt="FBW: ACP"></figure>
-<figure><figcaption>Proposta</figcaption><img src="m_acp_prop.jpg" alt="Proposta: ACP"></figure>
+<figure><figcaption>FBW (la teva captura)</figcaption><img src="m_acp_sim2.jpg" alt="FBW: ACP"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_acp_prop2.jpg" alt="Proposta: ACP"></figure>
 </div>
 </section>
 
@@ -140,8 +144,8 @@ li{margin:3px 0}
 </section>
 
 <section id="elec">
-<h2>ELEC<span class="tag" style="background:#7be495">NOU</span></h2>
-<ul class="nou"><li>Ratlles <b>gruixudes</b> i <b>primes</b> com al FBW: gruixudes les verticals d'AC BUS, AC BUS 1 → AC ESS BUS, <b>AC ESS FEED → AC ESS BUS</b> i IDG → GEN; primes la línia del BUS TIE i les d'APU GEN i EXT PWR.</li><li>Sense el tram d'AC ESS FEED cap a AC BUS 2 (el FBW no el té).</li><li>Les verticals d'AC BUS baixen fins al "⊓" de GEN, que és <b>més ample</b>. La línia del BUS TIE va més amunt i <b>AUTO queda a sota</b>.</li><li>Les connexions de sota (IDG–GEN, APU GEN, EXT PWR) <b>no toquen els polsadors</b>, com al FBW.</li></ul>
+<h2>ELEC</h2>
+<ul><li>Ratlles <b>gruixudes</b> i <b>primes</b> com al FBW: gruixudes les verticals d'AC BUS, AC BUS 1 → AC ESS BUS, <b>AC ESS FEED → AC ESS BUS</b> i IDG → GEN; primes la línia del BUS TIE i les d'APU GEN i EXT PWR.</li><li>Sense el tram d'AC ESS FEED cap a AC BUS 2 (el FBW no el té).</li><li>Les verticals d'AC BUS baixen fins al "⊓" de GEN, que és <b>més ample</b>. La línia del BUS TIE va més amunt i <b>AUTO queda a sota</b>.</li><li>Les connexions de sota (IDG–GEN, APU GEN, EXT PWR) <b>no toquen els polsadors</b>, com al FBW.</li></ul>
 <div class="stack">
 <figure><figcaption>FBW</figcaption><img src="m_elec_sim.jpg" alt="FBW: ELEC"></figure>
 <figure><figcaption>Proposta</figcaption><img src="m_elec_prop.jpg" alt="Proposta: ELEC"></figure>
@@ -157,24 +161,25 @@ li{margin:3px 0}
 </section>
 
 <section id="right">
-<h2>Columna dreta: CARGO VENT a WIPER<span class="tag">DIFERENT</span></h2>
+<h2>Columna dreta: CARGO VENT a WIPER<span class="tag" style="background:#7be495">NOU</span></h2>
 <ul>
 <li><b>CARGO VENT</b> en lloc de CARGO HEAT: només AFT ISOL VALVE, a la dreta.</li>
 <li>CARGO SMOKE: els <b>DISCH amb tapa vermella</b> a les vores, i SMOKE i TEST al mig, sense AGENT 1 / 2. El FBW posa <b>FWD als dos</b> polsadors; ho he copiat així.</li>
 <li>VENTILATION amb <b>AUTO</b> al costat de BLOWER i EXTRACT.</li>
-<li>ENG <b>MAN START</b> 1 i 2, i ENG <b>N1 MODE</b> 1 i 2 (el FBW és neo).</li>
+<li><b style="color:var(--acc)">NOU</b> · ENG: <b>només MAN START</b> 1 i 2, amb un separador a la dreta. El teu FBW <b>no té N1 MODE</b> (la documentació sí que el mostrava).</li>
 </ul>
 <div class="pair">
-<figure><figcaption>FBW (mòduls de la documentació, l'un sota l'altre)</figcaption><img src="m_right_sim.jpg" alt="FBW: columna dreta"></figure>
-<figure><figcaption>Proposta</figcaption><img src="m_right_prop.jpg" alt="Proposta: columna dreta"></figure>
+<figure><figcaption>FBW (la teva captura)</figcaption><img src="m_right_sim2.jpg" alt="FBW: columna dreta"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_right_prop2.jpg" alt="Proposta: columna dreta"></figure>
 </div>
 </section>
 
 <section id="bottom">
-<h2>ANTI ICE, CABIN PRESS, EXT LT, APU, INT LT, SIGNS</h2>
+<h2>ANTI ICE, CABIN PRESS, EXT LT, APU, INT LT, SIGNS<span class="tag" style="background:#7be495">NOU</span></h2>
+<ul class="nou"><li>SIGNS: <b>NO PORTABLE ELEC DEVICE</b> en lloc de NO SMOKING.</li></ul>
 <div class="stack">
-<figure><figcaption>FBW</figcaption><img src="m_bottom_sim.jpg" alt="FBW: ANTI ICE a SIGNS"></figure>
-<figure><figcaption>Proposta</figcaption><img src="m_bottom_prop.jpg" alt="Proposta: ANTI ICE a SIGNS"></figure>
+<figure><figcaption>FBW (la teva captura)</figcaption><img src="m_bottom_sim2.jpg" alt="FBW: ANTI ICE a SIGNS"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_bottom_prop2.jpg" alt="Proposta: ANTI ICE a SIGNS"></figure>
 </div>
 </section>
 </body>

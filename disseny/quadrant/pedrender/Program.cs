@@ -102,6 +102,8 @@ if (Environment.GetEnvironmentVariable("PEDR_FENIXOVH") == "1") t.GetField("Feni
 if (Environment.GetEnvironmentVariable("PEDR_OVHSIM") is string osim && osim != "") t.GetField("OvhdSim", BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null, int.Parse(osim));
 // PEDR_OVHIAE=1: proposta del Fenix amb motor IAE (ENG amb N1 MODE)
 if (Environment.GetEnvironmentVariable("PEDR_OVHIAE") == "1") t.GetField("OvhdIae", BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null, true);
+// PEDR_OVHPWG=1: proposta del ToLiss amb motor Pratt & Whitney (ENG amb DUAL COOLING)
+if (Environment.GetEnvironmentVariable("PEDR_OVHPWG") == "1") t.GetField("OvhdPwg", BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null, true);
 if (Environment.GetEnvironmentVariable("PEDR_AGENTOPEN") == "1") t.Assembly.GetType("panelAIR1000.OhAgentGuard")!.GetField("ShowOpen")!.SetValue(null, true);
 var c = (Control)ctor.Invoke(ovhd ? new object[] { true, false, false } : new object[] { !mainPanel, !mainPanel, false });
 // (proposta Fenix) PEDR_TOGLOOK=n: com es veu la palanca centrada; PEDR_TOGSET="ID=pos;ID=pos" (pos -1..1) i PEDR_TOGPULL="ID=pull"

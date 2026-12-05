@@ -7747,6 +7747,8 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
         static bool FenixOnly => FenixOvhd && OvhdSim == 0;
         /// <summary>(Proposta Fenix) motor IAE: el mòdul ENG porta també N1 MODE 1 i 2 (captura del Pere, 2026-12-05).</summary>
         internal static bool OvhdIae;
+        /// <summary>(Proposta ToLiss) motor Pratt & Whitney (lliurea PWG): el mòdul ENG porta també DUAL COOLING (captura del Pere, 2026-12-05).</summary>
+        internal static bool OvhdPwg;
         static readonly Color FenixGuard = Color.FromArgb(58, 62, 68);
         OhGuard FrameGuard(string id, float cx, float top, string up, string lo, float w = 40, float h = 44)
         {
@@ -8497,7 +8499,9 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             FenixTitle("SIGNS", 812.5f, 1178.5f);
             L("SEAT BELTS", 693, 1182.5f, 5.5f); L("ON", 693, 1190.5f, 5f); L("OFF", 693, 1244.5f, 5f);
             Tog("SIGNS_SEAT_BELTS", 694, 1216, 2, 1, false, 10);
-            L("NO SMOKING", 750, 1182.5f, 5.5f); L("ON", 750, 1190.5f, 5f); L("OFF", 750, 1244.5f, 5f);
+            if (FbwOv) { L("NO PORTABLE", 750, 1174.5f, 5f); L("ELEC DEVICE", 750, 1182.5f, 5f); }   // (FBW, captura del Pere)
+            else L("NO SMOKING", 750, 1182.5f, 5.5f);
+            L("ON", 750, 1190.5f, 5f); L("OFF", 750, 1244.5f, 5f);
             VT("AUTO", 777, 1218.5f, 4.8f);
             Tog("SIGNS_NO_PED", 750, 1216, 3, 1, false, 10);
             L("EMER EXIT LT", 843, 1190, 5.5f);
@@ -9297,7 +9301,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             WLn(322, 338, 322, 408.5f); WLn(931, 338, 931, 408.5f);
             VT("FUEL", 329, 467); VT("FUEL", 924, 467);
             WLn(322, 431, 322, 502.5f); WLn(931, 431, 931, 502.5f);
-            if (!TolOv) L("40 VU", 916, 300, 5.5f, false);   // (ToLiss: sense)
+            if (!TolOv && !FbwOv) L("40 VU", 916, 300, 5.5f, false);   // (ToLiss i FBW: sense)
             Box("GREEN", 449.5f, 299); Box("BLUE", 629, 299); Box("YELLOW", 812.5f, 299);
             // fletxes cap amunt sota de cada caixa
             Arrow(449.5f, 310.5f, 270); Arrow(629, 310.5f, 270); Arrow(812.5f, 310.5f, 270);
@@ -9341,9 +9345,9 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             Arrow(445, 450.7f, 270); Arrow(568.5f, 450.7f, 270); Arrow(812, 450.7f, 270);
             LnW(2.8f, 445, 446, 445, 476.8f); GLn(568.5f, 446, 568.5f, 462); LnW(2.8f, 812, 446, 812, 476.8f);
             GLn(445, 462, 609.7f, 462); GLn(648.3f, 462, 812, 462);
-            if (TolOv)
+            if (TolOv || FbwOv)
             {
-                // (ToLiss, captura HD: el CTR TK no puja a la línia de dalt; transvasament cap als dipòsits L i R amb fletxa,
+                // (ToLiss i FBW, captures del Pere: el CTR TK no puja a la línia de dalt; transvasament cap als dipòsits L i R amb fletxa,
                 //  i els dos CTR TK units per sota del X FEED; L XFR / R XFR en lloc de PUMP 1 / 2)
                 GLn(388, 483, 388, 477.8f, 497, 477.8f, 497, 489.5f, 553.5f, 489.5f, 553.5f, 484, 577, 484);
                 Arrow(512.6f, 489.5f, 180);
@@ -9385,7 +9389,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             float[] knX = { 135, 198, 259.5f, 321.5f, 382, 443.5f, 505.5f };
             string[] tx = { "VHF1", "VHF2", "VHF3", "HF1", "HF2", "INT", "CAB" };
             string[] top = { "VHF 1", "VHF 2", "VHF 3", "HF 1", "HF 2", "INT", "CAB" };
-            string[] bot = { "VOR1", "VOR2", "MKR", "ILS", FbwOv ? "MLS" : "", "ADF1", "ADF2" };   // (el FBW hi posa MLS)
+            string[] bot = { "VOR1", "VOR2", "MKR", FbwOv ? "LS" : "ILS", "", "ADF1", "ADF2" };   // (FBW, captura del Pere: LS i el cinquè sense rètol)
             string[] botId = { "VOR1", "VOR2", "MKR", "ILS", "X5", "ADF1", "ADF2" };
             for (int i = 0; i < 7; i++)
             {
@@ -9558,10 +9562,12 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
 
             WLn(953, 918, 1220, 918);
             L("ENG", 1022, 929, 7.5f); L("MAN START", 1022, 938, 7f);
-            L("ENG", 1149, 929, 7.5f); L("N1 MODE", 1149, 938, 7f);
-            L("1", 993, 949, 6.5f); L("2", 1051, 949, 6.5f); L("1", 1120, 949, 6.5f); L("2", 1178, 949, 6.5f);
+            L("1", 993, 949, 6.5f); L("2", 1051, 949, 6.5f);
             GrayGuard("ENG_MAN_START1", 993, 957, "••", "ON", 40, 44);
             GrayGuard("ENG_MAN_START2", 1051, 957, "••", "ON", 40, 44);
+            if (FbwOv) { WLn(1080, 926, 1080, 1004); return; }   // (FBW, captura del Pere: només MAN START)
+            L("ENG", 1149, 929, 7.5f); L("N1 MODE", 1149, 938, 7f);
+            L("1", 1120, 949, 6.5f); L("2", 1178, 949, 6.5f);
             GrayGuard("ENG_N1_MODE1", 1120, 957, "••", "ON", 40, 44);
             GrayGuard("ENG_N1_MODE2", 1178, 957, "••", "ON", 40, 44);
             WLn(1086, 928, 1086, 1004);
@@ -9644,6 +9650,12 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             GrayGuard("ENG_MAN_START1", 990, 1018, "••", "ON", 42, 44);
             GrayGuard("ENG_MAN_START2", 1047, 1018, "••", "ON", 42, 44);
             WLn(1072, 1000, 1072, 1068);
+            if (OvhdPwg)
+            {
+                // (Pratt & Whitney: DUAL COOLING a la dreta)
+                L("DUAL  COOLING", 1166, 1013, 6.5f);
+                PB("ENG_DUAL_COOLING", 1166, 1022, "••", "ON", 42, 40);
+            }
             BuildRightWiper();
         }
     }
