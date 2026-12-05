@@ -9343,6 +9343,11 @@ namespace SimConnect3
                 OnFenixRmp(((FenixRmpStruct)data.dwData[0]).v);
                 return;
             }
+            if (data.dwRequestID == FenixOvhdReq)
+            {
+                OnFenixOvhd(((FenixOvhdStruct)data.dwData[0]).v);
+                return;
+            }
             if (data.dwRequestID == FenixAcpReq)
             {
                 OnFenixAcp(((FenixAcpStruct)data.dwData[0]).v);

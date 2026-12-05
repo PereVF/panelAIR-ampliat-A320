@@ -365,7 +365,7 @@ namespace panelAIR1000
         };
 
         /// <summary>Llegenda d'un polsador (meitat superior o inferior). level 0 = apagada, 1 = plena.</summary>
-        public static void Legend(Graphics g, RectangleF area, string text, Color lit, float level, bool boxed)
+        public static void Legend(Graphics g, RectangleF area, string text, Color lit, float level, bool boxed, bool glow = true)
         {
             if (string.IsNullOrEmpty(text)) return;
             float cx = area.X + area.Width / 2f, cy = area.Y + area.Height / 2f;
@@ -379,7 +379,7 @@ namespace panelAIR1000
             }
             float size = Math.Min(area.Height * 0.55f, (area.Width - 5f) / (text.Length * 0.66f + 0.2f));
             size = Math.Min(size, 8.6f);
-            if (level > 0.02f)
+            if (glow && level > 0.02f)
             {
                 using var gb = new SolidBrush(Color.FromArgb((int)(48 * level), lit));
                 g.FillRectangle(gb, RectangleF.Inflate(area, -1.5f, -1.2f));
@@ -1797,8 +1797,17 @@ namespace panelAIR1000
     }
 
     /// <summary>Polsador A320 amb dues llegendes (superior/inferior) d'intensitat regulable.</summary>
-    internal sealed class OhPushButton : OhElement, IOhTestable
+    internal sealed class OhPushButton : OhElement, IOhTestable, IOhSetIndex
     {
+        /// <summary>Polsador enfonsat (1) o fora (0) llegit del simulador (p.ex. Fenix). Els momentanis no en fan cas.</summary>
+        public bool SetIndex(int index)
+        {
+            if (Momentary) return false;
+            bool v = index == 1;
+            if (In == v) return false;
+            In = v;
+            return true;
+        }
         public string Upper, Lower;
         public Color UpperColor, LowerColor;
         public bool Momentary;
@@ -1820,18 +1829,30 @@ namespace panelAIR1000
         }
 
         public override int State => In ? 1 : 0;
-        float TargetDepth => (In || _hold > 0) ? 1f : 0f;
+        float TargetDepth => (In || _hold > 0 || SimHeld) ? 1f : 0f;
+        /// <summary>Premut ara mateix al simulador (p.ex. polsador momentani del Fenix llegit: comptador senar).</summary>
+        public bool SimHeld;
+        /// <summary>
+        /// (Pere 2026-12-05) Overhead nou: en enfonsar-se, la cara es fa petita però el bisell no canvia (ombra fosca entre
+        /// tots dos), i la llegenda encesa no il·lumina el fons de la seva meitat.
+        /// </summary>
+        public bool OvNew;
         public override bool Animating => Math.Abs(_depth - TargetDepth) > 0.001f || _hold > 0;
 
         public override void Tick(float dt)
         {
+            // (simulador) el polsador queda enfonsat fins que l'avió canvia l'estat (sense rebot: no puja i torna a baixar)
+            if (_holdTillChange && In != _holdFrom) { _hold = 0; _holdTillChange = false; }
             if (_hold > 0) _hold = Math.Max(0, _hold - dt);
+            if (_hold <= 0) _holdTillChange = false;
             _depth = Approach(_depth, TargetDepth, dt * 14f);
         }
+        bool _holdTillChange, _holdFrom;
 
         public override void Tap(PointF p)
         {
             Owner.RaiseCommand(Id, "PUSH");
+            if (!Momentary && Owner.SimDriven && OvNew) { _hold = 1.2f; _holdTillChange = true; _holdFrom = In; Changed(); return; }
             if (Momentary || Owner.SimDriven) { _hold = 0.16f; Changed(); return; }
             In = !In;
             if (LowerFollowsState) LowerLevel = (In == LowerLitWhenIn) ? 1f : 0f;
@@ -1850,8 +1871,9 @@ namespace panelAIR1000
                 if (_depth > 0.01f) using (var db = new SolidBrush(Color.FromArgb((int)(40 * _depth), 0, 0, 0))) g.FillRectangle(db, mf);
                 float mh = mf.Height / 2f;
                 using (var sep = new Pen(Color.FromArgb(140, 0, 0, 0), 0.35f)) g.DrawLine(sep, mf.X + mf.Width * 0.12f, mf.Y + mh, mf.Right - mf.Width * 0.12f, mf.Y + mh);
-                Oh.Legend(g, new RectangleF(mf.X, mf.Y + mf.Height * 0.05f, mf.Width, mh), Upper, UpperColor, Owner.Level(UpperLevel, Test), false);
-                Oh.Legend(g, new RectangleF(mf.X, mf.Y + mh - mf.Height * 0.05f, mf.Width, mh), Lower, LowerColor, Owner.Level(LowerLevel, Test), Oh.Boxed(Lower));
+                // (Pere 2026-12-05) només s'encén el text: la meitat del botó es queda del mateix color
+                Oh.Legend(g, new RectangleF(mf.X, mf.Y + mf.Height * 0.05f, mf.Width, mh), Upper, UpperColor, Owner.Level(UpperLevel, Test), false, false);
+                Oh.Legend(g, new RectangleF(mf.X, mf.Y + mh - mf.Height * 0.05f, mf.Width, mh), Lower, LowerColor, Owner.Level(LowerLevel, Test), Oh.Boxed(Lower), false);
                 return;
             }
             using (var sp = Oh.RoundRect(r, 3f)) Oh.SoftShadow(g, sp, 1.2f, 2f, 2.6f, 120);
@@ -1861,24 +1883,52 @@ namespace panelAIR1000
                 using (var pe = new Pen(Color.FromArgb(24, 26, 28), 0.8f)) g.DrawPath(pe, bp);
             }
             float inset = 3.2f + _depth * 0.7f;
+            if (OvNew)
+            {
+                // forat del bisell (mida fixa), fosc: és l'ombra que queda entre el bisell i la cara enfonsada
+                var well = RectangleF.Inflate(r, -3.2f, -3.2f);
+                using (var wp = Oh.RoundRect(well, 2f))
+                using (var wb = new LinearGradientBrush(RectangleF.Inflate(well, 0.5f, 0.5f), Color.FromArgb(2, 2, 3), Color.FromArgb(14, 15, 17), 90f)) g.FillPath(wb, wp);
+                // (Pere 2026-12-05: que es vegi clar) fora: la cara surt del forat (més gran, vora clara i ombra a sota);
+                // dins: cara clarament més petita i fosca, amb un marc negre ample al voltant
+                inset = 2.6f + _depth * 3.4f;
+                if (_depth < 0.99f)
+                {
+                    var cs = RectangleF.Inflate(r, -2.6f, -2.6f); cs.Offset(0.4f, 1.3f);
+                    using var csp = Oh.RoundRect(cs, 2f);
+                    using var csb = new SolidBrush(Color.FromArgb((int)(150 * (1 - _depth)), 0, 0, 0));
+                    g.FillPath(csb, csp);
+                }
+            }
             var f = RectangleF.Inflate(r, -inset, -inset);
-            f.Offset(0, _depth * 0.7f);
+            f.Offset(0, _depth * (OvNew ? 0.6f : 0.7f));
             using (var fp = Oh.RoundRect(f, 2f))
             {
-                using (var fb = new SolidBrush(Color.FromArgb(18, 20, 22))) g.FillPath(fb, fp);
-                using (var pe = new Pen(Color.FromArgb((int)(80 - 60 * _depth), 255, 255, 255), 0.6f)) g.DrawPath(pe, fp);
+                int fc = OvNew ? (int)(24 - 14 * _depth) : 0;
+                using (var fb = new SolidBrush(OvNew ? Color.FromArgb(fc, fc + 2, fc + 4) : Color.FromArgb(18, 20, 22))) g.FillPath(fb, fp);
+                if (OvNew)
+                {
+                    // vora: clara a dalt quan és fora (llum de dalt), gairebé invisible quan és dins
+                    using (var hb = new LinearGradientBrush(RectangleF.Inflate(f, 0.5f, 0.5f), Color.FromArgb((int)(150 - 135 * _depth), 255, 255, 255), Color.FromArgb((int)(40 - 35 * _depth), 255, 255, 255), 90f))
+                    using (var pe = new Pen(hb, 0.8f)) g.DrawPath(pe, fp);
+                }
+                else using (var pe = new Pen(Color.FromArgb((int)(80 - 60 * _depth), 255, 255, 255), 0.6f)) g.DrawPath(pe, fp);
             }
             float half = f.Height / 2f;
             var up = new RectangleF(f.X, f.Y, f.Width, half);
             var lo = new RectangleF(f.X, f.Y + half, f.Width, half);
             using (var sep = new Pen(Color.FromArgb(40, 44, 48), 0.6f)) g.DrawLine(sep, f.X + 2, f.Y + half, f.Right - 2, f.Y + half);
-            Oh.Legend(g, up, Upper, UpperColor, Owner.Level(UpperLevel, Test), false);
-            Oh.Legend(g, lo, Lower, LowerColor, Owner.Level(LowerLevel, Test), Oh.Boxed(Lower));
+            // (overhead nou) enfonsat: ombra a la part de dalt de la cara, que queda per sota del bisell
+            if (OvNew && _depth > 0.01f)
+                using (var ib = new LinearGradientBrush(new RectangleF(f.X, f.Y - 0.5f, f.Width, f.Height * 0.35f + 1f), Color.FromArgb((int)(210 * _depth), 0, 0, 0), Color.FromArgb(0, 0, 0, 0), 90f))
+                using (var ip = Oh.RoundRect(f, 2f)) { var st = g.Save(); g.SetClip(ip, CombineMode.Intersect); g.FillRectangle(ib, f.X, f.Y, f.Width, f.Height * 0.35f); g.Restore(st); }
+            Oh.Legend(g, up, Upper, UpperColor, Owner.Level(UpperLevel, Test), false, !OvNew);
+            Oh.Legend(g, lo, Lower, LowerColor, Owner.Level(LowerLevel, Test), Oh.Boxed(Lower), !OvNew);
         }
     }
 
     /// <summary>Polsador gran de FIRE (motor/APU).</summary>
-    internal sealed class OhFireButton : OhElement, IOhTestable
+    internal sealed class OhFireButton : OhElement, IOhTestable, IOhSetIndex
     {
         public bool In;
         public float Lit;
@@ -1888,7 +1938,16 @@ namespace panelAIR1000
         public override int State => In ? 1 : 0;
         public override bool Animating => Math.Abs(_depth - (In ? 1 : 0)) > 0.001f;
         public override void Tick(float dt) => _depth = Approach(_depth, In ? 1 : 0, dt * 10f);
-        public override void Tap(PointF p) { In = !In; Changed(); }
+        /// <summary>Amb simulador (Fenix), el toc només envia l'ordre: el polsador canvia quan l'avió ho confirma (regla d'or).</summary>
+        public bool SimConfirmed;
+        public override void Tap(PointF p)
+        {
+            Owner.RaiseCommand(Id, "PUSH");
+            if (SimConfirmed && Owner.SimDriven) return;
+            In = !In; Changed();
+        }
+        /// <summary>Estat llegit del simulador (1 = estirat / disparat).</summary>
+        public bool SetIndex(int index) { bool v = index == 1; if (In == v) return false; In = v; return true; }
 
         /// <summary>(Proposta Fenix) placa vermella fosca amb FIRE / PUSH gravats i dos cargols, sense marc gris.</summary>
         public bool Fenix;
@@ -2716,11 +2775,21 @@ namespace panelAIR1000
         RectangleF Zone => new(_cx - ZoneWidth / 2, _cy - ZoneHeight / 2, ZoneWidth, ZoneHeight);
         /// <summary>Peça dibuixada entre el sòcol i la palanca (p.ex. una tapa lateral que abraça el sòcol).</summary>
         public OhSilk? Deco;
-        public override bool HitTest(PointF p) => ZoneWidth > 0 ? Zone.Contains(p) : base.HitTest(p);
+        public override bool HitTest(PointF p) => (SideGuard != null && SideGuard.Zone.Contains(p)) || (ZoneWidth > 0 ? Zone.Contains(p) : base.HitTest(p));
+        /// <summary>Tapa vermella de costat (AGENT de CARGO SMOKE): es dibuixa amb la palanca i s'obre / tanca tocant-la.</summary>
+        public OhAgentGuard? SideGuard;
+        /// <summary>Amb simulador, la tapa de costat es mou quan l'avió ho confirma (regla d'or).</summary>
+        public bool GuardSimConfirmed;
+        /// <summary>
+        /// (Pere 2026-12-05) Overhead nou: palanca inclinada com la LeverLock: al centre 5° avall, amunt 30° i avall 35°
+        /// (des de la perpendicular al panell).
+        /// </summary>
+        public bool Angled;
         public override IEnumerable<RectangleF> HitAreas
         {
             get
             {
+                if (SideGuard != null) yield return SideGuard.Zone;
                 if (ZoneWidth <= 0) { yield return RectangleF.Inflate(Bounds, 3, 3); yield break; }
                 var z = Zone;
                 if (!Horizontal) { yield return z; yield break; }
@@ -2740,7 +2809,14 @@ namespace panelAIR1000
         float TargetPos => _n == 2 ? (Index == 0 ? -1f : 1f) : Index - 1f;
         public override int State => Index;
         public override bool Animating => Math.Abs(_pos - TargetPos) > 0.001f || _spring > 0 || _pull > 0.001f;
-        public override RectangleF DirtyBounds => RectangleF.Inflate(Bounds, 4 + (PullOut ? _sz * 0.6f : 0), 4 + (PullOut ? _sz * 0.6f : 0));
+        public override RectangleF DirtyBounds
+        {
+            get
+            {
+                var d = RectangleF.Inflate(Bounds, 4 + (PullOut ? _sz * 0.6f : 0), 4 + (PullOut ? _sz * 0.6f : 0));
+                return SideGuard != null ? RectangleF.Union(d, RectangleF.Inflate(SideGuard.Bounds, 4, 4)) : d;
+            }
+        }
 
         /// <summary>
         /// (Proposta Fenix) Com es veu la palanca en posició central: 0 = de cara (com sempre); 1 i 2 = la punta una mica
@@ -2750,7 +2826,7 @@ namespace panelAIR1000
         /// <summary>Palanca de les que s'estiren per moure-les (EMER EXIT LT): en moure's es fa gran (surt cap a l'observador).</summary>
         public bool PullOut;
         float _pull;
-        const float PullScale = 0.3f;
+        const float PullScale = 0f;   // (Pere 2026-12-05: sense canvi de mida mentre s'estira, massa artificial)
 
         public override void Tick(float dt)
         {
@@ -2770,6 +2846,13 @@ namespace panelAIR1000
 
         public override void Tap(PointF p)
         {
+            if (SideGuard != null && SideGuard.Zone.Contains(p))
+            {
+                bool open = !SideGuard.Open;
+                Owner.RaiseCommand(Id + "_GUARD", open ? "OPEN" : "CLOSE");
+                if (!(GuardSimConfirmed && Owner.SimDriven)) { SideGuard.Open = open; Changed(); }
+                return;
+            }
             bool first = Horizontal ? p.X < _cx : p.Y < _cy;
             int ni = _n == 2 ? 1 - Index : Math.Clamp(Index + (first ? -1 : 1), 0, _n - 1);
             if (ni == Index) return;
@@ -2792,6 +2875,7 @@ namespace panelAIR1000
 
         public override void Draw(Graphics g)
         {
+            SideGuard?.Draw(g);   // (per sota del sòcol: el forat fosc de la tapa queda al voltant)
             if (Horizontal)
             {
                 // es dibuixa la palanca vertical girada 90° (amunt → esquerra)
@@ -2810,6 +2894,23 @@ namespace panelAIR1000
             Deco?.Draw(g);   // (p.ex. la tapa del CKPT DOOR: per sobre del sòcol i per sota de la palanca)
             float ext = 1f - Math.Abs(_pos);             // 0 = palanca estirada, 1 = apuntant a l'observador
             float dir = _pos >= 0 ? 1f : -1f;
+            float realPos = _pos;
+            if (Angled && Style != ToggleStyle.LeverLock)
+            {
+                // angle des de la perpendicular: centre 5° avall, amunt −30°, avall +35°; es dibuixa amb la projecció
+                // (sin θ), escalada perquè a 35° la punta quedi on era, i la punta més rodona com més apunta a l'observador
+                float th = (5f + (_pos < 0 ? 35f : 30f) * _pos) * MathF.PI / 180f;
+                float s35 = MathF.Sin(35f * MathF.PI / 180f), c35 = MathF.Cos(35f * MathF.PI / 180f);
+                _pos = MathF.Sin(th) / s35;
+                ext = Math.Clamp((MathF.Cos(th) - c35) / (1f - c35), 0f, 1f);
+                dir = _pos >= 0 ? 1f : -1f;
+            }
+            try { DrawLever(g, R, ext, dir); }
+            finally { _pos = realPos; }
+        }
+
+        void DrawLever(Graphics g, float R, float ext, float dir)
+        {
             switch (Style)
             {
                 case ToggleStyle.Metal:
@@ -3198,11 +3299,13 @@ namespace panelAIR1000
         /// </summary>
         public bool Hold;
         bool _down;
-        public override bool Animating => _hold > 0 || _down || _depth > 0.001f;
+        /// <summary>Premut ara mateix al simulador (p.ex. polsador momentani del Fenix llegit: comptador senar).</summary>
+        public bool SimHeld;
+        public override bool Animating => _hold > 0 || _down || SimHeld || _depth > 0.001f;
         public override void Tick(float dt)
         {
             if (_hold > 0) _hold = Math.Max(0, _hold - dt);
-            _depth = Approach(_depth, _hold > 0 || _down ? 1 : 0, dt * 14f);
+            _depth = Approach(_depth, _hold > 0 || _down || SimHeld ? 1 : 0, dt * 14f);
         }
         public override void Tap(PointF p) { if (Hold) return; _hold = 0.18f; Owner.RaiseCommand(Id, "PUSH"); Changed(); }
         public override void PressStart(PointF p) { if (!Hold || _down) return; _down = true; Owner.RaiseCommand(Id, "DOWN"); }
@@ -3219,13 +3322,13 @@ namespace panelAIR1000
             // (el polsador AIDS PRINT / DFDR EVENT del pedestal: disc negre, anella de quatre osques, disc del mig i punt)
             if (DarkKey)
             {
-                if (!Ring) { A320OverheadControl.LtGuardedButton(g, new PointF(_cx, _cy), _r, _depth > 0.5f); return; }
+                if (!Ring) { DrawDarkKey(g, _r); return; }
                 // (Fenix, Pere 2026-12-05) anell blanc fi a la vora, i el polsador a dins
                 float rw = Math.Max(0.9f, _r * 0.075f), rr = _r - rw / 2;
                 using (var sh = new Pen(Color.FromArgb(90, 10, 14, 20), rw)) g.DrawEllipse(sh, _cx - rr + 0.3f, _cy - rr + 0.6f, rr * 2, rr * 2);
                 using (var rp = new LinearGradientBrush(o, Color.FromArgb(236, 236, 230), Color.FromArgb(150, 156, 160), 60f))
                 using (var pen = new Pen(rp, rw)) g.DrawEllipse(pen, _cx - rr, _cy - rr, rr * 2, rr * 2);
-                A320OverheadControl.LtGuardedButton(g, new PointF(_cx, _cy), _r - rw * 1.15f, _depth > 0.5f);
+                DrawDarkKey(g, _r - rw * 1.15f);
                 return;
             }
             if (Plunger) { DrawPlunger(g, o); return; }
@@ -3236,6 +3339,18 @@ namespace panelAIR1000
             var i = new RectangleF(_cx - ir, _cy - ir + _depth * 0.6f, ir * 2, ir * 2);
             using (var ib = new LinearGradientBrush(i, Oh.Shade(Color.FromArgb(206, 210, 214), 1f - 0.25f * _depth), Color.FromArgb(84, 90, 96), 50f)) g.FillEllipse(ib, i);
             using (var p = new Pen(Color.FromArgb(40, 44, 48), 0.6f)) g.DrawEllipse(p, i);
+        }
+
+        /// <summary>(overhead nou, Pere 2026-12-05) Premut es veu clar: forat negre al voltant, botó més petit i fosc.</summary>
+        public bool OvNew;
+        void DrawDarkKey(Graphics g, float r)
+        {
+            if (!OvNew) { A320OverheadControl.LtGuardedButton(g, new PointF(_cx, _cy), r, _depth > 0.5f); return; }
+            using (var hb = new SolidBrush(Color.FromArgb((int)(255 * Math.Min(1f, _depth * 3f)), 2, 2, 3))) g.FillEllipse(hb, _cx - r, _cy - r, r * 2, r * 2);
+            float rr = r * (1f - 0.14f * _depth);
+            var c = new PointF(_cx, _cy + 0.5f * _depth);
+            A320OverheadControl.LtGuardedButton(g, c, rr, _depth > 0.5f);
+            if (_depth > 0.01f) using (var db = new SolidBrush(Color.FromArgb((int)(110 * _depth), 0, 0, 0))) g.FillEllipse(db, c.X - rr, c.Y - rr, rr * 2, rr * 2);
         }
 
         /// <summary>(Proposta Fenix) TEST dels FIRE: botó fosc dins un forat, amb un anell fi i un punt blanc al mig.</summary>
@@ -3315,6 +3430,8 @@ namespace panelAIR1000
     {
         readonly float _cx, _cy, _side;
         public OhAgentGuard(float cx, float cy, float side) { _cx = cx; _cy = cy; _side = side; Bounds = new RectangleF(cx - 46, cy - 30, 92, 60); }
+        /// <summary>Zona de toc de la tapa: la part de fora de la planxa (no la palanca).</summary>
+        public RectangleF Zone => _side < 0 ? RectangleF.FromLTRB(_cx - 33, _cy - 23, _cx - 12, _cy + 23) : RectangleF.FromLTRB(_cx + 12, _cy - 23, _cx + 33, _cy + 23);
         /// <summary>Tapa oberta: girada cap enfora, dreta sobre la frontissa (es veu el cantell vermell, els esquadres i l'eix negre).</summary>
         public bool Open;
         /// <summary>Només per a l'eina de renderitzar (pàgina de proposta): totes les tapes AGENT obertes.</summary>
@@ -4788,7 +4905,7 @@ namespace panelAIR1000
             var f = Oh.MipFrame(g, Bounds);
             float half = f.Height / 2f;
             var up = new RectangleF(f.X, f.Y, f.Width, half);
-            Oh.Legend(g, up, "UNLK", Oh.Red, Owner.Level(Unlk, false), false);
+            Oh.Legend(g, up, "UNLK", Oh.Red, Owner.Level(Unlk, false), false, false);
             float lv = Owner.Level(Down, false);
             var c = Oh.Lerp(Color.FromArgb(40, 70, 46), Oh.Green, lv);
             float tw = f.Width * 0.5f, th = half * 0.62f, cx = f.X + f.Width / 2, ty = f.Y + half + (half - th) / 2;
@@ -5251,6 +5368,26 @@ namespace panelAIR1000
                 _ov?.SetPosition(id, index); _ped?.SetPosition(id, index);
                 return;
             }
+            // polsador premut ara mateix al simulador: "<id>#HELD" (1 = premut)
+            if (id.EndsWith("#HELD"))
+            {
+                if (_byId.TryGetValue(id[..^5], out var he))
+                {
+                    bool hv = index == 1, hch = false;
+                    if (he is OhPushButton hp && hp.SimHeld != hv) { hp.SimHeld = hv; hch = true; }
+                    else if (he is OhRoundButton hr && hr.SimHeld != hv) { hr.SimHeld = hv; hch = true; }
+                    if (hch) { Redraw(TopDirty(he)); if (he.Animating) { _animating.Add(he.Host ?? he); StartAnim(); } }
+                }
+                _ov?.SetPosition(id, index); _ped?.SetPosition(id, index);
+                return;
+            }
+            // tapa de costat d'una palanca (AGENT de CARGO SMOKE): "<id>_GUARD", 1 = oberta
+            if (id.EndsWith("_GUARD") && _byId.TryGetValue(id[..^6], out var te) && te is OhToggle { SideGuard: not null } stg)
+            {
+                if (stg.SideGuard.Open != (index == 1)) { stg.SideGuard.Open = index == 1; Redraw(TopDirty(stg)); }
+                _ov?.SetPosition(id, index); _ped?.SetPosition(id, index);
+                return;
+            }
             // FLAPS (FBW i ToLiss el llegeixen com un selector): la palanca té el seu propi camí (pedestal i mòdul FLAP)
             if (id == "PED_FLAPS") { SetFlaps(index); return; }
             // manovella del GRAVITY GEAR: (fora ? 1000 : 0) + voltes × 100
@@ -5282,6 +5419,37 @@ namespace panelAIR1000
         }
 
         /// <summary>Llum d'una tecla o polsador llegit del simulador.</summary>
+        /// <summary>(diagnosi) Estat d'un element tal com es dibuixa: capa overhead si existeix ("ov:"), si no el panell ("main:").</summary>
+        internal string DbgState(string id)
+        {
+            // (diagnosi) la capa amagada rep l'estat igual que quan s'obre; només amb el panell ja creat i visible
+            // (abans d'hora, CreateOverlay petava i trencava l'activació de l'A320)
+            if (_ov == null && !_isOverlay && IsHandleCreated && Visible) { try { CreateOverlay(); } catch { } }
+            var src = _ov ?? this;
+            string pre = _ov != null ? $"ov{(_ov.SimDriven ? "+sd" : "")}:" : "main:";
+            if (!src._byId.TryGetValue(id, out var e)) return pre + "?";
+            return pre + (e switch
+            {
+                OhPushButton pb => $"in={(pb.In ? 1 : 0)} held={(pb.SimHeld ? 1 : 0)} u={pb.UpperLevel:0.#} l={pb.LowerLevel:0.#}",
+                OhRoundButton rb => $"held={(rb.SimHeld ? 1 : 0)}",
+                OhToggle tg => $"idx={tg.Index}" + (tg.SideGuard != null ? $" open={(tg.SideGuard.Open ? 1 : 0)}" : ""),
+                OhKnob kn => $"idx={kn.State}",
+                OhFireButton fb => $"in={(fb.In ? 1 : 0)} lit={fb.Lit:0.#}",
+                _ => e.GetType().Name,
+            }) + (src._byId.TryGetValue(id + "_GUARD", out var g) && g is OhGuard og ? $" guard={(og.Open ? 1 : 0)}" : "");
+        }
+
+        /// <summary>(diagnosi) Dibuixa la capa overhead (animacions acabades) a un PNG.</summary>
+        internal void DbgRender(string path, float s = 2f)
+        {
+            var o = _ov; if (o == null) return;
+            foreach (var el in o._els) for (int i = 0; i < 200 && el.Animating; i++) el.Tick(0.05f);
+            int w = (int)Math.Ceiling(LW * s), h = (int)Math.Ceiling(o.CurLH * s);
+            using var bmp = new Bitmap(w, h, PixelFormat.Format32bppPArgb);
+            o.DrawContent(bmp, s, new Rectangle(0, 0, w, h), CancellationToken.None);
+            bmp.Save(path);
+        }
+
         public void SetLight(string id, bool on)
         {
             if (!_isOverlay) _pedLight[id] = on;
@@ -5493,12 +5661,21 @@ namespace panelAIR1000
         void CreateOverlay()
         {
             if (_ov != null || _isOverlay || IsDisposed) return;
-            _ov = new A320OverheadControl(true) { Visible = false, Bounds = ClientRectangle };
+            _ov = new A320OverheadControl(true) { Visible = false, Bounds = ClientRectangle, SimDriven = _simDriven };
             _ov.ElementChanged += (id, st) => ElementChanged?.Invoke(id, st);
             _ov.Command += (id, c) => Command?.Invoke(id, c);
             _ov.OverlayMoved += OnOverlayMoved;
             _ov.OverlayClosed += () => { InvalidateButtons(); OnOverlayMoved(); };
             Controls.Add(_ov);
+            // llums, llegendes, posicions i pantalles de l'overhead que ja han arribat del simulador (p.ex. Fenix), també
+            // quan la capa es torna a fer per canvi d'avió (RebuildOverlay)
+            static bool OvId(string id) => !id.StartsWith("PED_") && !id.StartsWith("MIP_");
+            foreach (var kv in _pedDisp) if (OvId(kv.Key)) _ov.SetDisplay(kv.Key, kv.Value);
+            foreach (var kv in _pedLight) if (OvId(kv.Key)) _ov.SetLight(kv.Key, kv.Value);
+            foreach (var kv in _pedPos) if (OvId(kv.Key)) _ov.SetPosition(kv.Key, kv.Value);
+            foreach (var kv in _pedHidden) if (OvId(kv.Key)) _ov.SetKeyHidden(kv.Key, kv.Value);
+            foreach (var kv in _pedLabel) if (OvId(kv.Key)) _ov.SetKeyLabel(kv.Key, kv.Value);
+            foreach (var kv in _ovLeg) _ov.SetLegend(kv.Key, kv.Value.u, kv.Value.l);
             // es prepara el dibuix de l'overhead en segon pla, perquè obrir-lo sigui immediat
             BeginInvoke(new Action(() => { if (_ov != null && !_ov.IsDisposed) _ov.EnsureBitmap(); }));
         }
@@ -5621,6 +5798,7 @@ namespace panelAIR1000
         readonly Dictionary<string, bool> _pedHidden = new();
         readonly Dictionary<string, string> _pedLabel = new();
         readonly Dictionary<string, (float? u, float? l)> _pedLeg = new();
+        readonly Dictionary<string, (float? u, float? l)> _ovLeg = new();   // llegendes de l'overhead (capa _ov)
 
         void TogglePed()
         {
@@ -5828,6 +6006,12 @@ namespace panelAIR1000
             {
                 if (!_isOverlay) { var o = _pedLeg.GetValueOrDefault(id); _pedLeg[id] = (upper ?? o.u, lower ?? o.l); }
                 _ped?.SetLegend(id, upper, lower);
+            }
+            // (overhead: es guarda i es passa a la capa overhead, que potser encara no s'ha creat o es torna a fer)
+            else if (!id.StartsWith("MIP_") && !_isOverlay)
+            {
+                var o = _ovLeg.GetValueOrDefault(id); _ovLeg[id] = (upper ?? o.u, lower ?? o.l);
+                _ov?.SetLegend(id, upper, lower);
             }
             if (!_byId.TryGetValue(id, out var el)) return;
             // només es redibuixa si ha canviat alguna cosa (el simulador ho envia a cada lectura)
@@ -7884,6 +8068,22 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             BuildLeft();
             BuildCenter();
             BuildRight();
+            // (Fenix) tapes i polsadors de FIRE: amb simulador, es mouen quan l'avió ho confirma (regla d'or)
+            if (newOv)
+                foreach (var e in _els)
+                {
+                    // polsadors i palanques de l'overhead nou (els tres avions): estil propi (Pere 2026-12-05)
+                    if (e is OhPushButton opb) opb.OvNew = true;
+                    else if (e is OhGuard { Inner: OhPushButton gpb }) gpb.OvNew = true;
+                    else if (e is OhRoundButton orb) orb.OvNew = true;
+                    else if (e is OhGuard { Inner: OhRoundButton grb }) grb.OvNew = true;
+                    if (e is OhToggle otg && otg.Style != ToggleStyle.LeverLock) otg.Angled = true;
+                    if (e is OhGuard og) og.OpenDeg = 110f;   // (Pere 2026-12-05: oberta 110°, no tapa el que té darrere)
+                    if (OvhdSim != 0) continue;
+                    if (e is OhGuard g) { g.SimConfirmed = true; if (g.Inner is OhFireButton gf) gf.SimConfirmed = true; }
+                    else if (e is OhFireButton fb) fb.SimConfirmed = true;
+                    else if (e is OhToggle { SideGuard: not null } sg) sg.GuardSimConfirmed = true;
+                }
             FenixOvhd = false;
             _els = _els.OrderBy(e => e.Z).ToList(); AutoZones();
             // pàgina 1: panell principal
@@ -7968,9 +8168,9 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             GrayGuard("EVAC_COMMAND", 131, 586, "EVAC", "ON", 44, 42);
             RoundF("EVAC_HORN_SHUTOFF", 195, 612, FenixOvhd ? 18.5f : 13);
             // (Fenix: palanca de les que s'estiren per moure-les, com EMER EXIT LT i CKPT DOOR; Pere 2026-12-05)
-            if (FenixOvhd) TogS("EVAC_CAPT_PURS", 262, 609, 2, 0, ToggleStyle.LeverLock, 15f).PullOut = true;
+            if (FenixOvhd) TogS("EVAC_CAPT_PURS", 262, 606, 2, 0, ToggleStyle.LeverLock, 15f).PullOut = true;
             else Tog("EVAC_CAPT_PURS", 262, 609, 2, 0, false, 10);
-            if (!TolOv) L("CAPT", 262, FenixOvhd ? 635 : 638, 6f);   // (ToLiss: sense)
+            if (!TolOv) L("CAPT", 262, FenixOvhd ? 638.5f : 638, 6f);   // (Fenix: la palanca a baix no el tapa)   // (ToLiss: sense)
 
             // (Fenix, Pere 2026-12-05: la ratlla blanca va per sobre del títol i travessa tot el panell, com a la columna dreta)
             void LeftTitle(string t, float cx, float y, float x0, float lineY)
@@ -7981,7 +8181,13 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             LeftTitle("EMER ELEC PWR", 167, 650, 44, 643);
             if (FenixOvhd && !TolOv) WLn(107, 658, 107, 731);   // (Fenix i FBW: ratlla entre EMER GEN TEST i GEN 1 LINE; el ToLiss no la té)
             L("EMER GEN TEST", 76, 664, 5.5f);
-            GrayGuard("EMER_GEN_TEST", 76, 674, "••", "••", 42, 44, true, solid: true);
+            if (FenixOnly)
+            {
+                // (Pere 2026-12-05) dins la tapa hi ha un polsador rodó com els de CALLS (MECH), no un de quadrat
+                var egt = Guarded(new OhRoundButton("EMER_GEN_TEST", 76, 696, 13f) { DarkKey = true, Ring = true }, FenixGuard, 225);
+                egt.Cover = new RectangleF(76 - 21, 674, 42, 44);
+            }
+            else GrayGuard("EMER_GEN_TEST", 76, 674, "••", "••", 42, 44, true, solid: true);
             L("GEN 1 LINE", 135, 677, 5.5f);
             PB("EMER_GEN1_LINE", 135, 686, "SMOKE", "OFF", 42);
             L("RAT &", 192, 664, 5.5f); L("EMER GEN", 192, 673, 5.5f);
@@ -9544,10 +9750,9 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             PB("CARGO_DISCH_2", 1086, 863, "DISCH 1", "DISCH 2");   // (captura del Fenix encesa)
             L("AGENT1", 1043, 872, 7f); L("AGENT2", 1043, 895, 7f);
             L("AGENT1", 1129, 872, 7f); L("AGENT2", 1129, 895, 7f);
-            _silk.Add(new OhAgentGuard(1004, 882, -1));
-            _silk.Add(new OhAgentGuard(1168, 882, 1));
-            TogS("CARGO_AGENT_FWD", 1004, 882, 3, 1, ToggleStyle.Metal, 10f);
-            TogS("CARGO_AGENT_AFT", 1168, 882, 3, 1, ToggleStyle.Metal, 10f);
+            // (les tapes vermelles les dibuixa la mateixa palanca: es poden obrir i tancar tocant-les)
+            TogS("CARGO_AGENT_FWD", 1004, 882, 3, 1, ToggleStyle.Metal, 10f).SideGuard = new OhAgentGuard(1004, 882, -1);
+            TogS("CARGO_AGENT_AFT", 1168, 882, 3, 1, ToggleStyle.Metal, 10f).SideGuard = new OhAgentGuard(1168, 882, 1);
 
             WLn(953, 907, 1220, 907);
             FenixTitle("VENTILATION", 1086, 917);

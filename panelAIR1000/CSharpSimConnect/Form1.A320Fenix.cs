@@ -348,6 +348,7 @@ namespace SimConnect3
 
             RegisterFenixRmp();
             RegisterFenixAcp();
+            RegisterFenixOvhd();   // overhead nou (Form1.A320FenixOvhd.cs)
             // trim de profunditat (a part: canvia a cada fotograma mentre es mou i no ha de fer repassar tota la resta)
             var tdef = (DEFINITIONS)FenixTrimDef;
             simconnect.AddToDataDefinition(tdef, "L:" + FenixTrimLvar, "Number", SIMCONNECT_DATATYPE.FLOAT64, 1f, SimConnect.SIMCONNECT_UNUSED);
@@ -378,14 +379,14 @@ namespace SimConnect3
         const int FenixRmpPer = 4 + 13;   // ACTIVE, STDBY, POWER, NAV_Cover + llums
         const uint FenixRmpDef = 7302, FenixRmpReq = 7302;
         [StructLayout(LayoutKind.Sequential, Pack = 1)]
-        struct FenixRmpStruct { [MarshalAs(UnmanagedType.ByValArray, SizeConst = FenixRmpPer * 2)] public double[] v; }
+        struct FenixRmpStruct { [MarshalAs(UnmanagedType.ByValArray, SizeConst = FenixRmpPer * 3)] public double[] v; }   // (RMP 1, 2 i el de l'overhead, 3)
         private double[]? _fxRmp;
 
         private void RegisterFenixRmp()
         {
             if (simconnect == null) return;
             var def = (DEFINITIONS)FenixRmpDef;
-            for (int u = 1; u <= 2; u++)
+            for (int u = 1; u <= 3; u++)
             {
                 string p = "PED_RMP" + u + "_";
                 foreach (var n in new[] { "N_" + p + "ACTIVE", "N_" + p + "STDBY", "S_" + p + "POWER", "S_" + p + "NAV_Cover" })
@@ -406,10 +407,11 @@ namespace SimConnect3
             ("VOR1", "VOR_1"), ("VOR2", "VOR_2"), ("MKR", "MARKER"), ("ILS", "ILS"), ("X5", "MLS"), ("ADF1", "ADF_1"), ("ADF2", "ADF_2"),
             ("PA", "PA"),
         };
-        static string FenixAcp(int u) => u == 0 ? "ASP" : "ASP2";
+        static string FenixAcp(int u) => u == 0 ? "ASP" : u == 1 ? "ASP2" : "ASP3";   // (ASP3: l'ACP de l'overhead)
+        static string AcpPrefix(int u) => u == 2 ? "ACP" : $"PED_ACP{u + 1}";
         const uint FenixAcpDef = 7303, FenixAcpReq = 7303;
         [StructLayout(LayoutKind.Sequential, Pack = 1)]
-        struct FenixAcpStruct { [MarshalAs(UnmanagedType.ByValArray, SizeConst = 2 * (15 * 2 + FenixAcpKeyReads))] public double[] v; }
+        struct FenixAcpStruct { [MarshalAs(UnmanagedType.ByValArray, SizeConst = 3 * (15 * 2 + FenixAcpKeyReads))] public double[] v; }
         // tecles: transmissió (S_<acp>_<nom>_SEND, momentànies; llum verd I_<acp>_<nom>_SEND i rètol CALL I_<acp>_<nom>_CALL),
         // VOICE i RESET (momentànies, llum I_<acp>_VOICE / _RESET) i INT / RAD (S_<acp>_INTRAD: 0 INT, 1 al mig, 2 RAD)
         static readonly (string app, string fx, bool call)[] FenixAcpTx =
@@ -424,13 +426,13 @@ namespace SimConnect3
         {
             if (simconnect == null) return;
             var def = (DEFINITIONS)FenixAcpDef;
-            for (int u = 0; u < 2; u++)
+            for (int u = 0; u < 3; u++)
                 foreach (var (_, fx) in FenixAcpKnobs)
                 {
                     simconnect.AddToDataDefinition(def, $"L:A_{FenixAcp(u)}_{fx}_VOLUME", "Number", SIMCONNECT_DATATYPE.FLOAT64, 0.01f, SimConnect.SIMCONNECT_UNUSED);
                     simconnect.AddToDataDefinition(def, $"L:S_{FenixAcp(u)}_{fx}_REC_LATCH", "Number", SIMCONNECT_DATATYPE.FLOAT64, 0, SimConnect.SIMCONNECT_UNUSED);
                 }
-            for (int u = 0; u < 2; u++)
+            for (int u = 0; u < 3; u++)
             {
                 string p = FenixAcp(u);
                 foreach (var (_, fx, _) in FenixAcpTx)
@@ -458,16 +460,16 @@ namespace SimConnect3
             var ov = _a320Overhead;
             if (ov == null || _fxAcp is not double[] v || !IsA320Fenix() || (_xp != null && _xp.A320Loaded)) return;
             int k = 0;
-            for (int u = 0; u < 2; u++)
+            for (int u = 0; u < 3; u++)
                 foreach (var (app, _) in FenixAcpKnobs)
                 {
-                    string id = $"PED_ACP{u + 1}_VOL_{app}";
+                    string id = $"{AcpPrefix(u)}_VOL_{app}";
                     ov.SetPosition(id + "#VOL", (int)Math.Round(Math.Clamp(v[k++], 0, 1) * panelAIR1000.OhAcpVol.Steps));
                     ov.SetPosition(id, v[k++] > 0.5 ? 1 : 0);
                 }
-            for (int u = 0; u < 2; u++)
+            for (int u = 0; u < 3; u++)
             {
-                string p = $"PED_ACP{u + 1}";
+                string p = AcpPrefix(u);
                 foreach (var (app, _, _) in FenixAcpTx)
                 {
                     ov.SetLight($"{p}_CALL_{app}", v[k++] > 0.5);
@@ -485,7 +487,7 @@ namespace SimConnect3
         {
             if (id.StartsWith("PED_ACP") && id.Length > 9)
             {
-                string p = FenixAcp(id[7] == '1' ? 0 : 1), key = id[9..];
+                string p = FenixAcp(Math.Clamp(id[7] - '1', 0, 2)), key = id[9..];
                 if (key == "INT_RAD") { if (cmd.StartsWith("POS:") && int.TryParse(cmd.AsSpan(4), out int ir)) SendGenericRpn(Set($"S_{p}_INTRAD", Math.Clamp(ir, 0, 2))); return true; }
                 if (cmd == "PUSH")
                 {
@@ -496,7 +498,7 @@ namespace SimConnect3
                 }
             }
             if (!id.StartsWith("PED_ACP") || id.Length < 13 || !id[8..].StartsWith("_VOL_")) return false;
-            int u = id[7] == '1' ? 0 : 1;
+            int u = Math.Clamp(id[7] - '1', 0, 2);
             string app = id[13..];
             foreach (var (a, fx) in FenixAcpKnobs)
                 if (a == app)
@@ -522,9 +524,9 @@ namespace SimConnect3
             var ov = _a320Overhead;
             if (ov == null || _fxRmp is not double[] v || !IsA320Fenix() || (_xp != null && _xp.A320Loaded)) return;
             static string Freq(double khz) { long k = (long)Math.Round(khz); return k <= 0 ? "" : $"{k / 1000}.{k % 1000:000}"; }
-            for (int u = 0; u < 2; u++)
+            for (int u = 0; u < 3; u++)
             {
-                int o = u * FenixRmpPer; string p = "PED_RMP" + (u + 1);
+                int o = u * FenixRmpPer; string p = u == 2 ? "RMP" : "PED_RMP" + (u + 1);   // (el tercer és el de l'overhead)
                 // (mesurat al Fenix) amb NAV: ADF en desenes d'Hz (35000 = 350.0); VOR / ILS amb la pantalla STBY en mode rumb
                 // (valor de 0 a 359) es mostra "C-xxx"
                 bool lit(int i) => v[o + 4 + i] > 0.5;   // ordre de FenixRmpLights: 6 NAV, 7 VOR, 8 ILS, 10 ADF
@@ -654,6 +656,7 @@ namespace SimConnect3
                     }
                     return true;
                 }
+            if (TrySendFenixOvhd(id, cmd)) return true;   // overhead nou (Form1.A320FenixOvhd.cs)
             if (id == "MIP_THROTTLE")
             {
                 // palanques arrossegades a l'app: "BOTH:v", "LEFT:v" o "RIGHT:v" (v = posició de l'app, -1 … 1)
@@ -855,6 +858,7 @@ namespace SimConnect3
             if (_fxFlaps is int fxf) ov.SetFlaps(fxf);
             ApplyFenixRmp();
             ApplyFenixAcp();
+            ApplyFenixOvhd();
             if (_fxXpdr != null) ov.SetDisplay("PED_ATC_CODE", _fxXpdr);
             if (_fxRud != null) ov.SetDisplay("PED_RUD_TRIM_DISP", _fxRud);
             if (_fxGrav is var (gh, gt)) ov.SetPosition("PED_GRAVITY_CRANK", (gh ? 1000 : 0) + (int)Math.Round(Math.Clamp(gt, 0, 3) * 100));

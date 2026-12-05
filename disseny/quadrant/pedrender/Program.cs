@@ -106,6 +106,30 @@ if (Environment.GetEnvironmentVariable("PEDR_OVHIAE") == "1") t.GetField("OvhdIa
 if (Environment.GetEnvironmentVariable("PEDR_OVHPWG") == "1") t.GetField("OvhdPwg", BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null, true);
 if (Environment.GetEnvironmentVariable("PEDR_AGENTOPEN") == "1") t.Assembly.GetType("panelAIR1000.OhAgentGuard")!.GetField("ShowOpen")!.SetValue(null, true);
 var c = (Control)ctor.Invoke(ovhd ? new object[] { true, false, false } : new object[] { !mainPanel, !mainPanel, false });
+// PEDR_DUMPIDS=1: llista dels elements de la pàgina 0 (overhead): id, tipus i, per als selectors, nombre de posicions (per a les connexions amb el simulador)
+if (ovhd && Environment.GetEnvironmentVariable("PEDR_DUMPIDS") == "1")
+{
+    var pg0 = ((System.Array)t.GetField("_pages", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(c)!).GetValue(0)!;
+    var els = (System.Collections.IEnumerable)(pg0.GetType().GetField("Els")?.GetValue(pg0) ?? pg0.GetType().GetProperty("Els")!.GetValue(pg0))!;
+    void Dump(object e, string ind)
+    {
+        var et = e.GetType();
+        var id = (string?)(et.GetProperty("Id")?.GetValue(e) ?? et.GetField("Id")?.GetValue(e)) ?? "";
+        string extra = "";
+        foreach (var fn in new[] { "_n", "Index", "Momentary", "Upper", "Lower", "Label" })
+        {
+            var f = et.GetField(fn, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+            var p = f == null ? et.GetProperty(fn, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance) : null;
+            var v = f?.GetValue(e) ?? p?.GetValue(e);
+            if (v != null && v is not System.Collections.ICollection) extra += $" {fn}={v}";
+        }
+        Console.WriteLine($"{ind}{id}\t{et.Name}{extra}");
+        var inner = et.GetField("Inner", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(e);
+        if (inner != null) Dump(inner, ind + "  ");
+    }
+    foreach (var e in els) Dump(e, "");
+    return;
+}
 // (proposta Fenix) PEDR_TOGLOOK=n: com es veu la palanca centrada; PEDR_TOGSET="ID=pos;ID=pos" (pos -1..1) i PEDR_TOGPULL="ID=pull"
 { var tl = Environment.GetEnvironmentVariable("PEDR_TOGLOOK"); if (!string.IsNullOrEmpty(tl)) t.Assembly.GetType("panelAIR1000.OhToggle")!.GetField("CenterLook")!.SetValue(null, int.Parse(tl)); }
 foreach (var (ev, fld) in new[] { ("PEDR_TOGSET", "_pos"), ("PEDR_TOGPULL", "_pull") })
