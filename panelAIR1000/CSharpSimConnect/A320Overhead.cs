@@ -7745,6 +7745,8 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
         static bool FbwOv => FenixOvhd && OvhdSim == 1;
         static bool TolOv => FenixOvhd && OvhdSim == 2;
         static bool FenixOnly => FenixOvhd && OvhdSim == 0;
+        /// <summary>(Proposta Fenix) motor IAE: el mòdul ENG porta també N1 MODE 1 i 2 (captura del Pere, 2026-12-05).</summary>
+        internal static bool OvhdIae;
         static readonly Color FenixGuard = Color.FromArgb(58, 62, 68);
         OhGuard FrameGuard(string id, float cx, float top, string up, string lo, float w = 40, float h = 44)
         {
@@ -9515,6 +9517,15 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             GrayGuard("ENG_MAN_START1", 990, 1018, "••", "ON", 42, 44);
             GrayGuard("ENG_MAN_START2", 1047, 1018, "••", "ON", 42, 44);
             WLn(1086, 1000, 1086, 1070);
+            if (OvhdIae)
+            {
+                // (IAE: N1 MODE a la dreta, la mateixa forma que MAN START)
+                L("N1 MODE", 1140, 1002, 6.5f);
+                WLn(1093, 1006, 1093, 1002, 1114, 1002); WLn(1166, 1002, 1187, 1002, 1187, 1006);
+                L("1", 1114, 1010, 6.5f); L("2", 1171, 1010, 6.5f);
+                GrayGuard("ENG_N1_MODE1", 1114, 1018, "••", "ON", 42, 44);
+                GrayGuard("ENG_N1_MODE2", 1171, 1018, "••", "ON", 42, 44);
+            }
 
             Wiper:
             BuildRightWiper();

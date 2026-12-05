@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Overhead ToLiss: proposta</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: taller, sobri, per comparar a ull nu.
+   IDEA: l'overhead del ToLiss com quedaria, i mòdul a mòdul: imatge del ToLiss i proposta.
+   PICTURE: les imatges mateixes, grans.
+   COLOUR and TYPE: fons fosc com l'overhead; Barlow Condensed per als títols, Inter per al text.
+   LAYOUT: mòduls quadrats o alts, de costat; mòduls amples, l'un sobre l'altre. */
+:root{color-scheme:dark;--bg:#14181d;--panel:#1d232a;--ink:#e9edf1;--dim:#9aa6b2;--acc:#7be495;--new:#ffb454;--warn:#ff8a80}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+header{padding:28px max(3vw,14px) 8px;max-width:1700px;margin:auto}
+h1{font:600 clamp(30px,4vw,46px)/1.05 "Barlow Condensed",sans-serif;margin:0 0 10px}
+h2{font:600 30px/1.1 "Barlow Condensed",sans-serif;margin:0 0 12px}
+h2 .tag{font:600 15px Inter,sans-serif;color:#14181d;background:var(--new);border-radius:4px;padding:3px 8px;margin-left:10px;vertical-align:middle}
+h3{font:600 22px/1.1 "Barlow Condensed",sans-serif;margin:30px 0 4px;color:var(--dim);letter-spacing:.04em;text-transform:uppercase}
+p{margin:0 0 10px;max-width:75ch;color:var(--dim)}
+.warn{color:var(--ink);border-left:4px solid var(--warn);padding:8px 12px;background:#2a1f20;max-width:80ch}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}
+nav a{color:var(--ink);text-decoration:none;background:var(--panel);padding:10px 14px;border-radius:6px;min-height:44px;display:inline-flex;align-items:center}
+nav a.new{outline:1px solid var(--new)}
+ul.nou{border-left:3px solid var(--acc);padding-left:30px}
+nav a:focus-visible,nav a:hover{outline:2px solid var(--acc)}
+section{padding:24px max(3vw,14px);max-width:1700px;margin:auto;border-top:1px solid #2a323b}
+figure{margin:0 0 16px}
+figcaption{font:600 20px/1.2 "Barlow Condensed",sans-serif;margin:0 0 6px;color:var(--acc)}
+img{display:block;width:100%;height:auto;border-radius:4px;background:#000}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start;max-width:1400px}
+.stack{max-width:1600px}
+@media (max-width:700px){.pair{grid-template-columns:1fr}}
+ul{margin:4px 0 16px;padding-left:22px;max-width:90ch}
+li{margin:3px 0}
+</style>
+</head>
+<body>
+<header>
+<h1>Overhead del ToLiss A320neo</h1>
+<p>Refet amb les teves captures en alta definició (lliurea per defecte, motor CFM LEAP). A dalt, el ToLiss sencer i la proposta sencera. A sota, mòdul a mòdul. Els marcats <b style="color:var(--acc)">NOU</b> són els que he canviat amb aquestes captures; els <b style="color:var(--new)">DIFERENT</b> ja eren diferents del Fenix i no han canviat.</p>
+<nav>
+<a href="#tot">Com quedaria</a>
+<a class="new" href="#pa">Panell de dalt a l'esquerra</a><a class="new" href="#adirs">ADIRS</a><a class="new" href="#buits">Panells buits</a><a href="#fire">FIRE</a><a class="new" href="#hyd">HYD / FUEL</a><a href="#acp">ACP</a><a href="#rmp">RMP</a><a class="new" href="#fltctl">FLT CTL 2</a>
+<a class="new" href="#left">Columna esquerra</a><a class="new" href="#elec">ELEC</a><a href="#air">AIR COND</a><a class="new" href="#right">Columna dreta</a><a class="new" href="#bottom">ANTI ICE a SIGNS</a>
+</nav>
+</header>
+
+<section id="tot">
+<h2>Com quedaria</h2>
+<div class="pair">
+<figure><figcaption>ToLiss (les teves dues captures, l'una sota l'altra)</figcaption><img src="full_sim.jpg" alt="Overhead del ToLiss, captures de dalt i de baix"></figure>
+<figure><figcaption>Proposta</figcaption><img src="full_prop.jpg" alt="Proposta de tot l'overhead per al ToLiss"></figure>
+</div>
+</section>
+
+<section><h3>Part de dalt</h3></section>
+
+<section id="pa">
+<h2>Panell de dalt a l'esquerra<span class="tag" style="background:#7be495">NOU</span></h2>
+<ul class="nou"><li>El ToLiss <b>no té PA ni COCKPIT DOOR VIDEO</b>: és un panell buit amb un forat fosc quadrat a la dreta.</li></ul>
+<div class="stack">
+<figure><figcaption>ToLiss</figcaption><img src="m_pa_sim.jpg" alt="ToLiss: panell de dalt a l'esquerra"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_pa_prop.jpg" alt="Proposta: panell buit amb el forat fosc"></figure>
+</div>
+</section>
+
+<section id="adirs">
+<h2>ADIRS<span class="tag" style="background:#7be495">NOU</span></h2>
+<ul class="nou">
+<li>És l'<b>ADIRS nou</b>, com el del Fenix: ON BAT, IR1 / IR3 / IR2 amb FAULT / OFF i rotatius OFF / NAV / ATT. El del tutorial, amb pantalla i teclat, era d'una altra versió.</li>
+<li>Va <b>just sota el panell de dalt</b>, amb els ADR en un panell a part. El panell buit queda a sota dels ADR, abans del FLT CTL 1.</li>
+</ul>
+<div class="pair">
+<figure><figcaption>ToLiss</figcaption><img src="m_adirs_sim.jpg" alt="ToLiss: ADIRS i ADR"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_adirs_prop.jpg" alt="Proposta: ADIRS i ADR"></figure>
+</div>
+</section>
+
+<section id="buits">
+<h2>Panells buits<span class="tag" style="background:#7be495">NOU</span></h2>
+<ul class="nou">
+<li>Fila de dalt al mig: <b>buida</b> (confirmat a la captura).</li>
+<li>Sota l'RMP, <b>dos panells buits</b>: el FLT CTL 2 no hi és, va més avall.</li>
+</ul>
+<div class="stack">
+<figure><figcaption>ToLiss: fila de dalt al mig</figcaption><img src="m_ckpt_sim.jpg" alt="ToLiss: panell buit de dalt al mig"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_ckpt_prop.jpg" alt="Proposta: panell buit de dalt al mig"></figure>
+</div>
+<div class="pair">
+<figure><figcaption>ToLiss: sota l'RMP</figcaption><img src="m_video_sim.jpg" alt="ToLiss: panells buits sota l'RMP"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_video_prop.jpg" alt="Proposta: dos panells buits sota l'RMP"></figure>
+</div>
+</section>
+
+<section id="fire">
+<h2>ENG / APU FIRE</h2>
+<div class="stack">
+<figure><figcaption>ToLiss</figcaption><img src="m_fire_sim.jpg" alt="ToLiss: FIRE"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_fire_prop.jpg" alt="Proposta: FIRE"></figure>
+</div>
+</section>
+
+<section id="hyd">
+<h2>HYD / FUEL<span class="tag" style="background:#7be495">NOU</span></h2>
+<ul class="nou">
+<li>FUEL: <b>L XFR</b> i <b>R XFR</b> sota CTR TK, en lloc de PUMP 1 i PUMP 2.</li>
+<li>El CTR TK <b>no puja</b> a la línia del X FEED: les dues CTR TK s'uneixen per sota i baixen cap als dipòsits L i R amb una <b>fletxa</b> a cada banda.</li>
+<li>Sense el rètol «40 VU».</li>
+</ul>
+<div class="stack">
+<figure><figcaption>ToLiss</figcaption><img src="m_hyd_sim.jpg" alt="ToLiss: HYD i FUEL"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_hyd_prop.jpg" alt="Proposta: HYD i FUEL"></figure>
+</div>
+</section>
+
+<section id="acp">
+<h2>ACP</h2>
+<div class="stack">
+<figure><figcaption>ToLiss</figcaption><img src="m_acp_sim.jpg" alt="ToLiss: ACP"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_acp_prop.jpg" alt="Proposta: ACP"></figure>
+</div>
+</section>
+
+<section id="rmp">
+<h2>RMP<span class="tag">DIFERENT</span></h2>
+<div class="stack">
+<figure><figcaption>ToLiss</figcaption><img src="m_rmp_sim.jpg" alt="ToLiss: RMP"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_rmp_prop.jpg" alt="Proposta: RMP"></figure>
+</div>
+</section>
+
+<section id="fltctl">
+<h2>FLT CTL 2<span class="tag" style="background:#7be495">NOU</span></h2>
+<ul class="nou"><li>Va <b>més avall</b>, al costat de la part de dalt de l'ELEC, i no al costat del FUEL.</li></ul>
+<div class="stack">
+<figure><figcaption>ToLiss</figcaption><img src="m_fltctl_sim.jpg" alt="ToLiss: FLT CTL 2"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_fltctl_prop.jpg" alt="Proposta: FLT CTL 2"></figure>
+</div>
+</section>
+
+<section><h3>Part de baix</h3></section>
+
+<section id="left">
+<h2>Columna esquerra: EVAC a WIPER<span class="tag" style="background:#7be495">NOU</span></h2>
+<ul class="nou">
+<li>Títols <b>més petits</b> (EMER ELEC PWR, GPWS, RCDR, OXYGEN, CALLS), com al ToLiss. Passa igual a la columna dreta i al panell de baix.</li>
+<li>CAPT &amp; PURS <b>sense el rètol CAPT</b> a sota.</li>
+</ul>
+<div class="pair">
+<figure><figcaption>ToLiss</figcaption><img src="m_left_sim.jpg" alt="ToLiss: columna esquerra"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_left_prop.jpg" alt="Proposta: columna esquerra"></figure>
+</div>
+</section>
+
+<section id="elec">
+<h2>ELEC<span class="tag" style="background:#7be495">NOU</span></h2>
+<ul class="nou"><li>Els voltímetres <b>sense els rètols BAT 1 i BAT 2</b> (només «1 BAT 2» sobre els polsadors). GALLEY i les ratlles, com ja estaven.</li></ul>
+<div class="stack">
+<figure><figcaption>ToLiss</figcaption><img src="m_elec_sim.jpg" alt="ToLiss: ELEC"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_elec_prop.jpg" alt="Proposta: ELEC"></figure>
+</div>
+</section>
+
+<section id="air">
+<h2>AIR COND</h2>
+<div class="stack">
+<figure><figcaption>ToLiss</figcaption><img src="m_air_sim.jpg" alt="ToLiss: AIR COND"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_air_prop.jpg" alt="Proposta: AIR COND"></figure>
+</div>
+</section>
+
+<section id="right">
+<h2>Columna dreta: CARGO a WIPER<span class="tag" style="background:#7be495">NOU</span></h2>
+<ul class="nou">
+<li>Com que el FLT CTL 2 baixa, aquesta columna comença més avall i les seccions queden més juntes.</li>
+<li>CARGO <b>sense títol</b>, i FWD i AFT <b>sense caixa</b>.</li>
+<li>ENG: <b>només MAN START</b> 1 i 2, amb el claudàtor, com al Fenix. Amb el motor de la lliurea [PWG] hi hauria DUAL COOLING; l'app ho canviarà sola segons el motor que tingui carregat el ToLiss.</li>
+</ul>
+<div class="pair">
+<figure><figcaption>ToLiss</figcaption><img src="m_right_sim.jpg" alt="ToLiss: columna dreta"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_right_prop.jpg" alt="Proposta: columna dreta"></figure>
+</div>
+</section>
+
+<section id="bottom">
+<h2>ANTI ICE, CABIN PRESS, EXT LT, APU, INT LT, SIGNS<span class="tag" style="background:#7be495">NOU</span></h2>
+<ul class="nou"><li><b>STBY COMPASS</b> en lloc d'ICE IND &amp; STBY COMPASS, i títols més petits.</li></ul>
+<div class="stack">
+<figure><figcaption>ToLiss</figcaption><img src="m_bottom_sim.jpg" alt="ToLiss: ANTI ICE a SIGNS"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_bottom_prop.jpg" alt="Proposta: ANTI ICE a SIGNS"></figure>
+</div>
+</section>
+</body>
+</html>

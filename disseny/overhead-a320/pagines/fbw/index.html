@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Overhead FBW: proposta</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: taller, sobri, per comparar a ull nu.
+   IDEA: l'overhead del FBW com quedaria, i mòdul a mòdul: imatge del FBW i proposta.
+   PICTURE: les imatges mateixes, grans.
+   COLOUR and TYPE: fons fosc com l'overhead; Barlow Condensed per als títols, Inter per al text.
+   LAYOUT: mòduls quadrats o alts, de costat; mòduls amples, l'un sobre l'altre. */
+:root{color-scheme:dark;--bg:#14181d;--panel:#1d232a;--ink:#e9edf1;--dim:#9aa6b2;--acc:#7be495;--new:#ffb454}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+header{padding:28px max(3vw,14px) 8px;max-width:1700px;margin:auto}
+h1{font:600 clamp(30px,4vw,46px)/1.05 "Barlow Condensed",sans-serif;margin:0 0 10px}
+h2{font:600 30px/1.1 "Barlow Condensed",sans-serif;margin:0 0 12px}
+h2 .tag{font:600 15px Inter,sans-serif;color:#14181d;background:var(--new);border-radius:4px;padding:3px 8px;margin-left:10px;vertical-align:middle}
+h3{font:600 22px/1.1 "Barlow Condensed",sans-serif;margin:30px 0 4px;color:var(--dim);letter-spacing:.04em;text-transform:uppercase}
+p{margin:0 0 10px;max-width:75ch;color:var(--dim)}
+a{color:var(--acc)}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}
+nav a{color:var(--ink);text-decoration:none;background:var(--panel);padding:10px 14px;border-radius:6px;min-height:44px;display:inline-flex;align-items:center}
+nav a.new{outline:1px solid var(--new)}
+ul.nou{border-left:3px solid var(--acc);padding-left:30px}
+nav a:focus-visible,nav a:hover{outline:2px solid var(--acc)}
+section{padding:24px max(3vw,14px);max-width:1700px;margin:auto;border-top:1px solid #2a323b}
+figure{margin:0 0 16px}
+figcaption{font:600 20px/1.2 "Barlow Condensed",sans-serif;margin:0 0 6px;color:var(--acc)}
+img{display:block;width:100%;height:auto;border-radius:4px;background:#000}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start;max-width:1400px}
+.stack{max-width:1600px}
+@media (max-width:700px){.pair{grid-template-columns:1fr}}
+ul{margin:4px 0 16px;padding-left:22px;max-width:90ch}
+li{margin:3px 0}
+</style>
+</head>
+<body>
+<header>
+<h1>Overhead del FBW (A32NX)</h1>
+<p>La proposta del Fenix, adaptada a l'overhead del FBW. A dalt, el FBW sencer i la proposta sencera. A sota, mòdul a mòdul. Els mòduls marcats <b style="color:var(--new)">DIFERENT</b> canvien respecte del Fenix; la resta són iguals que la proposta del Fenix. Els marcats <b style="color:var(--acc)">NOU</b> són els que he canviat amb les teves correccions d'avui. Les imatges del FBW són de la seva <a href="https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/">documentació</a>. La vista sencera hi és petita; els mòduls hi tenen més resolució.</p>
+<nav>
+<a href="#tot">Com quedaria</a>
+<a class="new" href="#pa">PA</a><a class="new" href="#adirs">ADIRS</a><a class="new" href="#buits">Panells buits</a><a href="#fire">FIRE</a><a href="#hyd">HYD / FUEL</a><a class="new" href="#acp">ACP</a><a href="#fltctl">FLT CTL</a>
+<a class="new" href="#left">Columna esquerra</a><a class="new" href="#elec">ELEC</a><a href="#air">AIR COND</a><a class="new" href="#right">Columna dreta</a><a href="#bottom">ANTI ICE a SIGNS</a>
+</nav>
+</header>
+
+<section id="tot">
+<h2>Com quedaria</h2>
+<div class="pair">
+<figure><figcaption>FBW</figcaption><img src="full_sim.jpg" alt="Overhead del FBW sencer"></figure>
+<figure><figcaption>Proposta</figcaption><img src="full_prop.jpg" alt="Proposta de tot l'overhead per al FBW"></figure>
+</div>
+</section>
+
+<section><h3>Part de dalt</h3></section>
+
+<section id="pa">
+<h2>PA i COCKPIT DOOR VIDEO<span class="tag">DIFERENT</span></h2>
+<ul><li>Al FBW, el COCKPIT DOOR VIDEO és al panell del PA, separat per una ratlla. Al Fenix és a la columna dreta.</li></ul>
+<div class="stack">
+<figure><figcaption>FBW</figcaption><img src="m_pa_sim.jpg" alt="FBW: PA i COCKPIT DOOR VIDEO"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_pa_prop.jpg" alt="Proposta: PA i COCKPIT DOOR VIDEO"></figure>
+</div>
+</section>
+
+<section id="adirs">
+<h2>ADIRS<span class="tag">DIFERENT</span></h2>
+<ul><li>Igual que el del Fenix, però la finestra ON BAT no té marc.</li></ul>
+<div class="pair">
+<figure><figcaption>FBW</figcaption><img src="m_adirs_sim.jpg" alt="FBW: ADIRS"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_adirs_prop.jpg" alt="Proposta: ADIRS"></figure>
+</div>
+</section>
+
+<section id="buits">
+<h2>Panells buits<span class="tag">DIFERENT</span></h2>
+<ul><li>El FBW no té <b>CKPT DOOR BK UP</b> (la porta va al pedestal), ni <b>RMP</b> ni <b>COCKPIT DOOR VIDEO</b> sota l'ACP. Hi deixo els tres panells buits.</li></ul>
+<div class="stack">
+<figure><figcaption>FBW: on el Fenix té CKPT DOOR BK UP</figcaption><img src="m_ckpt_sim.jpg" alt="FBW: panell buit de dalt al mig"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_ckpt_prop.jpg" alt="Proposta: panell buit de dalt al mig"></figure>
+</div>
+<div class="pair">
+<figure><figcaption>FBW: on el Fenix té l'RMP</figcaption><img src="m_rmp_sim.jpg" alt="FBW: panell buit sota l'ACP"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_rmp_prop.jpg" alt="Proposta: panell buit sota l'ACP"></figure>
+<figure><figcaption>FBW: on el Fenix té el DOOR VIDEO</figcaption><img src="m_video_sim.jpg" alt="FBW: segon panell buit"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_video_prop.jpg" alt="Proposta: segon panell buit"></figure>
+</div>
+</section>
+
+<section id="fire">
+<h2>ENG / APU FIRE</h2>
+<div class="stack">
+<figure><figcaption>FBW</figcaption><img src="m_fire_sim.jpg" alt="FBW: FIRE"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_fire_prop.jpg" alt="Proposta: FIRE"></figure>
+</div>
+</section>
+
+<section id="hyd">
+<h2>HYD / FUEL</h2>
+<div class="stack">
+<figure><figcaption>FBW</figcaption><img src="m_hyd_sim.jpg" alt="FBW: HYD i FUEL"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_hyd_prop.jpg" alt="Proposta: HYD i FUEL"></figure>
+</div>
+</section>
+
+<section id="acp">
+<h2>ACP<span class="tag" style="background:#7be495">NOU</span></h2>
+<ul class="nou"><li>INT / RAD <b>sense posició al mig</b>: a la captura del FBW és a RAD.</li><li>Etiqueta <b>MLS</b> al cinquè rotatiu de baix, com al FBW.</li></ul>
+<div class="stack">
+<figure><figcaption>FBW</figcaption><img src="m_acp_sim.jpg" alt="FBW: ACP"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_acp_prop.jpg" alt="Proposta: ACP"></figure>
+</div>
+</section>
+
+<section id="fltctl">
+<h2>FLT CTL</h2>
+<div class="stack">
+<figure><figcaption>FBW</figcaption><img src="m_fltctl_sim.jpg" alt="FBW: FLT CTL 2"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_fltctl_prop.jpg" alt="Proposta: FLT CTL 2"></figure>
+</div>
+</section>
+
+<section><h3>Part de baix</h3></section>
+
+<section id="left">
+<h2>Columna esquerra: EVAC a WIPER<span class="tag">DIFERENT</span></h2>
+<ul>
+<li>OXYGEN <b>sense HIGH ALT LANDING</b>.</li>
+<li>La resta, com al Fenix: CALLS amb ALL, ratlles de TERR / SYS i d'EMER GEN TEST, i palanques d'estirar a CAPT &amp; PURS.</li>
+</ul>
+<div class="pair">
+<figure><figcaption>FBW (mòduls de la documentació, l'un sota l'altre)</figcaption><img src="m_left_sim.jpg" alt="FBW: columna esquerra"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_left_prop.jpg" alt="Proposta: columna esquerra"></figure>
+</div>
+</section>
+
+<section id="elec">
+<h2>ELEC<span class="tag" style="background:#7be495">NOU</span></h2>
+<ul class="nou"><li>Ratlles <b>gruixudes</b> i <b>primes</b> com al FBW: gruixudes les verticals d'AC BUS, AC BUS 1 → AC ESS BUS, <b>AC ESS FEED → AC ESS BUS</b> i IDG → GEN; primes la línia del BUS TIE i les d'APU GEN i EXT PWR.</li><li>Sense el tram d'AC ESS FEED cap a AC BUS 2 (el FBW no el té).</li><li>Les verticals d'AC BUS baixen fins al "⊓" de GEN, que és <b>més ample</b>. La línia del BUS TIE va més amunt i <b>AUTO queda a sota</b>.</li><li>Les connexions de sota (IDG–GEN, APU GEN, EXT PWR) <b>no toquen els polsadors</b>, com al FBW.</li></ul>
+<div class="stack">
+<figure><figcaption>FBW</figcaption><img src="m_elec_sim.jpg" alt="FBW: ELEC"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_elec_prop.jpg" alt="Proposta: ELEC"></figure>
+</div>
+</section>
+
+<section id="air">
+<h2>AIR COND</h2>
+<div class="stack">
+<figure><figcaption>FBW</figcaption><img src="m_air_sim.jpg" alt="FBW: AIR COND"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_air_prop.jpg" alt="Proposta: AIR COND"></figure>
+</div>
+</section>
+
+<section id="right">
+<h2>Columna dreta: CARGO VENT a WIPER<span class="tag">DIFERENT</span></h2>
+<ul>
+<li><b>CARGO VENT</b> en lloc de CARGO HEAT: només AFT ISOL VALVE, a la dreta.</li>
+<li>CARGO SMOKE: els <b>DISCH amb tapa vermella</b> a les vores, i SMOKE i TEST al mig, sense AGENT 1 / 2. El FBW posa <b>FWD als dos</b> polsadors; ho he copiat així.</li>
+<li>VENTILATION amb <b>AUTO</b> al costat de BLOWER i EXTRACT.</li>
+<li>ENG <b>MAN START</b> 1 i 2, i ENG <b>N1 MODE</b> 1 i 2 (el FBW és neo).</li>
+</ul>
+<div class="pair">
+<figure><figcaption>FBW (mòduls de la documentació, l'un sota l'altre)</figcaption><img src="m_right_sim.jpg" alt="FBW: columna dreta"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_right_prop.jpg" alt="Proposta: columna dreta"></figure>
+</div>
+</section>
+
+<section id="bottom">
+<h2>ANTI ICE, CABIN PRESS, EXT LT, APU, INT LT, SIGNS</h2>
+<div class="stack">
+<figure><figcaption>FBW</figcaption><img src="m_bottom_sim.jpg" alt="FBW: ANTI ICE a SIGNS"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_bottom_prop.jpg" alt="Proposta: ANTI ICE a SIGNS"></figure>
+</div>
+</section>
+</body>
+</html>

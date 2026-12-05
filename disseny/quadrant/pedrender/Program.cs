@@ -11,11 +11,117 @@ var t = typeof(panelAIR1000.A320OverheadControl);
 var ctor = t.GetConstructor(BindingFlags.NonPublic | BindingFlags.Instance, null, new[] { typeof(bool), typeof(bool), typeof(bool) }, null)!;
 // (prova) args[2] = "main": panell principal amb el TH visible, en lloc del pedestal
 bool mainPanel = args.Length > 2 && args[2] == "main";
+{ var apos = Environment.GetEnvironmentVariable("PEDR_ACPPOS"); if (!string.IsNullOrEmpty(apos)) t.GetField("AcpIntRadPos", BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null, float.Parse(apos, System.Globalization.CultureInfo.InvariantCulture)); }
+if (args.Length > 2 && args[2] == "wx")
+{
+    // (proposta) radar refet de la captura del Pere, a la mateixa escala i lloc que el retall del radar de l'app (1040 × 500)
+    using var wb = new Bitmap(1040, 500, PixelFormat.Format32bppArgb);
+    using var wg = Graphics.FromImage(wb);
+    wg.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias; wg.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+    using (var src = new Bitmap(args[3])) wg.Clear(src.GetPixel(4, 250));
+    var ohW = t.Assembly.GetType("panelAIR1000.Oh")!;
+    var psW = ohW.GetProperty("PixelScale", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static); if (psW != null) psW.SetValue(null, 3.072f); else ohW.GetField("PixelScale", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.SetValue(null, 3.072f);
+    wg.TranslateTransform(18 - 41.625f * 3.072f, 8 - 1051.25f * 3.072f); wg.ScaleTransform(3.072f, 3.072f);
+    t.GetMethod("DrawWxProposal", BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null, new object[] { wg });
+    wb.Save(args[1]);
+    Console.WriteLine("wx -> " + args[1]);
+    return;
+}
+if (args.Length > 2 && (args[2] == "ltped" || args[2] == "ltmain"))
+{
+    // (proposta) panells FLOOD LT de la captura del Pere, a la mateixa escala i lloc que el retall de l'app (1046 × 340)
+    bool ped = args[2] == "ltped";
+    using var lb = new Bitmap(1046, 340, PixelFormat.Format32bppArgb);
+    using var lg = Graphics.FromImage(lb);
+    lg.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias; lg.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+    using (var src = new Bitmap(args[3])) lg.Clear(src.GetPixel(ped ? 1040 : 4, 170));
+    var ohL = t.Assembly.GetType("panelAIR1000.Oh")!;
+    var psL = ohL.GetProperty("PixelScale", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static); if (psL != null) psL.SetValue(null, 3.072f); else ohL.GetField("PixelScale", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.SetValue(null, 3.072f);
+    lg.TranslateTransform(18 - (ped ? 874.75f : 41.625f) * 3.072f, 8 - 940f * 3.072f); lg.ScaleTransform(3.072f, 3.072f);
+    t.GetMethod(ped ? "DrawLtPedProposal" : "DrawLtMainProposal", BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null, new object[] { lg });
+    lb.Save(args[1]);
+    Console.WriteLine(args[2] + " -> " + args[1]);
+    return;
+}
+if (args.Length > 2 && (args[2] == "atc" || args[2] == "atctl"))
+{
+    // (proposta) ATC / TCAS refet de la captura del Pere, a la mateixa escala i lloc que el retall de l'app (1046 × 500)
+    using var ab = new Bitmap(1046, 500, PixelFormat.Format32bppArgb);
+    using var ag = Graphics.FromImage(ab);
+    ag.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias; ag.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+    using (var src = new Bitmap(args[3])) ag.Clear(src.GetPixel(1040, 250));
+    var ohA = t.Assembly.GetType("panelAIR1000.Oh")!;
+    var psA = ohA.GetProperty("PixelScale", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static); if (psA != null) psA.SetValue(null, 3.072f); else ohA.GetField("PixelScale", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.SetValue(null, 3.072f);
+    ag.TranslateTransform(18 - 874.75f * 3.072f, 8 - 1051.25f * 3.072f); ag.ScaleTransform(3.072f, 3.072f);
+    t.GetMethod(args[2] == "atctl" ? "DrawAtcTolissProposal" : "DrawAtcProposal", BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null, new object[] { ag });
+    ab.Save(args[1]);
+    Console.WriteLine("atc -> " + args[1]);
+    return;
+}
+if (args.Length > 2 && args[2] == "acptog")
+{
+    // (proposta) només la palanca INT / RAD, ampliada (12 px per unitat), amb la planxa i els rètols
+    using var tb = new Bitmap(360, 580, PixelFormat.Format32bppArgb);
+    using var tg = Graphics.FromImage(tb);
+    tg.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias; tg.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+    var ohT2 = t.Assembly.GetType("panelAIR1000.Oh")!;
+    var ps2 = ohT2.GetProperty("PixelScale", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static); if (ps2 != null) ps2.SetValue(null, 12f); else ohT2.GetField("PixelScale", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.SetValue(null, 12f);
+    tg.TranslateTransform(180 - 105.625f * 12, 290 - 861.875f * 12); tg.ScaleTransform(12, 12);
+    t.GetMethod("DrawAcpProposal", BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null, new object[] { tg });
+    tb.Save(args[1]);
+    Console.WriteLine("acptog -> " + args[1]);
+    return;
+}
+if (args.Length > 2 && args[2] == "acp")
+{
+    // (proposta) ACP refet de la captura del Pere, a la mateixa escala i lloc que el retall de l'ACP de l'app (1040 × 620)
+    using var ab = new Bitmap(1040, 620, PixelFormat.Format32bppArgb);
+    using var ag = Graphics.FromImage(ab);
+    ag.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias; ag.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+    using (var src = new Bitmap(args[3])) ag.Clear(src.GetPixel(4, 300));
+    var ohT = t.Assembly.GetType("panelAIR1000.Oh")!;
+    var psP = ohT.GetProperty("PixelScale", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static); var psF = ohT.GetField("PixelScale", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+    if (psP != null) psP.SetValue(null, 3.072f); else psF?.SetValue(null, 3.072f);
+    ag.TranslateTransform(18 - 41.625f * 3.072f, 8 - 743.75f * 3.072f); ag.ScaleTransform(3.072f, 3.072f);
+    t.GetMethod("DrawAcpProposal", BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null, new object[] { ag });
+    ab.Save(args[1]);
+    Console.WriteLine("acp -> " + args[1]);
+    return;
+}
+{ var ps = Environment.GetEnvironmentVariable("PEDR_COLLAR"); if (!string.IsNullOrEmpty(ps)) t.Assembly.GetType("panelAIR1000.FlapsArt")!.GetField("PointerStyle", BindingFlags.Public | BindingFlags.Static)!.SetValue(null, int.Parse(ps)); }
+if (Environment.GetEnvironmentVariable("PEDR_WINGDUMP") is string wdp && wdp != "") t.Assembly.GetType("panelAIR1000.FlapsArt")!.GetField("WingDump")!.SetValue(null, new Action<PointF[]>(pp => File.WriteAllText(wdp, string.Join(" ", pp.Select(p => FormattableString.Invariant($"{p.X:0.000}f,{p.Y:0.000}f"))))));
+if (Environment.GetEnvironmentVariable("PEDR_CUSTOMWING") is string cwp && cwp != "") { var nums = File.ReadAllText(cwp).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray(); var cw = new PointF[nums.Length / 2]; for (int i = 0; i < cw.Length; i++) cw[i] = new PointF(nums[2 * i] + 4630, nums[2 * i + 1] + 7770); t.Assembly.GetType("panelAIR1000.FlapsArt")!.GetField("CustomWingDev")!.SetValue(null, cw); }
 if (Environment.GetEnvironmentVariable("PEDR_RMPV2") == "1") t.GetField("RmpV2", BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null, true);
-var c = (Control)ctor.Invoke(new object[] { !mainPanel, !mainPanel, false });
+if (Environment.GetEnvironmentVariable("PEDR_ENGNEW") == "1") t.GetField("EngNew", BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null, true);
+if (Environment.GetEnvironmentVariable("PEDR_ENGON") == "1") t.Assembly.GetType("panelAIR1000.OhEngMaster")!.GetField("TestOn")!.SetValue(null, true);
+if (Environment.GetEnvironmentVariable("PEDR_ENGANG") is string eang && eang != "") t.Assembly.GetType("panelAIR1000.OhEngMaster")!.GetField("Ang")!.SetValue(null, float.Parse(eang, System.Globalization.CultureInfo.InvariantCulture));
+if (Environment.GetEnvironmentVariable("PEDR_AREAS") == "1") t.GetField("s_showAreas", BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null, true);
+bool ovhd = args.Length > 2 && args[2] == "ovhd";
+if (Environment.GetEnvironmentVariable("PEDR_FENIXOVH") == "1") t.GetField("FenixOvhd", BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null, true);
+// PEDR_OVHSIM=1 (FBW) / 2 (ToLiss): variant de la proposta d'overhead per a aquest simulador
+if (Environment.GetEnvironmentVariable("PEDR_OVHSIM") is string osim && osim != "") t.GetField("OvhdSim", BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null, int.Parse(osim));
+// PEDR_OVHIAE=1: proposta del Fenix amb motor IAE (ENG amb N1 MODE)
+if (Environment.GetEnvironmentVariable("PEDR_OVHIAE") == "1") t.GetField("OvhdIae", BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null, true);
+if (Environment.GetEnvironmentVariable("PEDR_AGENTOPEN") == "1") t.Assembly.GetType("panelAIR1000.OhAgentGuard")!.GetField("ShowOpen")!.SetValue(null, true);
+var c = (Control)ctor.Invoke(ovhd ? new object[] { true, false, false } : new object[] { !mainPanel, !mainPanel, false });
+// (proposta Fenix) PEDR_TOGLOOK=n: com es veu la palanca centrada; PEDR_TOGSET="ID=pos;ID=pos" (pos -1..1) i PEDR_TOGPULL="ID=pull"
+{ var tl = Environment.GetEnvironmentVariable("PEDR_TOGLOOK"); if (!string.IsNullOrEmpty(tl)) t.Assembly.GetType("panelAIR1000.OhToggle")!.GetField("CenterLook")!.SetValue(null, int.Parse(tl)); }
+foreach (var (ev, fld) in new[] { ("PEDR_TOGSET", "_pos"), ("PEDR_TOGPULL", "_pull") })
+{
+    var tsv = Environment.GetEnvironmentVariable(ev); if (string.IsNullOrEmpty(tsv)) continue;
+    var byIdT = (System.Collections.IDictionary)t.GetField("_byId", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(c)!;
+    foreach (var kv in tsv.Split(';', StringSplitOptions.RemoveEmptyEntries))
+    {
+        var pr = kv.Split('='); var el = byIdT[pr[0]]!; var et = el.GetType(); float v = float.Parse(pr[1], System.Globalization.CultureInfo.InvariantCulture);
+        et.GetField(fld, BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(el, v);
+        if (fld == "_pos") { int n = (int)et.GetField("_n", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(el)!; et.GetField("Index")!.SetValue(el, n == 2 ? (v < 0 ? 0 : 1) : (int)Math.Round(v + 1)); }
+    }
+}
 if (mainPanel) t.GetProperty("ThrottleVisible")!.SetValue(c, true);
 if (mainPanel) t.GetProperty("FlapsVisible")?.SetValue(c, true);
 if (mainPanel) t.GetProperty("SpeedBrakeVisible")?.SetValue(c, true);
+if (mainPanel) { t.GetProperty("EngVisible")?.SetValue(c, true); t.GetProperty("EcpVisible")?.SetValue(c, true); }
+if (mainPanel) foreach (var pn in new[] { "ParkBrakeVisible", "Rmp1Visible", "Rmp2Visible" }) t.GetProperty(pn)?.SetValue(c, true);
 // (prova) temps de dibuix del trim: args[2] = "trimtime"
 if (args.Length > 2 && args[2] == "trimtime")
 {
@@ -32,6 +138,12 @@ if (args.Length > 2 && args[2] == "trimtime")
 }
 // (prova) PED_TRIM=valor: trim llegit «del simulador»
 { var tv = Environment.GetEnvironmentVariable("PED_TRIM"); if (!string.IsNullOrEmpty(tv)) t.GetMethod("SetTrim")!.Invoke(c, new object[] { float.Parse(tv, System.Globalization.CultureInfo.InvariantCulture) }); }
+// (prova) PEDR_ATCTL=1: XPDR / TCAS del ToLiss
+if (Environment.GetEnvironmentVariable("PEDR_ATCTL") == "1") t.GetMethod("SetAtcToliss")!.Invoke(c, new object[] { true });
+// (prova) PEDR_EMER=a (0 tancada … 1 oberta): tapa de l'EMER CANC visible en aquesta obertura
+{ var ems = Environment.GetEnvironmentVariable("PEDR_EMER"); if (!string.IsNullOrEmpty(ems)) { var byIdE = (System.Collections.IDictionary)t.GetField("_byId", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(c)!; var eg = byIdE["PED_ECP_EMERCANC_GUARD"]!; var et = eg.GetType(); float ea = float.Parse(ems, System.Globalization.CultureInfo.InvariantCulture); et.GetField("Hidden")!.SetValue(eg, false); et.GetField("Open")!.SetValue(eg, ea > 0.5f); et.GetField("_a", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(eg, ea); } }
+// (prova) PEDR_GRAV="fora,voltes": manovella del GRAVITY GEAR ja en aquesta posició (sense animació)
+{ var gvs = Environment.GetEnvironmentVariable("PEDR_GRAV"); if (!string.IsNullOrEmpty(gvs)) { var byIdG = (System.Collections.IDictionary)t.GetField("_byId", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(c)!; var ge = byIdG["PED_GRAVITY_GEAR"]!; var gt = ge.GetType(); var pa = gvs.Split(','); bool dep = pa[0] == "1"; float tu = float.Parse(pa[1], System.Globalization.CultureInfo.InvariantCulture); gt.GetField("Deployed")!.SetValue(ge, dep); gt.GetField("Turns")!.SetValue(ge, tu); gt.GetField("_fold", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(ge, pa.Length > 2 ? float.Parse(pa[2], System.Globalization.CultureInfo.InvariantCulture) : dep ? 1f : 0f); gt.GetField("_crankRot", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(ge, tu * 360f); } }
 // (prova a la URL, sense tocar l'app) PEDR_NOSCREWS=1: treu els 2 cargols "+" de sobre i sota del rï¿½tol SPEED BRAKE
 if (Environment.GetEnvironmentVariable("PEDR_NOSCREWS") == "1")
 {
@@ -318,7 +430,7 @@ if (args.Length > 3 && args[2] == "flapsnew")
     Console.WriteLine("flaps ok " + crop);
     return;
 }
-int H = (int)Math.Ceiling(3216f * 0.625f * s);
+int H = (int)Math.Ceiling((ovhd ? 1275f : 3216f * 0.625f) * s);
 
 // opcional: text real de la MCDU 1 llegit d'X-Plane (REST)
 if (args.Length > 2 && args[2] == "xp")
@@ -634,6 +746,7 @@ if (args.Length > 2 && args[2] == "welldark")
 string outp = args.Length > 1 ? args[1] : "ped.png";
 bmp.Save(outp, ImageFormat.Png);
 Console.WriteLine($"{W}x{H} -> {outp}");
+if (Environment.GetEnvironmentVariable("PEDR_DUMPHIT") == "1") { var pgs = (System.Collections.IEnumerable)t.GetField("_pages", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(c)!; foreach (var pg in pgs) foreach (var e in (System.Collections.IEnumerable)(pg.GetType().GetField("Els")?.GetValue(pg) ?? pg.GetType().GetProperty("Els")!.GetValue(pg))!) { var id = (string?)(e.GetType().GetProperty("Id")?.GetValue(e) ?? e.GetType().GetField("Id")?.GetValue(e)); if (id != null && (id.StartsWith(Environment.GetEnvironmentVariable("PEDR_DUMPPFX") ?? "PED_ENG")) && !id.Contains("FIRE")) foreach (RectangleF hr in (System.Collections.IEnumerable)e.GetType().GetProperty("HitAreas")!.GetValue(e)!) Console.WriteLine($"{id} {hr.Left/0.625f:0} {hr.Top/0.625f:0} {hr.Right/0.625f:0} {hr.Bottom/0.625f:0}"); } }
 
 
 

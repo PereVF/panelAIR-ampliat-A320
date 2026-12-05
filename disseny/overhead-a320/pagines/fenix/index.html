@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Overhead Fenix: proposta</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: taller, sobri, per comparar a ull nu.
+   IDEA: tot l'overhead com va quedant, i després mòdul a mòdul: captura del Fenix i proposta.
+   PICTURE: les captures mateixes, grans.
+   COLOUR and TYPE: fons fosc com l'overhead, rètols blancs; Barlow Condensed per als títols, Inter per al text.
+   LAYOUT: mòduls quadrats o alts, de costat; mòduls amples, l'un sobre l'altre. */
+:root{color-scheme:dark;--bg:#14181d;--panel:#1d232a;--ink:#e9edf1;--dim:#9aa6b2;--acc:#7be495;--new:#ffb454}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+header{padding:28px max(3vw,14px) 8px;max-width:1700px;margin:auto}
+h1{font:600 clamp(30px,4vw,46px)/1.05 "Barlow Condensed",sans-serif;margin:0 0 10px}
+h2{font:600 30px/1.1 "Barlow Condensed",sans-serif;margin:0 0 12px}
+h2 .tag{font:600 15px Inter,sans-serif;color:#14181d;background:var(--new);border-radius:4px;padding:3px 8px;margin-left:10px;vertical-align:middle}
+h3{font:600 22px/1.1 "Barlow Condensed",sans-serif;margin:30px 0 4px;color:var(--dim);letter-spacing:.04em;text-transform:uppercase}
+p{margin:0 0 10px;max-width:75ch;color:var(--dim)}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}
+nav a{color:var(--ink);text-decoration:none;background:var(--panel);padding:10px 14px;border-radius:6px;min-height:44px;display:inline-flex;align-items:center}
+nav a.new{outline:1px solid var(--new)}
+nav a:focus-visible,nav a:hover{outline:2px solid var(--acc)}
+section{padding:24px max(3vw,14px);max-width:1700px;margin:auto;border-top:1px solid #2a323b}
+figure{margin:0 0 16px}
+figcaption{font:600 20px/1.2 "Barlow Condensed",sans-serif;margin:0 0 6px;color:var(--acc)}
+img{display:block;width:100%;height:auto;border-radius:4px;background:#000}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start;max-width:1400px}
+.stack{max-width:1600px}
+@media (max-width:700px){.pair{grid-template-columns:1fr}}
+ul{margin:4px 0 16px;padding-left:22px;max-width:90ch}
+li{margin:3px 0}
+</style>
+</head>
+<body>
+<header>
+<h1>Overhead del Fenix</h1>
+<p>A dalt, tot l'overhead tal com va quedant. A sota, mòdul a mòdul: la captura del Fenix i la proposta. Els marcats <b style="color:var(--new)">NOU</b> són els que he canviat amb les teves correccions d'avui. Encara no és a l'app.</p>
+<nav>
+<a href="#tot">Com va quedant</a>
+<a href="#adirs">ADIRS</a><a href="#ckpt">CKPT DOOR</a><a href="#fire">FIRE</a><a href="#hyd">HYD / FUEL</a><a href="#acp">ACP</a><a href="#rmp">RMP</a><a href="#video">DOOR VIDEO</a>
+<a href="#fltctl">FLT CTL</a><a href="#left">Columna esquerra</a><a class="new" href="#elec">ELEC</a><a href="#air">AIR COND</a><a href="#right">Columna dreta</a><a class="new" href="#engiae">ENG amb IAE</a><a href="#bottom">ANTI ICE a SIGNS</a>
+</nav>
+</header>
+
+<section id="tot">
+<h2>Com va quedant</h2>
+<figure class="stack"><img src="full_prop.jpg" alt="Proposta de tot l'overhead"></figure>
+</section>
+
+<section>
+<h3>Part de dalt</h3>
+</section>
+
+<section id="adirs">
+<h2>ADIRS</h2>
+<div class="pair">
+<figure><figcaption>Fenix</figcaption><img src="m_adirs_fenix.jpg" alt="Fenix: ADIRS"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_adirs_prop.jpg" alt="Proposta: ADIRS"></figure>
+</div>
+</section>
+
+<section id="ckpt">
+<h2>CKPT DOOR BK UP</h2>
+<div class="stack">
+<figure><figcaption>Fenix</figcaption><img src="m_ckpt_fenix.jpg" alt="Fenix: CKPT DOOR BK UP"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_ckpt_prop.jpg" alt="Proposta: CKPT DOOR BK UP"></figure>
+</div>
+</section>
+
+<section id="fire">
+<h2>ENG / APU FIRE</h2>
+<div class="stack">
+<figure><figcaption>Fenix</figcaption><img src="m_fire_fenix.jpg" alt="Fenix: ENG i APU FIRE"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_fire_prop.jpg" alt="Proposta: ENG i APU FIRE"></figure>
+</div>
+</section>
+
+<section id="hyd">
+<h2>HYD / FUEL</h2>
+<div class="stack">
+<figure><figcaption>Fenix</figcaption><img src="m_hyd_fenix.jpg" alt="Fenix: HYD i FUEL"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_hyd_prop.jpg" alt="Proposta: HYD i FUEL"></figure>
+</div>
+</section>
+
+<section id="acp">
+<h2>ACP</h2>
+<div class="stack">
+<figure><figcaption>Fenix</figcaption><img src="m_acp_fenix.jpg" alt="Fenix: ACP"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_acp_prop.jpg" alt="Proposta: ACP"></figure>
+</div>
+</section>
+
+<section id="rmp">
+<h2>RMP</h2>
+<div class="stack">
+<figure><figcaption>Fenix</figcaption><img src="m_rmp_fenix.jpg" alt="Fenix: RMP"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_rmp_prop.jpg" alt="Proposta: RMP"></figure>
+</div>
+</section>
+
+<section id="video">
+<h2>COCKPIT DOOR VIDEO</h2>
+<div class="stack">
+<figure><figcaption>Fenix</figcaption><img src="m_video_fenix.jpg" alt="Fenix: COCKPIT DOOR VIDEO"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_video_prop.jpg" alt="Proposta: COCKPIT DOOR VIDEO"></figure>
+</div>
+</section>
+
+<section id="fltctl">
+<h2>FLT CTL</h2>
+<p>El del Fenix és el 2 (el 1 és igual, amb ELAC 1, SEC 1 i FAC 1).</p>
+<div class="stack">
+<figure><figcaption>Fenix</figcaption><img src="m_fltctl_fenix.jpg" alt="Fenix: FLT CTL 2"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_fltctl_prop.jpg" alt="Proposta: FLT CTL 2"></figure>
+</div>
+</section>
+
+<section>
+<h3>Part de baix</h3>
+</section>
+
+<section id="left">
+<h2>Columna esquerra: EVAC a WIPER</h2>
+<div class="pair">
+<figure><figcaption>Fenix</figcaption><img src="m_left_fenix.jpg" alt="Fenix: columna esquerra"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_left_prop.jpg" alt="Proposta: columna esquerra"></figure>
+</div>
+</section>
+
+<section id="elec">
+<h2>ELEC<span class="tag">NOU</span></h2>
+<ul>
+<li><b>Gruixudes</b>: les verticals d'AC BUS 1 i 2 (de DC BUS fins al "⊓" de GEN), AC BUS 1 → AC ESS BUS i IDG → GEN. <b>Primes</b>: AC ESS FEED → AC ESS BUS i cap a AC BUS 2, la línia del BUS TIE i les d'APU GEN i EXT PWR (gruixos mesurats de la captura).</li>
+<li>Les verticals d'AC BUS ara <b>baixen fins al "⊓" de GEN1 / GEN2</b>; abans s'aturaven a la línia del BUS TIE.</li>
+<li>A la dreta, la línia del BUS TIE comença <b>després d'AUTO</b>, sense tocar-lo.</li>
+</ul>
+<div class="stack">
+<figure><figcaption>Fenix</figcaption><img src="m_elec_fenix.jpg" alt="Fenix: ELEC"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_elec_prop.jpg" alt="Proposta: ELEC"></figure>
+</div>
+</section>
+
+<section id="air">
+<h2>AIR COND</h2>
+<div class="stack">
+<figure><figcaption>Fenix</figcaption><img src="m_air_fenix.jpg" alt="Fenix: AIR COND"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_air_prop.jpg" alt="Proposta: AIR COND"></figure>
+</div>
+</section>
+
+<section id="right">
+<h2>Columna dreta: CARGO HEAT a WIPER</h2>
+<div class="pair">
+<figure><figcaption>Fenix</figcaption><img src="m_right_fenix.jpg" alt="Fenix: columna dreta"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_right_prop.jpg" alt="Proposta: columna dreta"></figure>
+</div>
+</section>
+
+<section id="engiae">
+<h2>ENG amb motor IAE<span class="tag">NOU</span></h2>
+<ul>
+<li>Amb els Fenix <b>IAE</b>, al costat de MAN START hi ha <b>N1 MODE 1 i 2</b>, amb el mateix claudàtor i les mateixes tapes. Amb el CFM queda com a la columna dreta de dalt, només amb MAN START.</li>
+<li>A l'app, el mòdul canviarà sol segons el motor de l'avió carregat.</li>
+</ul>
+<div class="stack">
+<figure><figcaption>Fenix IAE</figcaption><img src="m_eng_iae_fenix.jpg" alt="Fenix IAE: ENG amb MAN START i N1 MODE"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_eng_iae_prop.jpg" alt="Proposta: ENG amb MAN START i N1 MODE"></figure>
+</div>
+</section>
+
+<section id="bottom">
+<h2>ANTI ICE, CABIN PRESS, EXT LT, APU, INT LT, SIGNS</h2>
+<div class="stack">
+<figure><figcaption>Fenix</figcaption><img src="m_bottom_fenix.jpg" alt="Fenix: ANTI ICE a SIGNS"></figure>
+<figure><figcaption>Proposta</figcaption><img src="m_bottom_prop.jpg" alt="Proposta: ANTI ICE a SIGNS"></figure>
+</div>
+</section>
+</body>
+</html>
