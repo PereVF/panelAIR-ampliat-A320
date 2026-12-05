@@ -1,0 +1,355 @@
+- generic [active] [ref=e1]:
+  - link "Skip to content" [ref=e2] [cursor=pointer]:
+    - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/#flight-deck-overview
+  - complementary [ref=e4]:
+    - generic [ref=e5]:
+      - text: Read our latest NOTAM -
+      - link "Sim-Specific Releases for MSFS 2020 & 2024" [ref=e6] [cursor=pointer]:
+        - /url: https://flybywiresim.com/notams/development-update-sim-specific-releases-for-msfs-2020-and-2024/
+  - banner [ref=e7]:
+    - navigation "Header" [ref=e8]:
+      - link "FlyByWire Simulations Documentation" [ref=e9] [cursor=pointer]:
+        - /url: https://docs.flybywiresim.com/
+        - img "logo" [ref=e10]
+      - generic [ref=e12]:
+        - generic [ref=e13]: FlyByWire Simulations Documentation
+        - generic: A320 Flight Deck Overview
+      - dialog [ref=e15]:
+        - search [ref=e16]:
+          - generic [ref=e17]:
+            - textbox "Search" [ref=e18]
+            - navigation "Search":
+              - link "Share":
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/?q=
+              - button "Clear"
+          - generic: Initializing search
+      - link "flybywiresim/aircraft" [ref=e23] [cursor=pointer]:
+        - /url: https://github.com/flybywiresim/aircraft/
+    - navigation "Tabs" [ref=e28]:
+      - list [ref=e30]:
+        - listitem [ref=e31]:
+          - link "Home" [ref=e32] [cursor=pointer]:
+            - /url: https://docs.flybywiresim.com/
+        - listitem [ref=e33]:
+          - link "FlyByWire Aircraft" [ref=e34] [cursor=pointer]:
+            - /url: https://docs.flybywiresim.com/aircraft/
+        - listitem [ref=e35]:
+          - link "Pilot's Corner" [ref=e36] [cursor=pointer]:
+            - /url: https://docs.flybywiresim.com/pilots-corner/
+        - listitem [ref=e37]:
+          - link "Development Corner" [ref=e38] [cursor=pointer]:
+            - /url: https://docs.flybywiresim.com/dev-corner/
+        - listitem [ref=e39]:
+          - link "FlyByWire Tools" [ref=e40] [cursor=pointer]:
+            - /url: https://docs.flybywiresim.com/tools/
+        - listitem [ref=e41]:
+          - link "Release Notes" [ref=e42] [cursor=pointer]:
+            - /url: https://docs.flybywiresim.com/release-notes/
+  - generic [ref=e43]:
+    - main [ref=e44]:
+      - generic [ref=e46]:
+        - navigation "Navigation" [ref=e47]:
+          - list [ref=e48]:
+            - listitem [ref=e49]:
+              - link "Home" [ref=e50] [cursor=pointer]:
+                - /url: https://docs.flybywiresim.com/
+            - listitem [ref=e52]:
+              - link "Pilot's Corner" [ref=e53] [cursor=pointer]:
+                - /url: https://docs.flybywiresim.com/pilots-corner/
+            - listitem [ref=e55]:
+              - link "A32NX Corner" [ref=e56] [cursor=pointer]:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/
+            - listitem [ref=e58]:
+              - link "A320neo Pilot Briefing" [ref=e59] [cursor=pointer]:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/
+            - listitem [ref=e61]:
+              - link "Flight-Deck" [ref=e62] [cursor=pointer]:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/
+        - article [ref=e64]:
+          - generic [ref=e65]:
+            - heading "Flight Deck Overview" [level=1] [ref=e66]
+            - paragraph [ref=e67]:
+              - link "Back to A320neo Pilot Briefing Overview" [ref=e68] [cursor=pointer]:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/
+            - generic [ref=e69]:
+              - paragraph [ref=e70]: Clickable Cockpit
+              - list [ref=e71]:
+                - listitem [ref=e72]: Clickable overview of the A320neo flight deck.
+                - listitem [ref=e73]: Move the mouse over the panels to get the name of the panel.
+                - listitem [ref=e74]: Click on the panels to get a more detailed description of that panel.
+            - generic [ref=e75]:
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd-aft/elt/
+                - generic [ref=e77] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd-aft/cockpit-door/
+                - generic [ref=e78] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd-aft/reading-light/
+                - generic [ref=e79] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd-aft/circuit/
+                - generic [ref=e80] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd-aft/pedestal-light/
+                - generic [ref=e81] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd-aft/maintenance/
+                - generic [ref=e82] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd-aft/reading-light/
+                - generic [ref=e83] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd-aft/fms-load/
+                - generic [ref=e84] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/pa-cockpit-video/
+                - generic [ref=e85] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/adirs/
+                - generic [ref=e86] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/flight-control-computer/
+                - generic [ref=e87] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/evacuation/
+                - generic [ref=e88] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/emergency-electric/
+                - generic [ref=e89] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/gpws/
+                - generic [ref=e90] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/voice-recorder/
+                - generic [ref=e91] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/oxygen/
+                - generic [ref=e92] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/calls/
+                - generic [ref=e93] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/wipers/
+                - generic [ref=e94] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/fire/
+                - generic [ref=e95] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/hyd/
+                - generic [ref=e96] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/fuel/
+                - generic [ref=e97] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/elec/
+                - generic [ref=e98] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/ac/
+                - generic [ref=e99] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/anti-ice/
+                - generic [ref=e100] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/cab-press/
+                - generic [ref=e101] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/ext-lt/
+                - generic [ref=e102] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/apu/
+                - generic [ref=e103] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/int-lt/
+                - generic [ref=e104] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/signs/
+                - generic [ref=e105] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/3rd-acp/
+                - generic [ref=e106] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/flight-control-computer/
+                - generic [ref=e107] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/cargo-vent/
+                - generic [ref=e108] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/cargo-smoke/
+                - generic [ref=e109] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/vent/
+                - generic [ref=e110] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/eng-man/
+                - generic [ref=e111] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/wipers/
+                - generic [ref=e112] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/glareshield/fcu/
+                - generic [ref=e113] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/glareshield/efis_control/
+                - generic [ref=e114] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/glareshield/efis_control/
+                - generic [ref=e115] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/glareshield/warning/
+                - generic [ref=e116] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/glareshield/warning/
+                - generic [ref=e117] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/glareshield/light-knobs/
+                - generic [ref=e118] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/glareshield/light-knobs/
+                - generic [ref=e119] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/front/ilcp/
+                - generic [ref=e120] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/front/pfd/
+                - generic [ref=e121] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/front/nd/
+                - generic [ref=e122] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/front/nd/
+                - generic [ref=e123] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/front/nd/
+                - generic [ref=e124] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/front/nd/
+                - generic [ref=e125] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/front/pfd/
+                - generic [ref=e126] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/front/ilcp/
+                - generic [ref=e127] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/front/isis/
+                - generic [ref=e128] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/front/dcdu/
+                - generic [ref=e129] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/front/upper-ecam/
+                - generic [ref=e130] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/front/lower-ecam/
+                - generic [ref=e131] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/front/autobrake-gear/
+                - generic [ref=e132] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/front/clock/
+                - generic [ref=e133] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/front/autobrake-gear/
+                - generic [ref=e134] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/front/accu/
+                - generic [ref=e135] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/front/dcdu/
+                - generic [ref=e136] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/pedestal/switching/
+                - generic [ref=e137] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/pedestal/ecam-control/
+                - generic [ref=e138] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/pedestal/mcdu/
+                - generic [ref=e139] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/pedestal/mcdu/
+                - generic [ref=e140] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/pedestal/rmp/
+                - generic [ref=e141] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/pedestal/rmp/
+                - generic [ref=e142] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/pedestal/thrust-pitch-trim/
+                - generic [ref=e143] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/pedestal/engine/
+                - generic [ref=e144] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/pedestal/lighting-capt/
+                - generic [ref=e145] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/pedestal/radar/
+                - generic [ref=e146] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/pedestal/lighting-aids-dfdr/
+                - generic [ref=e147] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/pedestal/atc-tcas/
+                - generic [ref=e148] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/pedestal/speedbrake/
+                - generic [ref=e149] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/pedestal/flaps/
+                - generic [ref=e150] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/pedestal/cockpit-door/
+                - generic [ref=e151] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/pedestal/printer/
+                - generic [ref=e152] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/pedestal/rudder-trim/
+                - generic [ref=e153] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/pedestal/parking-brake/
+                - generic [ref=e154] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/pedestal/gravity-gear-ext/
+                - generic [ref=e155] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/pedestal/console/
+                - generic [ref=e156] [cursor=pointer]
+              - link:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/pedestal/console/
+                - generic [ref=e157] [cursor=pointer]
+            - separator [ref=e158]
+            - paragraph [ref=e159]:
+              - link "Back to A320neo Pilot Briefing Overview" [ref=e160] [cursor=pointer]:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/
+          - complementary [ref=e161]:
+            - generic [ref=e162]:
+              - generic "Last update" [ref=e163]
+              - generic "November 17, 2026 15:45:52 UTC" [ref=e166]: November 17, 2026
+      - button "Back to top"
+    - contentinfo [ref=e167]:
+      - generic [ref=e169]:
+        - generic [ref=e170]:
+          - generic [ref=e171]:
+            - text: Runs on Cloudflare®
+            - img "Cloudflare Logo" [ref=e172]
+          - text: Made with
+          - link "Material for MkDocs" [ref=e173] [cursor=pointer]:
+            - /url: https://squidfunk.github.io/mkdocs-material/
+        - generic [ref=e174]:
+          - link "FlyByWire Simulations on Github" [ref=e175] [cursor=pointer]:
+            - /url: https://github.com/flybywiresim
+          - link "FlyByWire Simulations on Twitter" [ref=e178] [cursor=pointer]:
+            - /url: https://twitter.com/FlyByWireSim
+          - link "FlyByWire Simulations on Facebook" [ref=e181] [cursor=pointer]:
+            - /url: https://www.facebook.com/FlyByWireSimulations
+          - link "FlyByWire Simulations on Discord" [ref=e184] [cursor=pointer]:
+            - /url: https://discord.com/invite/flybywire
+          - link "FlyByWire Simulations on Twitch" [ref=e187] [cursor=pointer]:
+            - /url: https://www.twitch.tv/flybywiresimulations
+          - link "FlyByWire Simulations on Youtube" [ref=e190] [cursor=pointer]:
+            - /url: https://www.youtube.com/@FlyByWireSim
+  - progressbar

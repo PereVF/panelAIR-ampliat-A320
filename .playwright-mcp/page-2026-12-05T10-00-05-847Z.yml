@@ -1,0 +1,340 @@
+- generic [active] [ref=f1e1]:
+  - link "Skip to content" [ref=f1e2] [cursor=pointer]:
+    - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/emergency-electric/#emergency-electric-power-panel
+  - complementary [ref=f1e4]:
+    - generic [ref=f1e5]:
+      - text: Read our latest NOTAM -
+      - link "Sim-Specific Releases for MSFS 2020 & 2024" [ref=f1e6] [cursor=pointer]:
+        - /url: https://flybywiresim.com/notams/development-update-sim-specific-releases-for-msfs-2020-and-2024/
+  - banner [ref=f1e7]:
+    - navigation "Header" [ref=f1e8]:
+      - link "FlyByWire Simulations Documentation" [ref=f1e9] [cursor=pointer]:
+        - /url: https://docs.flybywiresim.com/
+        - img "logo" [ref=f1e10]
+      - generic [ref=f1e12]:
+        - generic [ref=f1e13]: FlyByWire Simulations Documentation
+        - generic: Emergency Electric Power Panel
+      - dialog [ref=f1e15]:
+        - search [ref=f1e16]:
+          - generic [ref=f1e17]:
+            - textbox "Search" [ref=f1e18]
+            - navigation "Search":
+              - link "Share":
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/emergency-electric/?q=
+              - button "Clear"
+          - generic: Initializing search
+      - link [ref=f1e23] [cursor=pointer]:
+        - /url: https://github.com/flybywiresim/aircraft/
+        - generic [ref=f1e27]:
+          - text: flybywiresim/aircraft
+          - list [ref=f1e28]:
+            - listitem [ref=f1e29]: v2020.15.0
+            - listitem [ref=f1e30]: 5.4k
+            - listitem [ref=f1e31]: 1.2k
+    - navigation "Tabs" [ref=f1e32]:
+      - list [ref=f1e34]:
+        - listitem [ref=f1e35]:
+          - link "Home" [ref=f1e36] [cursor=pointer]:
+            - /url: https://docs.flybywiresim.com/
+        - listitem [ref=f1e37]:
+          - link "FlyByWire Aircraft" [ref=f1e38] [cursor=pointer]:
+            - /url: https://docs.flybywiresim.com/aircraft/
+        - listitem [ref=f1e39]:
+          - link "Pilot's Corner" [ref=f1e40] [cursor=pointer]:
+            - /url: https://docs.flybywiresim.com/pilots-corner/
+        - listitem [ref=f1e41]:
+          - link "Development Corner" [ref=f1e42] [cursor=pointer]:
+            - /url: https://docs.flybywiresim.com/dev-corner/
+        - listitem [ref=f1e43]:
+          - link "FlyByWire Tools" [ref=f1e44] [cursor=pointer]:
+            - /url: https://docs.flybywiresim.com/tools/
+        - listitem [ref=f1e45]:
+          - link "Release Notes" [ref=f1e46] [cursor=pointer]:
+            - /url: https://docs.flybywiresim.com/release-notes/
+  - generic [ref=f1e47]:
+    - main [ref=f1e48]:
+      - generic [ref=f1e49]:
+        - navigation "Navigation" [ref=f1e53]:
+          - list [ref=f1e54]:
+            - listitem [ref=f1e55]:
+              - generic: Pilot's Corner
+              - navigation "Pilot's Corner" [ref=f1e56]:
+                - list [ref=f1e57]:
+                  - listitem [ref=f1e58]:
+                    - link "Overview" [ref=f1e59] [cursor=pointer]:
+                      - /url: https://docs.flybywiresim.com/pilots-corner/
+                  - listitem [ref=f1e61]:
+                    - generic [ref=f1e62]: A32NX Corner
+                    - navigation "A32NX Corner" [ref=f1e65]:
+                      - list [ref=f1e66]:
+                        - listitem [ref=f1e67]:
+                          - link "Overview" [ref=f1e68] [cursor=pointer]:
+                            - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/
+                        - listitem [ref=f1e70]:
+                          - link "Beginner Guide" [ref=f1e71] [cursor=pointer]:
+                            - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-beginner-guide/overview/
+                        - listitem [ref=f1e74]:
+                          - link "Advanced Guides" [ref=f1e75] [cursor=pointer]:
+                            - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-advanced-guides/overview/
+                        - listitem [ref=f1e78]:
+                          - generic [ref=f1e79]: A320neo Pilot Briefing
+                          - navigation "A320neo Pilot Briefing" [ref=f1e82]:
+                            - list [ref=f1e83]:
+                              - listitem [ref=f1e84]:
+                                - link "Overview" [ref=f1e85] [cursor=pointer]:
+                                  - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/
+                              - listitem [ref=f1e87]:
+                                - generic [ref=f1e88]: Flight-Deck
+                                - navigation "Flight-Deck" [ref=f1e91]:
+                                  - list [ref=f1e92]:
+                                    - listitem [ref=f1e93]:
+                                      - link "Overview" [ref=f1e94] [cursor=pointer]:
+                                        - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/
+                                    - listitem [ref=f1e96]:
+                                      - link "Overhead Aft" [ref=f1e97] [cursor=pointer]:
+                                        - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd-aft/circuit/
+                                    - listitem [ref=f1e100]:
+                                      - generic [ref=f1e101]: Overhead Fwd
+                                      - navigation "Overhead Fwd" [ref=f1e104]:
+                                        - list [ref=f1e105]:
+                                          - listitem [ref=f1e106]:
+                                            - link "3rd Audio Control Panel" [ref=f1e107] [cursor=pointer]:
+                                              - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/3rd-acp/
+                                          - listitem [ref=f1e109]:
+                                            - link "Air Condition Control Panel" [ref=f1e110] [cursor=pointer]:
+                                              - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/ac/
+                                          - listitem [ref=f1e112]:
+                                            - link "ADIRS Panel" [ref=f1e113] [cursor=pointer]:
+                                              - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/adirs/
+                                          - listitem [ref=f1e115]:
+                                            - link "Anti Ice Panel" [ref=f1e116] [cursor=pointer]:
+                                              - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/anti-ice/
+                                          - listitem [ref=f1e118]:
+                                            - link "Auxiliary Power Unit" [ref=f1e119] [cursor=pointer]:
+                                              - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/apu/
+                                          - listitem [ref=f1e121]:
+                                            - link "Cabin Pressurization" [ref=f1e122] [cursor=pointer]:
+                                              - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/cab-press/
+                                          - listitem [ref=f1e124]:
+                                            - link "Calls Panel" [ref=f1e125] [cursor=pointer]:
+                                              - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/calls/
+                                          - listitem [ref=f1e127]:
+                                            - link "Cargo Smoke Panel" [ref=f1e128] [cursor=pointer]:
+                                              - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/cargo-smoke/
+                                          - listitem [ref=f1e130]:
+                                            - link "Cargo Vent Panel" [ref=f1e131] [cursor=pointer]:
+                                              - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/cargo-vent/
+                                          - listitem [ref=f1e133]:
+                                            - link "Electrical System Control Panel" [ref=f1e134] [cursor=pointer]:
+                                              - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/elec/
+                                          - listitem [ref=f1e136]:
+                                            - link "Emergency Electric Power Panel" [ref=f1e137] [cursor=pointer]:
+                                              - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/emergency-electric/
+                                          - listitem [ref=f1e139]:
+                                            - link "Engine Manual Start and N1 Mode Panel" [ref=f1e140] [cursor=pointer]:
+                                              - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/eng-man/
+                                          - listitem [ref=f1e142]:
+                                            - link "Evacuation Panel" [ref=f1e143] [cursor=pointer]:
+                                              - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/evacuation/
+                                          - listitem [ref=f1e145]:
+                                            - link "Exterior Lighting" [ref=f1e146] [cursor=pointer]:
+                                              - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/ext-lt/
+                                          - listitem [ref=f1e148]:
+                                            - link "Fire Control Panel" [ref=f1e149] [cursor=pointer]:
+                                              - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/fire/
+                                          - listitem [ref=f1e151]:
+                                            - link "Flight Control Panels" [ref=f1e152] [cursor=pointer]:
+                                              - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/flight-control-computer/
+                                          - listitem [ref=f1e154]:
+                                            - link "Fuel Control Panel" [ref=f1e155] [cursor=pointer]:
+                                              - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/fuel/
+                                          - listitem [ref=f1e157]:
+                                            - link "Ground Proximity Warning Panel" [ref=f1e158] [cursor=pointer]:
+                                              - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/gpws/
+                                          - listitem [ref=f1e160]:
+                                            - link "Hydraulics Control Panel" [ref=f1e161] [cursor=pointer]:
+                                              - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/hyd/
+                                          - listitem [ref=f1e163]:
+                                            - link "Internal Lights Panel" [ref=f1e164] [cursor=pointer]:
+                                              - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/int-lt/
+                                          - listitem [ref=f1e166]:
+                                            - link "Oxygen Panel" [ref=f1e167] [cursor=pointer]:
+                                              - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/oxygen/
+                                          - listitem [ref=f1e169]:
+                                            - link "PA and Cockpit Video" [ref=f1e170] [cursor=pointer]:
+                                              - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/pa-cockpit-video/
+                                          - listitem [ref=f1e172]:
+                                            - link "Signs Panel" [ref=f1e173] [cursor=pointer]:
+                                              - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/signs/
+                                          - listitem [ref=f1e175]:
+                                            - link "Ventilation Panel" [ref=f1e176] [cursor=pointer]:
+                                              - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/vent/
+                                          - listitem [ref=f1e178]:
+                                            - link "Voice Recorder Panel" [ref=f1e179] [cursor=pointer]:
+                                              - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/voice-recorder/
+                                          - listitem [ref=f1e181]:
+                                            - link "Wiper Panels" [ref=f1e182] [cursor=pointer]:
+                                              - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/wipers/
+                                    - listitem [ref=f1e184]:
+                                      - link "Glareshield" [ref=f1e185] [cursor=pointer]:
+                                        - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/glareshield/efis_control/
+                                    - listitem [ref=f1e188]:
+                                      - link "Instrument Panel" [ref=f1e189] [cursor=pointer]:
+                                        - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/front/accu/
+                                    - listitem [ref=f1e192]:
+                                      - link "Pedestal" [ref=f1e193] [cursor=pointer]:
+                                        - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/pedestal/atc-tcas/
+                              - listitem [ref=f1e196]:
+                                - link "ECAM" [ref=f1e197] [cursor=pointer]:
+                                  - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/ecam/
+                              - listitem [ref=f1e200]:
+                                - link "PFD" [ref=f1e201] [cursor=pointer]:
+                                  - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/pfd/
+                              - listitem [ref=f1e204]:
+                                - link "MCDU" [ref=f1e205] [cursor=pointer]:
+                                  - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/mcdu/
+                              - listitem [ref=f1e208]:
+                                - link "Limitations" [ref=f1e209] [cursor=pointer]:
+                                  - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/limitations/
+                        - listitem [ref=f1e211]:
+                          - link "Standard Operating Procedures" [ref=f1e212] [cursor=pointer]:
+                            - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-sop/
+                  - listitem [ref=f1e214]:
+                    - link "A380X Corner" [ref=f1e215] [cursor=pointer]:
+                      - /url: https://docs.flybywiresim.com/pilots-corner/a380x/
+                  - listitem [ref=f1e218]:
+                    - link "Airliner Corner" [ref=f1e219] [cursor=pointer]:
+                      - /url: https://docs.flybywiresim.com/pilots-corner/airliner/
+        - navigation "Table of contents" [ref=f1e225]:
+          - list [ref=f1e227]:
+            - listitem [ref=f1e228]:
+              - link "Usage" [ref=f1e229] [cursor=pointer]:
+                - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/emergency-electric/#usage
+              - navigation "Usage" [ref=f1e231]:
+                - list [ref=f1e232]:
+                  - listitem [ref=f1e233]:
+                    - link "MAN ON (guarded)" [ref=f1e234] [cursor=pointer]:
+                      - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/emergency-electric/#man-on-guarded
+                  - listitem [ref=f1e236]:
+                    - link "FAULT LIGHT:" [ref=f1e237] [cursor=pointer]:
+                      - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/emergency-electric/#fault-light
+                  - listitem [ref=f1e239]:
+                    - link "EMER GEN TEST (guarded)" [ref=f1e240] [cursor=pointer]:
+                      - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/emergency-electric/#emer-gen-test-guarded
+                  - listitem [ref=f1e242]:
+                    - link "GEN 1 LINE" [ref=f1e243] [cursor=pointer]:
+                      - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/emergency-electric/#gen-1-line
+        - generic [ref=f1e245]:
+          - navigation "Navigation" [ref=f1e246]:
+            - list [ref=f1e247]:
+              - listitem [ref=f1e248]:
+                - link "Home" [ref=f1e249] [cursor=pointer]:
+                  - /url: https://docs.flybywiresim.com/
+              - listitem [ref=f1e251]:
+                - link "Pilot's Corner" [ref=f1e252] [cursor=pointer]:
+                  - /url: https://docs.flybywiresim.com/pilots-corner/
+              - listitem [ref=f1e254]:
+                - link "A32NX Corner" [ref=f1e255] [cursor=pointer]:
+                  - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/
+              - listitem [ref=f1e257]:
+                - link "A320neo Pilot Briefing" [ref=f1e258] [cursor=pointer]:
+                  - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/
+              - listitem [ref=f1e260]:
+                - link "Flight-Deck" [ref=f1e261] [cursor=pointer]:
+                  - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/
+              - listitem [ref=f1e263]:
+                - link "Overhead Fwd" [ref=f1e264] [cursor=pointer]:
+                  - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/3rd-acp/
+          - article [ref=f1e266]:
+            - generic [ref=f1e267]:
+              - heading "Emergency Electric Power Panel" [level=1] [ref=f1e268]
+              - separator [ref=f1e269]
+              - paragraph [ref=f1e270]:
+                - link "Back to Flight Deck" [ref=f1e271] [cursor=pointer]:
+                  - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/
+              - separator [ref=f1e272]
+              - paragraph [ref=f1e273]:
+                - link [ref=f1e274] [cursor=pointer]:
+                  - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/assets/a32nx-briefing/overhead-panel/Emergency-electrical.jpg
+                  - img "Emergency Electric Power Panel Panel" [ref=f1e275]
+              - heading "Usage" [level=2] [ref=f1e276]
+              - paragraph [ref=f1e278]: Currently not available or INOP in the FBW A32NX for Microsoft Flight Simulator.
+              - heading "MAN ON (guarded)" [level=3] [ref=f1e279]
+              - list [ref=f1e280]:
+                - listitem [ref=f1e281]:
+                  - text: "AUTO: When the following conditions are met:"
+                  - list [ref=f1e282]:
+                    - listitem [ref=f1e283]: AC BUS 1 is not electrically supplied.
+                    - listitem [ref=f1e284]: AC BUS 2 is not electrically supplied.
+                    - listitem [ref=f1e285]: Aircraft speed exceeds 100 knots.
+                    - listitem [ref=f1e286]: The Ram Air Turbine (RAT) extends.
+                    - listitem [ref=f1e287]: The blue hydraulic system drives the emergency generator.
+                    - listitem [ref=f1e288]: As soon as the emergency generator electrical parameters are within tolerance, the emergency generator is connected to the aircraft network.
+                - listitem [ref=f1e289]:
+                  - text: "Pressed:"
+                  - list [ref=f1e290]:
+                    - listitem [ref=f1e291]: This selects manual RAT extension.
+                    - listitem [ref=f1e292]: Emergency generator coupling occurs 3 seconds after the RAT is supplying the emergency generator.
+              - heading "FAULT LIGHT:" [level=3] [ref=f1e293]
+              - list [ref=f1e294]:
+                - listitem [ref=f1e295]: This light comes on red if the emergency generator is not supplying power when AC BUS 1 and AC BUS 2 are not powered.
+              - heading "EMER GEN TEST (guarded)" [level=3] [ref=f1e296]
+              - list [ref=f1e297]:
+                - listitem [ref=f1e298]:
+                  - text: "Pressed and held:"
+                  - list [ref=f1e299]:
+                    - listitem [ref=f1e300]:
+                      - text: "if AC NORMAL BUSES are supplied:"
+                      - list [ref=f1e301]:
+                        - listitem [ref=f1e302]: The EMER GEN is driven hydraulically if the blue electric pump is running.
+                        - listitem [ref=f1e303]: The AC ESS BUS and the DC ESS BUS are connected to the emergency generator. (The DC ESS SHED and AC ESS SHED buses are not powered).
+                        - listitem [ref=f1e304]: ECAM displays the ELEC page automatically (only on the ground).
+                    - listitem [ref=f1e305]:
+                      - text: "If only the batteries supply the aircraft:"
+                      - list [ref=f1e306]:
+                        - listitem [ref=f1e307]: The static inverter powers the AC ESS BUS.
+              - heading "GEN 1 LINE" [level=3] [ref=f1e308]
+              - list [ref=f1e309]:
+                - listitem [ref=f1e310]:
+                  - text: "OFF:"
+                  - list [ref=f1e311]:
+                    - listitem [ref=f1e312]: GEN 1 line contactor opens.
+                    - listitem [ref=f1e313]: GEN 1 keeps operating and supplies one fuel pump per wing directly.
+                    - listitem [ref=f1e314]: The AC BUS 1 channel is supplied from GEN 2 through bus tie contactors.
+                  - paragraph [ref=f1e316]: This pushbutton is part of the smoke drill procedure. In order to isolate the cause of electrical smoke, the flight crew manually extends the RAT and enters Electrical Emergency configuration by turning the main generators off. This deactivates all non-essential electrical equipment.
+                - listitem [ref=f1e317]:
+                  - text: SMOKE Light
+                  - list [ref=f1e318]:
+                    - listitem [ref=f1e319]: Amber light when smoke is detected in the avionics ventilation duct.
+              - separator [ref=f1e320]
+              - paragraph [ref=f1e321]:
+                - link "Back to Flight Deck" [ref=f1e322] [cursor=pointer]:
+                  - /url: https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/
+            - complementary [ref=f1e323]:
+              - generic [ref=f1e324]:
+                - generic "Last update" [ref=f1e325]
+                - generic "November 17, 2026 15:45:52 UTC" [ref=f1e328]: November 17, 2026
+      - button "Back to top"
+    - contentinfo [ref=f1e329]:
+      - generic [ref=f1e331]:
+        - generic [ref=f1e332]:
+          - generic [ref=f1e333]:
+            - text: Runs on Cloudflare®
+            - img "Cloudflare Logo" [ref=f1e334]
+          - text: Made with
+          - link "Material for MkDocs" [ref=f1e335] [cursor=pointer]:
+            - /url: https://squidfunk.github.io/mkdocs-material/
+        - generic [ref=f1e336]:
+          - link "FlyByWire Simulations on Github" [ref=f1e337] [cursor=pointer]:
+            - /url: https://github.com/flybywiresim
+          - link "FlyByWire Simulations on Twitter" [ref=f1e340] [cursor=pointer]:
+            - /url: https://twitter.com/FlyByWireSim
+          - link "FlyByWire Simulations on Facebook" [ref=f1e343] [cursor=pointer]:
+            - /url: https://www.facebook.com/FlyByWireSimulations
+          - link "FlyByWire Simulations on Discord" [ref=f1e346] [cursor=pointer]:
+            - /url: https://discord.com/invite/flybywire
+          - link "FlyByWire Simulations on Twitch" [ref=f1e349] [cursor=pointer]:
+            - /url: https://www.twitch.tv/flybywiresimulations
+          - link "FlyByWire Simulations on Youtube" [ref=f1e352] [cursor=pointer]:
+            - /url: https://www.youtube.com/@FlyByWireSim
+  - progressbar

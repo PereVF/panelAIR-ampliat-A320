@@ -54,8 +54,10 @@ internal sealed class OhAcpVol : OhElement, IOhSetIndex
     static readonly RectangleF ZL = RectangleF.FromLTRB(-19f, 4f, -0.25f, 23.25f);
     static readonly RectangleF ZC = RectangleF.FromLTRB(-12f, -19.75f, 12f, 2.75f);
     static readonly RectangleF ZR = RectangleF.FromLTRB(0.25f, 4f, 19f, 23.25f);
-    RectangleF At(RectangleF z) => new(_c.X + z.X, _c.Y + z.Y, z.Width, z.Height);
-    public OhAcpVol(string id, PointF c) { Id = id; _c = c; Bounds = new RectangleF(c.X - 13.5f, c.Y - 13.5f, 27, 27); _rot = Angle(Vol); }
+    RectangleF At(RectangleF z) => new(_c.X + z.X * _s, _c.Y + z.Y * _s, z.Width * _s, z.Height * _s);
+    /// <summary>Escala (1 = la del pedestal; l'ACP de l'overhead del Fenix és el mateix, més petit).</summary>
+    readonly float _s = 1f;
+    public OhAcpVol(string id, PointF c, float s = 1f) { Id = id; _c = c; _s = s; Bounds = new RectangleF(c.X - 13.5f * s, c.Y - 13.5f * s, 27 * s, 27 * s); _rot = Angle(Vol); }
     /// <summary>Recorregut del pom (graus des de dalt, horari): FBW / Fenix de −135° (37 min, volum 0) a +135° (22 min); el
     /// ToLiss el té girat, de 47 min (−78°) a 32 min (+192°): 270°, com el seu dataref (Pere, 2026-12-04). L'app el canvia en connectar-se al ToLiss.</summary>
     public static float AngMin = -135f, AngMax = 135f;
@@ -63,7 +65,7 @@ internal sealed class OhAcpVol : OhElement, IOhSetIndex
     public override bool HitTest(PointF p) => At(ZL).Contains(p) || At(ZC).Contains(p) || At(ZR).Contains(p);
     public override IEnumerable<RectangleF> HitAreas { get { yield return At(ZL); yield return At(ZC); yield return At(ZR); } }
     public override int ZoneSign(int index) => index == 0 ? -1 : index == 2 ? 1 : 0;
-    public override RectangleF DirtyBounds => RectangleF.Inflate(Bounds, 6, 6);
+    public override RectangleF DirtyBounds => RectangleF.Inflate(Bounds, 6 * _s, 6 * _s);
     public override int State => Out ? 1 : 0;
     public override bool Animating => Math.Abs(_o - (Out ? 1 : 0)) > 0.001f || Math.Abs(_rot - Angle(Vol)) > 0.05f;
     public override void Tick(float dt) { _o = Approach(_o, Out ? 1 : 0, dt * 9f); _rot = Approach(_rot, Angle(Vol), dt * 120f); }
@@ -89,7 +91,7 @@ internal sealed class OhAcpVol : OhElement, IOhSetIndex
     public override void Draw(Graphics g)
     {
         // estirat: el pom puja cap a l'observador (un 14 % més gran) i la cara s'il·lumina
-        float s = 1f + 0.14f * _o;
+        float s = (1f + 0.14f * _o) * _s;
         var st = g.Save();
         g.TranslateTransform(_c.X, _c.Y); g.ScaleTransform(s, s); g.TranslateTransform(-_c.X, -_c.Y);
         A320OverheadControl.AcpVolKnob(g, _c, _o > 0.5f, _rot);
@@ -100,9 +102,9 @@ internal sealed class OhAcpVol : OhElement, IOhSetIndex
 /// <summary>Palanca INT / RAD de l'ACP (vista de front): 0 INT, 1 al mig, 2 RAD. Tocar a dalt la puja, a baix la baixa.</summary>
 internal sealed class OhAcpIntRad : OhElement, IOhSetIndex
 {
-    readonly PointF _c; public int Index = 1; float _p;
-    public OhAcpIntRad(string id, PointF c) { Id = id; _c = c; Bounds = new RectangleF(c.X - 12, c.Y - 16, 24, 32); _p = 0; }
-    public override RectangleF DirtyBounds => new(_c.X - 14, _c.Y - 18, 28, 36);
+    readonly PointF _c; public int Index = 1; float _p; readonly float _s = 1f;
+    public OhAcpIntRad(string id, PointF c, float s = 1f) { Id = id; _c = c; _s = s; Bounds = new RectangleF(c.X - 12 * s, c.Y - 16 * s, 24 * s, 32 * s); _p = 0; }
+    public override RectangleF DirtyBounds => new(_c.X - 14 * _s, _c.Y - 18 * _s, 28 * _s, 36 * _s);
     public override int State => Index;
     float Target => Index - 1;
     public override bool Animating => Math.Abs(_p - Target) > 0.001f;
@@ -117,23 +119,38 @@ internal sealed class OhAcpIntRad : OhElement, IOhSetIndex
         if (!Owner.SimDriven) { Index = ni; Changed(); }   // (regla d'or: amb simulador, la posició la confirma l'avió)
     }
     public bool SetIndex(int i) { i = Math.Clamp(i, 0, 2); if (Index == i) return false; Index = i; return true; }
-    public override void Draw(Graphics g) => A320OverheadControl.AcpIntRad(g, _c, _p);
+    public override void Draw(Graphics g)
+    {
+        if (_s == 1f) { A320OverheadControl.AcpIntRad(g, _c, _p); return; }
+        var st = g.Save();
+        g.TranslateTransform(_c.X, _c.Y); g.ScaleTransform(_s, _s); g.TranslateTransform(-_c.X, -_c.Y);
+        A320OverheadControl.AcpIntRad(g, _c, _p);
+        g.Restore(st);
+    }
 }
 
 /// <summary>Serigrafia del PA: "– PA –" i el requadre de la tecla (coordenades de referència del pedestal, desplaçades dx).</summary>
 internal sealed class OhAcpPaSilk : OhSilk
 {
-    readonly float _dx;
-    public OhAcpPaSilk(float dx) { _dx = dx; const float k = 0.625f; Bounds = RectangleF.FromLTRB((436 + dx) * k, 1344 * k, (541 + dx) * k, 1398 * k); }
+    // punt de referència (x, y) del pedestal → (x · k + ox, y · k + oy)
+    readonly float _ox, _oy, _k, _s;
+    public OhAcpPaSilk(float dx) : this(dx * 0.625f, 0f, 0.625f) { }
+    /// <summary>A qualsevol lloc i mida (l'ACP de l'overhead del Fenix): k = escala de referència, s = k / 0,625.</summary>
+    public OhAcpPaSilk(float ox, float oy, float k)
+    {
+        _ox = ox; _oy = oy; _k = k; _s = k / 0.625f;
+        Bounds = RectangleF.FromLTRB(436 * k + ox, 1344 * k + oy, 541 * k + ox, 1398 * k + oy);
+    }
     public override void Draw(Graphics g)
     {
-        const float k = 0.625f;
-        PointF P(float x, float y) => new((x + _dx) * k, y * k);
-        Oh.Text(g, "PA", (458 + _dx) * k, 1371 * k, 9f, Oh.Silk);
-        using var sp = new Pen(Oh.Silk, 1.0f);
+        PointF P(float x, float y) => new(x * _k + _ox, y * _k + _oy);
+        var pa = P(458, 1371);
+        Oh.Text(g, "PA", pa.X, pa.Y, 9f * _s, Oh.Silk);
+        using var sp = new Pen(Oh.Silk, 1.0f * _s);
         g.DrawLine(sp, P(440, 1371), P(446.5f, 1371));
         g.DrawLine(sp, P(468.5f, 1371), P(473.5f, 1371));
-        using var fp = Oh.RoundRect(RectangleF.FromLTRB((473.5f + _dx) * k, 1346.5f * k, (538.5f + _dx) * k, 1395.5f * k), 2.2f);
+        PointF a = P(473.5f, 1346.5f), b = P(538.5f, 1395.5f);
+        using var fp = Oh.RoundRect(RectangleF.FromLTRB(a.X, a.Y, b.X, b.Y), 2.2f * _s);
         g.DrawPath(sp, fp);
     }
 }

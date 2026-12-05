@@ -1890,8 +1890,48 @@ namespace panelAIR1000
         public override void Tick(float dt) => _depth = Approach(_depth, In ? 1 : 0, dt * 10f);
         public override void Tap(PointF p) { In = !In; Changed(); }
 
+        /// <summary>(Proposta Fenix) placa vermella fosca amb FIRE / PUSH gravats i dos cargols, sense marc gris.</summary>
+        public bool Fenix;
+        void DrawFenix(Graphics g)
+        {
+            float lvl = Owner.Level(Lit, Test);
+            var r = RectangleF.Inflate(Bounds, -0.8f * _depth, -0.8f * _depth);
+            r.Offset(0, _depth);
+            using (var sp = Oh.RoundRect(new RectangleF(r.X + 1.2f, r.Y + 1.8f, r.Width, r.Height), 3f))
+            using (var sb = new SolidBrush(Color.FromArgb(130, 10, 8, 8))) g.FillPath(sb, sp);
+            using (var fp = Oh.RoundRect(r, 3f))
+            {
+                using (var fb = new LinearGradientBrush(RectangleF.Inflate(r, 0.5f, 0.5f), Oh.Lerp(Color.FromArgb(122, 28, 24), Color.FromArgb(255, 80, 50), lvl),
+                                                          Oh.Lerp(Color.FromArgb(72, 12, 10), Color.FromArgb(210, 24, 12), lvl), 90f))
+                    g.FillPath(fb, fp);
+                Oh.Grain(g, fp);
+                using (var hp = new Pen(Color.FromArgb(80, 255, 170, 160), 0.6f)) g.DrawLine(hp, r.X + 3, r.Y + 0.8f, r.Right - 3, r.Y + 0.8f);
+                using var pe = new Pen(Color.FromArgb(200, 30, 6, 4), 0.7f); g.DrawPath(pe, fp);
+            }
+            // rètols gravats: fosc, amb la vora de sota clara (encès: es tornen clars)
+            var dark = Oh.Lerp(Color.FromArgb(64, 12, 10), Color.FromArgb(255, 236, 220), lvl);
+            var lite = Color.FromArgb((int)(110 * (1 - lvl)), 210, 96, 84);
+            float cx = r.X + r.Width / 2;
+            foreach (var (t, fy, fs) in new[] { ("FIRE", 0.42f, 0.42f), ("PUSH", 0.80f, 0.16f) })
+            {
+                Oh.Text(g, t, cx, r.Y + r.Height * fy + 0.5f, r.Height * fs, lite);
+                Oh.Text(g, t, cx, r.Y + r.Height * fy, r.Height * fs, dark);
+            }
+            // dos cargols de cap pla amb ranura
+            float sr = r.Height * 0.075f, sy = r.Y + r.Height * 0.5f;
+            foreach (float sx in new[] { r.X + r.Width * 0.09f, r.Right - r.Width * 0.09f })
+            {
+                var sc = new RectangleF(sx - sr, sy - sr, sr * 2, sr * 2);
+                using (var b = new LinearGradientBrush(RectangleF.Inflate(sc, 0.4f, 0.4f), Color.FromArgb(96, 28, 24), Color.FromArgb(40, 8, 6), 60f)) g.FillEllipse(b, sc);
+                using var e = new Pen(Color.FromArgb(220, 24, 6, 4), 0.45f);
+                g.DrawEllipse(e, sc);
+                g.DrawLine(e, sx - sr * 0.7f, sy + sr * 0.35f, sx + sr * 0.7f, sy - sr * 0.35f);
+            }
+        }
+
         public override void Draw(Graphics g)
         {
+            if (Fenix) { DrawFenix(g); return; }
             var r = Bounds;
             using (var sp = Oh.RoundRect(new RectangleF(r.X + 1.5f, r.Y + 2.2f, r.Width, r.Height), 4f))
             using (var sb = new SolidBrush(Color.FromArgb(120, 15, 25, 35))) g.FillPath(sb, sp);
@@ -1958,7 +1998,7 @@ namespace panelAIR1000
                 var g = G;
                 if (HingeLeft) { float mh = g.Height * 0.14f + 4f; return RectangleF.FromLTRB(g.Left - g.Width - 6, g.Top - mh, g.Right + 5, g.Bottom + mh); }
                 float m = g.Width * 0.14f + 4f;
-                return RectangleF.FromLTRB(g.Left - m, g.Top - g.Height - 6, g.Right + m, g.Bottom + 5);
+                return RectangleF.FromLTRB(g.Left - m, g.Top - g.Height - 6 - (FireFrame ? 22 : 0), g.Right + m, g.Bottom + 5 + (FireFrame ? 22 : 0));
             }
         }
         public override int State => Open ? 1 : 0;
@@ -2004,6 +2044,7 @@ namespace panelAIR1000
                 : new RectangleF(x, gr.Top + gr.Height * c, w, -gr.Height * c);
             bool underside = c < 0;
             var col = underside ? Oh.Shade(_col, 0.62f) : _col;
+            if (FireFrame) { DrawFireFrame(g, gr, cover, c, s, col); return; }
 
             // ombra projectada
             using (var sp = Oh.RoundRect(new RectangleF(cover.X + 1.5f + 2.5f * s, cover.Y + 2f, cover.Width, cover.Height), 3f))
@@ -2030,6 +2071,61 @@ namespace panelAIR1000
                 using (var tb = new SolidBrush(col)) g.FillRectangle(tb, gr.X + (gr.Width - tabW) / 2f, tabY, tabW, tabH);
             // frontissa
             using (var hb = new SolidBrush(Color.FromArgb(48, 52, 56))) g.FillRectangle(hb, gr.X + 1, gr.Top - 1.6f, gr.Width - 2, 3.2f);
+        }
+
+        /// <summary>
+        /// (Proposta Fenix) tapa dels FIRE: marc vermell amb finestra (es veu la placa de sota), eix negre de la frontissa a la
+        /// barra de dalt i pestanya amb forat a sota. G = el marc; la finestra és la tecla una mica més gran.
+        /// </summary>
+        public bool FireFrame;
+        void DrawFireFrame(Graphics g, RectangleF gr, RectangleF cover, float c, float s, Color col)
+        {
+            // y del marc pla (gr) → y de la tapa girada (cover); de cap per avall quan passa de 90°
+            float My(float y) => c >= 0 ? cover.Top + (y - gr.Top) / gr.Height * cover.Height : cover.Bottom - (y - gr.Top) / gr.Height * cover.Height;
+            float sx = cover.Width / gr.Width;
+            float Mx(float x) => cover.X + (x - gr.X) * sx;
+            var win0 = RectangleF.Inflate(Inner.Bounds, 1.2f, 1.2f);
+            float wy0 = My(win0.Top), wy1 = My(win0.Bottom);
+            var win = RectangleF.FromLTRB(Mx(win0.Left), Math.Min(wy0, wy1), Mx(win0.Right), Math.Max(wy0, wy1));
+            // pestanya: trapezi arrodonit sota el marc, amb un forat
+            float tw = gr.Width * 0.31f, tb = gr.Width * 0.18f, th = 17f;
+            float tcx = gr.X + gr.Width / 2;
+            using var tab = new GraphicsPath();
+            if (Math.Abs(c) > 0.2f)
+            {
+                float y0 = My(gr.Bottom - 1), y1 = My(gr.Bottom + th);
+                tab.AddPolygon(new[] { new PointF(Mx(tcx - tw / 2), y0), new PointF(Mx(tcx + tw / 2), y0), new PointF(Mx(tcx + tb / 2), y1), new PointF(Mx(tcx - tb / 2), y1) });
+            }
+            using var ring = new GraphicsPath(FillMode.Alternate);
+            ring.AddPath(Oh.RoundRect(cover, 3f), false);
+            if (win.Height > 1f) ring.AddPath(Oh.RoundRect(win, 2f), false);
+            // ombra projectada
+            using (var shp = new GraphicsPath(FillMode.Winding)) { shp.AddPath(ring, false); shp.AddPath(tab, false); Oh.SoftShadow(g, shp, 1.5f + 2.5f * s, 2.2f, 2.6f, 140); }
+            var bounds = RectangleF.Union(cover, tab.PointCount > 0 ? tab.GetBounds() : cover);
+            using (var fb = new LinearGradientBrush(RectangleF.Inflate(bounds, 0.5f, 0.5f), Oh.Lerp(col, Color.White, 0.08f), Oh.Shade(col, 0.66f), 90f))
+            {
+                g.FillPath(fb, ring);
+                if (tab.PointCount > 0) g.FillPath(fb, tab);
+            }
+            Oh.Grain(g, ring);
+            using (var ep = new Pen(Color.FromArgb(200, 70, 10, 8), 0.6f))
+            {
+                g.DrawPath(ep, ring);
+                if (tab.PointCount > 0) g.DrawPath(ep, tab);
+            }
+            if (tab.PointCount > 0)
+            {
+                float hy = My(gr.Bottom + th * 0.5f), hr = Math.Abs(My(gr.Bottom + 3.2f) - My(gr.Bottom));
+                using var hb = new SolidBrush(Color.FromArgb(24, 18, 18)); g.FillEllipse(hb, Mx(tcx) - 2.6f, hy - hr, 5.2f, hr * 2);
+            }
+            using (var hp = new Pen(Color.FromArgb(110, 255, 190, 180), 0.6f)) g.DrawLine(hp, cover.X + 3, cover.Y + 1, cover.Right - 3, cover.Y + 1);
+            // eix negre de la frontissa a la barra de dalt
+            float ry0 = My(gr.Top + 2.6f), ry1 = My(gr.Top + 6.6f);
+            var rod = RectangleF.FromLTRB(Mx(gr.X + gr.Width * 0.27f), Math.Min(ry0, ry1), Mx(gr.Right - gr.Width * 0.27f), Math.Max(ry0, ry1));
+            if (rod.Height > 0.6f)
+                using (var rb = new LinearGradientBrush(RectangleF.Inflate(rod, 0.5f, 0.5f), Color.FromArgb(70, 72, 76), Color.FromArgb(8, 8, 10), 90f))
+                using (var rp = Oh.RoundRect(rod, Math.Min(2f, rod.Height / 2)))
+                    g.FillPath(rb, rp);
         }
     }
 
@@ -2618,6 +2714,8 @@ namespace panelAIR1000
         /// </summary>
         public float ZoneWidth, ZoneHeight;
         RectangleF Zone => new(_cx - ZoneWidth / 2, _cy - ZoneHeight / 2, ZoneWidth, ZoneHeight);
+        /// <summary>Peça dibuixada entre el sòcol i la palanca (p.ex. una tapa lateral que abraça el sòcol).</summary>
+        public OhSilk? Deco;
         public override bool HitTest(PointF p) => ZoneWidth > 0 ? Zone.Contains(p) : base.HitTest(p);
         public override IEnumerable<RectangleF> HitAreas
         {
@@ -2709,6 +2807,7 @@ namespace panelAIR1000
         {
             float R = _sz * 1.02f;
             DrawSocket(g, R);
+            Deco?.Draw(g);   // (p.ex. la tapa del CKPT DOOR: per sobre del sòcol i per sota de la palanca)
             float ext = 1f - Math.Abs(_pos);             // 0 = palanca estirada, 1 = apuntant a l'observador
             float dir = _pos >= 0 ? 1f : -1f;
             switch (Style)
@@ -3112,18 +3211,47 @@ namespace panelAIR1000
         /// (Proposta Fenix) Polsador rodó com el d'AIDS PRINT / DFDR EVENT del pedestal (CALLS, RAIN RPLNT, CVR, HORN SHUT OFF…).
         /// </summary>
         public bool DarkKey;
+        /// <summary>(Proposta Fenix) Amb DarkKey: anell blanc fi al voltant (CALLS, RAIN RPLNT, CVR, HORN SHUT OFF…).</summary>
+        public bool Ring;
         public override void Draw(Graphics g)
         {
             var o = new RectangleF(_cx - _r, _cy - _r, _r * 2, _r * 2);
             // (el polsador AIDS PRINT / DFDR EVENT del pedestal: disc negre, anella de quatre osques, disc del mig i punt)
-            if (DarkKey) { A320OverheadControl.LtGuardedButton(g, new PointF(_cx, _cy), _r, _depth > 0.5f); return; }
+            if (DarkKey)
+            {
+                if (!Ring) { A320OverheadControl.LtGuardedButton(g, new PointF(_cx, _cy), _r, _depth > 0.5f); return; }
+                // (Fenix, Pere 2026-12-05) anell blanc fi a la vora, i el polsador a dins
+                float rw = Math.Max(0.9f, _r * 0.075f), rr = _r - rw / 2;
+                using (var sh = new Pen(Color.FromArgb(90, 10, 14, 20), rw)) g.DrawEllipse(sh, _cx - rr + 0.3f, _cy - rr + 0.6f, rr * 2, rr * 2);
+                using (var rp = new LinearGradientBrush(o, Color.FromArgb(236, 236, 230), Color.FromArgb(150, 156, 160), 60f))
+                using (var pen = new Pen(rp, rw)) g.DrawEllipse(pen, _cx - rr, _cy - rr, rr * 2, rr * 2);
+                A320OverheadControl.LtGuardedButton(g, new PointF(_cx, _cy), _r - rw * 1.15f, _depth > 0.5f);
+                return;
+            }
             if (Plunger) { DrawPlunger(g, o); return; }
+            if (DotKey) { DrawDotKey(g, o); return; }
             using (var sb = new SolidBrush(Color.FromArgb(110, 15, 25, 35))) g.FillEllipse(sb, o.X + 1.3f, o.Y + 2, o.Width, o.Height);
             using (var lg = new LinearGradientBrush(o, Color.FromArgb(70, 74, 78), Color.FromArgb(18, 20, 22), 60f)) g.FillEllipse(lg, o);
             float ir = _r * (0.66f - 0.05f * _depth);
             var i = new RectangleF(_cx - ir, _cy - ir + _depth * 0.6f, ir * 2, ir * 2);
             using (var ib = new LinearGradientBrush(i, Oh.Shade(Color.FromArgb(206, 210, 214), 1f - 0.25f * _depth), Color.FromArgb(84, 90, 96), 50f)) g.FillEllipse(ib, i);
             using (var p = new Pen(Color.FromArgb(40, 44, 48), 0.6f)) g.DrawEllipse(p, i);
+        }
+
+        /// <summary>(Proposta Fenix) TEST dels FIRE: botó fosc dins un forat, amb un anell fi i un punt blanc al mig.</summary>
+        public bool DotKey;
+        void DrawDotKey(Graphics g, RectangleF o)
+        {
+            Oh.SoftShadowEllipse(g, RectangleF.Inflate(o, 0.5f, 0.5f), 0.4f, -0.6f, 2.2f, 90);
+            using (var lb = new LinearGradientBrush(RectangleF.Inflate(o, 0.5f, 0.5f), Color.FromArgb(26, 30, 36), Color.FromArgb(140, 150, 160), 90f)) g.FillEllipse(lb, o);
+            var d = RectangleF.Inflate(o, -_r * 0.14f, -_r * 0.14f);
+            d.Offset(0, _depth * 0.4f);
+            Oh.SoftShadowEllipse(g, d, 0.6f, 1.0f, 1.4f, 140 - (int)(70 * _depth));
+            using (var db = new LinearGradientBrush(RectangleF.Inflate(d, 0.5f, 0.5f), Oh.Shade(Color.FromArgb(76, 80, 86), 1f - 0.25f * _depth), Color.FromArgb(14, 15, 17), 60f)) g.FillEllipse(db, d);
+            using (var rp = new Pen(Color.FromArgb(90, 160, 166, 174), 0.45f)) g.DrawEllipse(rp, RectangleF.Inflate(d, -_r * 0.2f, -_r * 0.2f));
+            using (var ep = new Pen(Color.FromArgb(200, 10, 11, 13), 0.5f)) g.DrawEllipse(ep, d);
+            float dr = _r * 0.16f, dcx = _cx, dcy = _cy + _depth * 0.4f;
+            using (var wb = new SolidBrush(Color.FromArgb(228, 230, 226))) g.FillEllipse(wb, dcx - dr, dcy - dr, dr * 2, dr * 2);
         }
 
         /// <summary>(Proposta Fenix) CARGO SMOKE TEST: èmbol fosc dins un forat rodó, amb femella hexagonal, vist de dalt.</summary>
@@ -3186,50 +3314,59 @@ namespace panelAIR1000
     internal sealed class OhAgentGuard : OhSilk
     {
         readonly float _cx, _cy, _side;
-        public OhAgentGuard(float cx, float cy, float side) { _cx = cx; _cy = cy; _side = side; Bounds = new RectangleF(cx - 42, cy - 27, 84, 54); }
+        public OhAgentGuard(float cx, float cy, float side) { _cx = cx; _cy = cy; _side = side; Bounds = new RectangleF(cx - 46, cy - 30, 92, 60); }
         /// <summary>Tapa oberta: girada cap enfora, dreta sobre la frontissa (es veu el cantell vermell, els esquadres i l'eix negre).</summary>
         public bool Open;
-        /// <summary>Només per a l'eina de renderitzar (pàgina de proposta): totes les tapes obertes.</summary>
+        /// <summary>Només per a l'eina de renderitzar (pàgina de proposta): totes les tapes AGENT obertes.</summary>
         public static bool ShowOpen;
+        /// <summary>Tapa vermella d'AGENT (amb forat fosc en "D"); false = una altra tapa (p.ex. la fosca del CKPT DOOR, sense forat).</summary>
+        public bool Agent = true;
+        /// <summary>Mides de la planxa (des del pivot): fins a fora, fins a dins, mitja alçada i radi de l'osca.</summary>
+        public float OutW = 30f, InW = 12f, HalfH = 20f, NotchR = 12.5f;
+        public Color Col0 = Color.FromArgb(226, 56, 46), Col1 = Color.FromArgb(150, 26, 22), EdgeCol = Color.FromArgb(200, 70, 10, 8), HiCol = Color.FromArgb(120, 255, 170, 160);
         public override void Draw(Graphics g)
         {
             var st = g.Save();
             if (_side > 0) using (var m = new Matrix(-1, 0, 0, 1, 2 * _cx, 0)) g.MultiplyTransform(m);
             float x = _cx, y = _cy;
-            // forat fosc en "D" (recte a fora, rodó cap al centre)
-            using (var rp = new GraphicsPath(FillMode.Winding))
+            if (Agent)
             {
-                rp.AddRectangle(RectangleF.FromLTRB(x - 31, y - 21.5f, x + 2.5f, y + 21.5f));
-                rp.AddEllipse(x + 2.5f - 21.5f, y - 21.5f, 43, 43);
-                using (var ob = new Pen(Color.FromArgb(150, 165, 175, 186), 1.4f)) g.DrawPath(ob, rp);   // llavi clar
-                using (var rb = new LinearGradientBrush(new RectangleF(x - 32, y - 23, 58, 46), Color.FromArgb(4, 4, 6), Color.FromArgb(34, 36, 40), 90f)) g.FillPath(rb, rp);
+                // forat fosc en "D" (recte a fora, rodó cap al centre)
+                using (var rp = new GraphicsPath(FillMode.Winding))
+                {
+                    rp.AddRectangle(RectangleF.FromLTRB(x - 31, y - 21.5f, x + 2.5f, y + 21.5f));
+                    rp.AddEllipse(x + 2.5f - 21.5f, y - 21.5f, 43, 43);
+                    using (var ob = new Pen(Color.FromArgb(150, 165, 175, 186), 1.4f)) g.DrawPath(ob, rp);   // llavi clar
+                    using (var rb = new LinearGradientBrush(new RectangleF(x - 32, y - 23, 58, 46), Color.FromArgb(4, 4, 6), Color.FromArgb(34, 36, 40), 90f)) g.FillPath(rb, rp);
+                }
+                if (Open || ShowOpen) { DrawOpen(g, x, y); g.Restore(st); return; }
             }
-            if (Open || ShowOpen) { DrawOpen(g, x, y); g.Restore(st); return; }
-            // planxa vermella amb l'osca en "U"
+            // planxa amb l'osca en "U" (oberta cap a dins)
+            float o = OutW, i = InW, h = HalfH, n = NotchR, cr = 2.5f;
             using var p = new GraphicsPath();
             p.StartFigure();
-            p.AddLine(x + 12, y - 12.5f, x + 12, y - 17.5f);
-            p.AddArc(x + 7, y - 20, 5, 5, 0, -90);
-            p.AddLine(x + 9.5f, y - 20, x - 27.5f, y - 20);
-            p.AddArc(x - 30, y - 20, 5, 5, 270, -90);
-            p.AddLine(x - 30, y - 17.5f, x - 30, y + 17.5f);
-            p.AddArc(x - 30, y + 15, 5, 5, 180, -90);
-            p.AddLine(x - 27.5f, y + 20, x + 9.5f, y + 20);
-            p.AddArc(x + 7, y + 15, 5, 5, 90, -90);
-            p.AddLine(x + 12, y + 17.5f, x + 12, y + 12.5f);
-            p.AddLine(x + 12, y + 12.5f, x, y + 12.5f);
-            p.AddArc(x - 12.5f, y - 12.5f, 25, 25, 90, 180);
-            p.AddLine(x, y - 12.5f, x + 12, y - 12.5f);
+            p.AddLine(x + i, y - n, x + i, y - h + cr);
+            p.AddArc(x + i - 2 * cr, y - h, 2 * cr, 2 * cr, 0, -90);
+            p.AddLine(x + i - cr, y - h, x - o + cr, y - h);
+            p.AddArc(x - o, y - h, 2 * cr, 2 * cr, 270, -90);
+            p.AddLine(x - o, y - h + cr, x - o, y + h - cr);
+            p.AddArc(x - o, y + h - 2 * cr, 2 * cr, 2 * cr, 180, -90);
+            p.AddLine(x - o + cr, y + h, x + i - cr, y + h);
+            p.AddArc(x + i - 2 * cr, y + h - 2 * cr, 2 * cr, 2 * cr, 90, -90);
+            p.AddLine(x + i, y + h - cr, x + i, y + n);
+            p.AddLine(x + i, y + n, x, y + n);
+            p.AddArc(x - n, y - n, 2 * n, 2 * n, 90, 180);
+            p.AddLine(x, y - n, x + i, y - n);
             p.CloseFigure();
             Oh.SoftShadow(g, p, 1.4f, 2.0f, 2.4f, 150);
-            using (var pb = new LinearGradientBrush(new RectangleF(x - 31, y - 21, 44, 42), Color.FromArgb(226, 56, 46), Color.FromArgb(150, 26, 22), 90f)) g.FillPath(pb, p);
+            using (var pb = new LinearGradientBrush(new RectangleF(x - o - 1, y - h - 1, o + i + 2, 2 * h + 2), Col0, Col1, 90f)) g.FillPath(pb, p);
             Oh.Grain(g, p);
-            using (var hp = new Pen(Color.FromArgb(120, 255, 170, 160), 0.6f)) g.DrawLine(hp, x - 27, y - 19.4f, x + 9, y - 19.4f);
-            using (var ep = new Pen(Color.FromArgb(200, 70, 10, 8), 0.6f)) g.DrawPath(ep, p);
+            using (var hp = new Pen(HiCol, 0.6f)) g.DrawLine(hp, x - o + 3, y - h + 0.6f, x + i - 3, y - h + 0.6f);
+            using (var ep = new Pen(EdgeCol, 0.6f)) g.DrawPath(ep, p);
             // pius de la frontissa, a dalt i a baix de la banda de fora
-            foreach (float py in new[] { y - 23f, y + 20f })
+            foreach (float py in new[] { y - h - 3f, y + h })
             {
-                var pin = new RectangleF(x - 27, py, 9, 3);
+                var pin = new RectangleF(x - o + 3, py, 9, 3);
                 using (var b = new LinearGradientBrush(RectangleF.Inflate(pin, 0.5f, 0.5f), Color.FromArgb(214, 218, 222), Color.FromArgb(88, 92, 98), 90f)) g.FillRectangle(b, pin);
                 using var e = new Pen(Color.FromArgb(170, 20, 22, 25), 0.4f); g.DrawRectangle(e, pin.X, pin.Y, pin.Width, pin.Height);
             }
@@ -7560,6 +7697,13 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             for (int i = 0; i < pts.Length; i++) pts[i] = new PointF(xy[i * 2], xy[i * 2 + 1]);
             _silk.Add(new OhLine(G, 2.6f, pts));
         }
+        /// <summary>Línia verda de gruix triat (Fenix AIR COND: gruixudes 2,9 i primes 1,4, mesurades de la captura).</summary>
+        void LnW(float w, params float[] xy)
+        {
+            var pts = new PointF[xy.Length / 2];
+            for (int i = 0; i < pts.Length; i++) pts[i] = new PointF(xy[i * 2], xy[i * 2 + 1]);
+            _silk.Add(new OhLine(G, w, pts));
+        }
         void WLn(params float[] xy)
         {
             var pts = new PointF[xy.Length / 2];
@@ -7576,8 +7720,15 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
         OhGuard Guarded(OhElement inner, Color col, int centerAlpha) => Add(new OhGuard(inner, col, centerAlpha));
         OhGuard RedGuard(string id, float cx, float top, string up, string lo, float w = 44, float h = 44, bool mom = false) =>
             Guarded(MakePB(id, cx, top, up, lo, w, h, mom), Oh.GuardRed, 235);
-        OhGuard GrayGuard(string id, float cx, float top, string up, string lo, float w = 44, float h = 44, bool mom = false) =>
-            Guarded(MakePB(id, cx, top, up, lo, w, h, mom), FenixOvhd ? FenixGuard : Oh.GuardGray, 225);
+        /// <summary>Tapa grisa. Fenix (Pere 2026-12-05): totes les transparents porten creu (reixa); solid = opaca, sense creu
+        /// (EMER GEN TEST).</summary>
+        OhGuard GrayGuard(string id, float cx, float top, string up, string lo, float w = 44, float h = 44, bool mom = false, bool solid = false)
+        {
+            bool grid = FenixOvhd && !solid;
+            var gd = Guarded(MakePB(id, cx, top, up, lo, w, h, mom), FenixOvhd ? FenixGuard : Oh.GuardGray, grid ? 40 : 225);
+            gd.Grid = grid;
+            return gd;
+        }
 
         /// <summary>
         /// (PROPOSTA, Pere 2026-12-04) Overhead del Fenix (A320 ceo): de moment només el fa servir l'eina de renderitzar per a
@@ -7585,6 +7736,15 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
         /// ALL, CTR TK PUMP 1/2, COMMERCIAL + GALY &amp; CAB, NO SMOKING, CARGO HEAT, FLT CTL 2 sota el buit i tapes fosques.
         /// </summary>
         internal static bool FenixOvhd;
+        /// <summary>
+        /// (PROPOSTA, Pere 2026-12-05) Variant de la proposta per simulador, només amb FenixOvhd: 0 = Fenix, 1 = FBW (A32NX,
+        /// neo: PA + COCKPIT DOOR VIDEO junts, sense CKPT DOOR ni RMP, CARGO VENT, DISCH amb tapa, N1 MODE), 2 = ToLiss
+        /// (ADIRS amb pantalla i teclat, RMP, CARGO HEAT FWD + AFT, DISCH amb tapa, N1 MODE). Un canvi d'un no toca els altres.
+        /// </summary>
+        internal static int OvhdSim;
+        static bool FbwOv => FenixOvhd && OvhdSim == 1;
+        static bool TolOv => FenixOvhd && OvhdSim == 2;
+        static bool FenixOnly => FenixOvhd && OvhdSim == 0;
         static readonly Color FenixGuard = Color.FromArgb(58, 62, 68);
         OhGuard FrameGuard(string id, float cx, float top, string up, string lo, float w = 40, float h = 44)
         {
@@ -7624,7 +7784,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             Add(new OhToggle(id, cx, cy, n, index, style, size));
         OhRoundButton Round(string id, float cx, float cy, float r) => Add(new OhRoundButton(id, cx, cy, r));
         /// <summary>Polsador rodó de l'overhead de baix (Fenix: tecla rodona fosca dins el forat, com les del pedestal).</summary>
-        OhRoundButton RoundF(string id, float cx, float cy, float r) => Add(new OhRoundButton(id, cx, cy, r) { DarkKey = FenixOvhd });
+        OhRoundButton RoundF(string id, float cx, float cy, float r) => Add(new OhRoundButton(id, cx, cy, r) { DarkKey = FenixOvhd, Ring = FenixOvhd });
         OhSeg7 Seg(string id, float x, float y, float w, float h, string text, int cells, string suffix = "") =>
             Add(new OhSeg7(id, new RectangleF(x, y, w, h), text, cells, suffix));
         OhKey Key(string id, float x, float y, float w, float h, string label) => Add(new OhKey(id, new RectangleF(x, y, w, h), label));
@@ -7693,13 +7853,27 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
         void BuildLeft()
         {
             Panel(26, 14, 282, 112);
+            if (FbwOv || TolOv)
+            {
+                // (FBW, i suposat al ToLiss: el PA i el COCKPIT DOOR VIDEO al mateix panell, amb un separador)
+                L("PA", 140, 32, 11f);
+                PB("PA_SYS", 140, 50, "SYS ON", "••").UpperColor = Oh.Green;
+                WLn(223, 24, 223, 116);
+                L("COCKPIT", 253, 30, 7f); L("DOOR VIDEO", 253, 39, 7f);
+                PB("COCKPIT_DOOR_VIDEO", 253, 50, "••", "OFF");
+            }
+            else
+            {
             L("PA", 167, 32, 11f);
             PB("PA_SYS", 167, 50, "SYS ON", "••").UpperColor = Oh.Green;
+            }
 
             Panel(26, 132, 282, 62);
 
             // ADIRS
-            Panel(26, 200, 282, 262);
+            if (TolOv) { Panel(26, 200, 282, 200); Panel(26, 406, 282, 56); } else Panel(26, 200, 282, 262);   // (ToLiss: els ADR en un panell a part)
+            if (TolOv) BuildTolissAdirs();
+            else if (FenixOvhd) BuildFenixAdirs(); else {
             L("ADIRS", 167, 214, 11f);
             _silk.Add(new OhDarkWindow(new RectangleF(144, 224, 46, 15)));
             float[] irx = { 82, 166, 250 };
@@ -7716,6 +7890,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                 L(adr[i], x, 386, 6.5f);
                 PB("ADIRS_" + adr[i], x, 395, "FAULT", "OFF");
             }
+            }
 
             // FLT CTL 1
             Panel(26, 468, 282, 88);
@@ -7730,13 +7905,22 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                                   new PointF[] { new(32.9f, 582), new(301.1f, 582), new(32.9f, 1078), new(301.1f, 1228) }, true, 1.5f, 2.5f));
             L("COMMAND", 131, 573, 6f); L("EVAC", 195, 573, 9f); L("HORN SHUT OFF", 195, 586, 5.5f); L("CAPT & PURS", 262, 581, 6f);
             GrayGuard("EVAC_COMMAND", 131, 586, "EVAC", "ON", 44, 42);
-            RoundF("EVAC_HORN_SHUTOFF", 195, 612, 13);
-            Tog("EVAC_CAPT_PURS", 262, 609, 2, 0, false, 10);
-            L("CAPT", 262, 638, 6f);
+            RoundF("EVAC_HORN_SHUTOFF", 195, 612, FenixOvhd ? 18.5f : 13);
+            // (Fenix: palanca de les que s'estiren per moure-les, com EMER EXIT LT i CKPT DOOR; Pere 2026-12-05)
+            if (FenixOvhd) TogS("EVAC_CAPT_PURS", 262, 609, 2, 0, ToggleStyle.LeverLock, 15f).PullOut = true;
+            else Tog("EVAC_CAPT_PURS", 262, 609, 2, 0, false, 10);
+            L("CAPT", 262, FenixOvhd ? 635 : 638, 6f);
 
-            Title("EMER ELEC PWR", 167, 650, 44, 298);
+            // (Fenix, Pere 2026-12-05: la ratlla blanca va per sobre del títol i travessa tot el panell, com a la columna dreta)
+            void LeftTitle(string t, float cx, float y, float x0, float lineY)
+            {
+                if (FenixOvhd) { WLn(36, lineY, 300, lineY); FenixTitle(t, cx, lineY + 9); }
+                else Title(t, cx, y, x0, 298);
+            }
+            LeftTitle("EMER ELEC PWR", 167, 650, 44, 643);
+            if (FenixOvhd && !TolOv) WLn(107, 658, 107, 731);   // (Fenix i FBW: ratlla entre EMER GEN TEST i GEN 1 LINE; el ToLiss no la té)
             L("EMER GEN TEST", 76, 664, 5.5f);
-            GrayGuard("EMER_GEN_TEST", 76, 674, "••", "••", 42, 44, true);
+            GrayGuard("EMER_GEN_TEST", 76, 674, "••", "••", 42, 44, true, solid: true);
             L("GEN 1 LINE", 135, 677, 5.5f);
             PB("EMER_GEN1_LINE", 135, 686, "SMOKE", "OFF", 42);
             L("RAT &", 192, 664, 5.5f); L("EMER GEN", 192, 673, 5.5f);
@@ -7745,7 +7929,8 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             RedGuard("EMER_MAN_ON", 248, 676, "••", "••", 42, 46, true);
             VT("AUTO", 285, 702, 5.5f);
 
-            Title("GPWS", 178, 748, 44, 298);
+            LeftTitle("GPWS", FenixOvhd ? 167 : 178, 748, 44, 738);
+            if (FenixOvhd && !TolOv) WLn(90, 756, 90, 826);     // (Fenix i FBW: ratlla entre TERR i SYS)
             L("TERR", 60, 768); L("SYS", 120, 768);
             L("G/S", 172, 762); L("MODE", 172, 771); L("FLAP", 222, 762); L("MODE", 222, 771);
             L("LDG", 274, 762); L("FLAP 3", 274, 771);
@@ -7755,15 +7940,17 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             PB("GPWS_FLAP_MODE", 222, 780, "••", "OFF", 42);
             PB("GPWS_LDG_FLAP3", 274, 780, "••", "ON", 42);
 
-            Title("RCDR", 196, 836, 96, 298);
-            L("GND CTL", 133, 848); L("CVR ERASE", 196, 848); L("CVR TEST", 260, 848);
+            LeftTitle("RCDR", 196, 836, 96, 828);
+            float rcl = FenixOvhd ? 849.5f : 848;
+            L("GND CTL", 133, rcl); L("CVR ERASE", 196, rcl); L("CVR TEST", 260, rcl);
             PB("RCDR_GND_CTL", 133, 857, "••", "ON");
             VT("AUTO", 166, 877, 5.5f);
-            RoundF("RCDR_CVR_ERASE", 196, 878, 13);
-            RoundF("RCDR_CVR_TEST", 260, 878, 13);
+            RoundF("RCDR_CVR_ERASE", 196, 878, FenixOvhd ? 18.5f : 13);
+            RoundF("RCDR_CVR_TEST", 260, 878, FenixOvhd ? 18.5f : 13);
 
-            Title("OXYGEN", 196, 910, FenixOvhd ? 44 : 96, 298);
-            if (FenixOvhd)
+            LeftTitle("OXYGEN", 196, 910, 96, 903);
+            if (FenixOvhd) WLn(231, 918, 231, 990);   // (Fenix: ratlla entre PASSENGER i CREW SUPPLY)
+            if (FenixOnly)   // (FBW i ToLiss: sense HIGH ALT LANDING)
             {
                 // (Fenix) HIGH ALT LANDING a l'esquerra (tapa de marc vermell, com IDG) i MASK MAN ON una mica més cap a l'esquerra
                 L("HIGH ALT", 62, 922, 5.5f); L("LANDING", 62, 931, 5.5f);
@@ -7783,17 +7970,22 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             L("CREW", 262, 926, 6f); L("SUPPLY", 262, 935, 6f);
             PB("OXY_CREW_SUPPLY", 262, 946, "••", "OFF", 42);
 
-            Title("CALLS", 167, 1004, 44, 298);
-            L("MECH", 70, 1020); L("FWD", 165, 1020); L("AFT", 214, 1020); L("EMER", 266, 1011);
-            RoundF("CALLS_MECH", 70, 1047, 15);
-            if (FenixOvhd) { L("ALL", 117, 1020); RoundF("CALLS_ALL", 117, 1047, 15); }   // (Fenix: MECH, ALL, FWD, AFT, EMER)
-            RoundF("CALLS_FWD", 165, 1047, 15);
-            RoundF("CALLS_AFT", 214, 1047, 15);
+            LeftTitle("CALLS", 167, 1004, 44, 996);
+            // (Fenix, Pere 2026-12-05: polsadors més grans, amb anell blanc; posicions mesurades de la captura)
+            float cr = FenixOvhd ? 19 : 15;
+            bool fxc = FenixOvhd && !TolOv;   // (ToLiss: sense ALL, com l'app)
+            float xm = fxc ? 78 : 70, xa = 125, xf = fxc ? 172.5f : 165, xt = fxc ? 219.5f : 214;
+            L("MECH", xm, 1020); L("FWD", xf, 1020); L("AFT", xt, 1020); L("EMER", 266, 1011);
+            RoundF("CALLS_MECH", xm, 1047, cr);
+            if (fxc) { L("ALL", xa, 1020); RoundF("CALLS_ALL", xa, 1047, cr); }   // (Fenix: MECH, ALL, FWD, AFT, EMER)
+            RoundF("CALLS_FWD", xf, 1047, cr);
+            RoundF("CALLS_AFT", xt, 1047, cr);
             GrayGuard("CALLS_EMER", 266, 1022, "CALL", "ON", 42, 42);
 
             if (FenixOvhd) WLn(52, 1069, 298, 1069);   // (Fenix: ratlla blanca damunt de RAIN RPLNT i WIPER)
-            L("RAIN RPLNT", 130, 1084);
-            RoundF("RAIN_RPLNT_1", 130, 1111, 13);
+            float rx = FenixOvhd ? 142 : 130;
+            L("RAIN RPLNT", rx, 1084);
+            RoundF("RAIN_RPLNT_1", rx, 1111, FenixOvhd ? 18 : 13);
             L("WIPER", 232, 1082, 7f); L("OFF", 232, 1093, 6f);
             // (Fenix: OFF a les 12, SLOW i FAST més avall, amb arc i fletxes de OFF a SLOW i de SLOW a FAST)
             float[] wip = FenixOvhd ? new float[] { 0, 62, 120 } : new float[] { -15, 45, 105 };
@@ -7807,9 +7999,11 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
         void BuildCenter()
         {
             Panel(314, 14, 626, 130);
+            if (FenixOnly) BuildFenixCkptDoor();   // (FBW / ToLiss: panell buit)
 
             // ENG / APU FIRE
             Panel(314, 150, 626, 134);
+            if (FenixOvhd) { BuildFenixFire(); goto HydFuel; }
             VT("FIRE", 328, 217); VT("FIRE", 926, 217);
             FirePanel("ENG1", 447, "ENG 1", 360, 532, 404, 362);
             FirePanel("ENG2", 811, "ENG 2", 720, 893, 764, 897);
@@ -7824,7 +8018,9 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             apuAg.OnChange = _ => { if (apuAg.UpperLevel > 0.5f) SetLegend("APU_AGENT", null, 1f); };
 
             // HYD / FUEL
+            HydFuel:
             Panel(314, 290, 626, 266);
+            if (FenixOvhd) { BuildFenixHydFuel(); goto Elec; }
             VT("HYD", 328, 380); VT("HYD", 926, 380);
             VT("FUEL", 328, 485); VT("FUEL", 926, 485);
             L("40 VU", 916, 300, 5.5f, false);
@@ -7874,6 +8070,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             PB("FUEL_R_TK_PUMP2", 838, 502, "FAULT", "OFF");
 
             // ELEC
+            Elec:
             Panel(314, 562, 626, 196);
             VT("ELEC", 328, 662); VT("ELEC", 926, 662);
             if (FenixOvhd) BuildFenixElec();
@@ -7940,7 +8137,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                 else _silk.Add(new OhArcDial(tk[i], 822, 26, -125, 125, new float[] { -125, -75, -25, 25, 75, 125 }, true));
                 Knob(tid[i], tk[i], 822, FenixOvhd ? 23 : 20, 4, TempAngles);
                 L("COLD", tk[i] - 27, 851, 6.5f); L("HOT", tk[i] + 25, 851, 6.5f);
-                Ln(tk[i], 849, tk[i], 860);
+                if (FenixOvhd) LnW(2.9f, tk[i], 849, tk[i], 860); else Ln(tk[i], 849, tk[i], 860);
             }
 
             L("HOT AIR", 859, 790, 7f);
@@ -7951,6 +8148,25 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             PB("AIRCOND_PACK2", 880, 868, "FAULT", "OFF");
 
             // sinòptic: línia superior (alimenta les 3 zones), PACK 1/2, línia inferior de purga
+            var arc = new List<float>();
+            for (int k = 0; k <= 8; k++) { double a = Math.PI + k * Math.PI / 8; arc.Add(545 + 6.5f * (float)Math.Cos(a)); arc.Add(888 + 6.5f * (float)Math.Sin(a)); }
+            if (FenixOvhd)
+            {
+                // (Fenix, Pere 2026-12-05) gruixudes: la línia de dalt i les verticals dels PACK fins als rètols de purga; primes:
+                // la línia de purga (que salta per sobre de RAM AIR), RAM AIR, i els "⊓"
+                const float tw = 2.9f, nw = 1.4f;
+                LnW(tw, 450, 868, 450, 860, 809, 860, 809, 868);
+                Box("PACK 1", 450, 874, 7f); Box("PACK 2", 809, 874, 7f);
+                LnW(tw, 450, 881, 450, 888); LnW(tw, 809, 881, 809, 888);
+                LnW(nw, 450, 888, 538.5f, 888); LnW(nw, arc.ToArray()); LnW(nw, 551.5f, 888, 712, 888);
+                LnW(nw, 728, 888, 809, 888);
+                _silk.Add(new OhValve(720, 888, 7.5f));
+                L("X BLEED", 720, 875, 7f);
+                LnW(nw, 545, 863, 545, 901); Arrow(545, 867, 270);
+                FenixBracket("RAM AIR", 545, 901, 20.5f, 6.5f, 7f);
+            }
+            else
+            {
             Ln(450, 868, 450, 860, 809, 860, 809, 868);
             Box("PACK 1", 450, 874, 7f); Box("PACK 2", 809, 874, 7f);
             Ln(450, 881, 450, 888, 712, 888);
@@ -7958,10 +8174,9 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             _silk.Add(new OhValve(720, 888, 7.5f));
             L("X BLEED", 720, 875, 7f);
             // RAM AIR: vàlvula antiretorn (semicercle) i fletxa cap a la línia superior
-            var arc = new List<float>();
-            for (int k = 0; k <= 8; k++) { double a = Math.PI + k * Math.PI / 8; arc.Add(545 + 6.5f * (float)Math.Cos(a)); arc.Add(888 + 6.5f * (float)Math.Sin(a)); }
             Ln(arc.ToArray());
             Ln(545, 881, 545, 863); Arrow(545, 867, 270);
+            }
             Arrow(497, 894, 90); L("START", 497, 903, 6.5f);
             Arrow(768, 894, 90); L("START", 768, 903, 6.5f);
             float[] xb = { -60, 0, 60 };
@@ -7969,12 +8184,11 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             {
                 // (Fenix) "⊓" prims per sobre dels rètols, fletxes de purga cap amunt, RAM AIR sense requadre i tapa de reixa,
                 // X BLEED més amunt i APU BLEED / GND HP una mica a l'esquerra
-                Ln(585, 888, 585, 906.5f); Arrow(585, 897, 270); FenixBracket("GND HP", 585, 906.5f, 16.3f);
-                Ln(629.5f, 888, 629.5f, 906.5f); Arrow(629.5f, 897, 270); FenixBracket("APU BLEED", 629.5f, 906.5f, 26.3f);
-                Ln(450, 888, 450, 906.5f); Arrow(450, 898, 270); FenixBracket("ENG 1 BLEED", 450, 906.5f, 28.6f);
-                Ln(809, 888, 809, 906.5f); Arrow(809, 898, 270); FenixBracket("ENG 2 BLEED", 809, 906.5f, 28.6f);
+                LnW(1.4f, 585, 888, 585, 906.5f); Arrow(585, 897, 270); FenixBracket("GND HP", 585, 906.5f, 16.3f);
+                LnW(1.4f, 629.5f, 888, 629.5f, 906.5f); Arrow(629.5f, 897, 270); FenixBracket("APU BLEED", 629.5f, 906.5f, 26.3f);
+                LnW(2.9f, 450, 888, 450, 906.5f); Arrow(450, 898, 270); FenixBracket("ENG 1 BLEED", 450, 906.5f, 28.6f);
+                LnW(2.9f, 809, 888, 809, 906.5f); Arrow(809, 898, 270); FenixBracket("ENG 2 BLEED", 809, 906.5f, 28.6f);
                 PB("AIRCOND_ENG1_BLEED", 450, 922, "FAULT", "OFF");
-                L("RAM AIR", 545, 907.5f, 7f);
                 FenixGridGuard("AIRCOND_RAM_AIR", 545, 917, "••", "ON", 44, 44);
                 PB("AIRCOND_APU_BLEED", 629.5f, 922, "FAULT", "ON");
                 L("SHUT", 681, 928, 6.5f); L("AUTO", 722, 907, 6.5f); L("OPEN", 763, 928, 6.5f);
@@ -8102,7 +8316,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
 
             L("COMMERCIAL", 378, 569, 5.5f);
             PB("ELEC_COMMERCIAL", 377, 576, "FAULT", "OFF", 42, 38);
-            L("GALY & CAB", 377, 620, 5.5f);
+            L(TolOv ? "GALLEY" : "GALY & CAB", 377, 620, 5.5f);   // (ToLiss: GALLEY)
             PB("ELEC_GALLEY", 377, 627, "FAULT", "OFF", 42, 38);
             VT("AUTO", 404, 646, 5.5f);
 
@@ -8190,8 +8404,8 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             PB("PRESS_MODE_SEL", 760, 1035, "FAULT", "MAN", 40, 38);
             VT("AUTO", 786, 1055, 5f);
             // LDG ELEV com al Fenix (i l'avió): AUTO a dalt i −2 ... 14 en sentit horari, totes les xifres
-            float[] le = { -6, 22, 52, 88, 122, 158, 192, 228, 262, 294 };
-            L("AUTO", 828.5f, 1019.5f, 5f);
+            float[] le = { 0, 22, 52, 88, 122, 158, 192, 228, 262, 294 };   // (Pere 2026-12-05: AUTO a les 12 en punt)
+            L("AUTO", 829.5f, 1019.5f, 5f);
             _silk.Add(new OhDial(829.5f, 1053, 20f, le, new[] { "", "-2", "0", "2", "4", "6", "8", "10", "12", "14" }, 4f));
             Knob("PRESS_LDG_ELEV", 829.5f, 1053, 17, 0, le);
             L("DITCHING", 896, 1022, 5.5f);
@@ -8760,6 +8974,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
         {
             // ACP
             Panel(946, 14, 280, 160);
+            if (FenixOvhd) { BuildFenixAcp(); if (FbwOv) Panel(946, 180, 280, 170); else BuildFenixRmp(); goto FltCtl2; }   // (FBW: sense RMP, panell buit)
             float[] xs = { 980, 1014, 1048, 1083, 1118, 1153, 1188 };
             string[] tx = { "VHF1", "VHF2", "VHF3", "HF1", "HF2", "INT", "CAB" };
             for (int i = 0; i < 7; i++)
@@ -8825,6 +9040,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             Tog("RMP_ON_OFF", 1194, 319, 2, 0, false, 8);
 
             // FLT CTL 2 (Fenix: el panell buit a dalt i el FLT CTL a sota, a la mateixa alçada que el FLT CTL 1)
+            FltCtl2:
             float fy = FenixOvhd ? 450 - 357 : 0;
             Panel(946, 357 + fy, 280, FenixOvhd ? 94 : 86);
             L("FLT CTL", 1086, 367 + fy, 10f);
@@ -8834,21 +9050,30 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             PB("FLTCTL_SEC3", 1113, 389 + fy, "FAULT", "OFF");
             PB("FLTCTL_FAC2", 1169, 389 + fy, "FAULT", "OFF");
 
-            if (FenixOvhd) Panel(946, 357, 280, 86); else Panel(946, 450, 280, 94);
+            if (FenixOvhd) { Panel(946, 357, 280, 86); if (FenixOnly) BuildFenixDoorVideo(); } else Panel(946, 450, 280, 94);   // (FBW / ToLiss: buit)
 
             // Panell inferior dret
             _silk.Add(new OhPanel(new PointF[] { new(946, 550), new(1226, 550), new(1226, 1098), new(946, 1248) },
                                   new PointF[] { new(952.9f, 570), new(1219.1f, 570), new(1219.1f, 1078), new(952.9f, 1228) }, true, 1.5f, 2.5f));
             // (Fenix: CARGO HEAT, només la meitat dreta: HOT AIR, AFT ISOL VALVE i el pom AFT)
-            L(FenixOvhd ? "CARGO HEAT" : "CARGO VENT", 1086, 566, 10f);
-            if (FenixOvhd) WLn(1086, 578, 1086, 730); else WLn(1066, 578, 1066, 724);   // (Fenix: separador al mig, fins a la ratlla de CARGO SMOKE)
-            if (!FenixOvhd)
+            // (FBW: CARGO VENT, només AFT ISOL VALVE a la dreta; ToLiss: CARGO HEAT sencer, FWD a l'esquerra i AFT a la dreta)
+            L(FenixOvhd && !FbwOv ? "CARGO HEAT" : "CARGO VENT", FbwOv ? 1072 : 1086, 566, 10f);
+            if (FbwOv) WLn(1081, 578, 1081, 730);
+            else if (FenixOvhd) WLn(1086, 578, 1086, 730); else WLn(1066, 578, 1066, 724);   // (Fenix: separador al mig, fins a la ratlla de CARGO SMOKE)
+            if (!FenixOvhd || TolOv)
             {
-                L("AFT ISOL VALVE", 1008, 581, 5f);
-                PB("CARGO_AFT_ISOL_VALVE_1", 1008, 589, "FAULT", "OFF");
-                Box("AFT", 1022, 650, 6f);
+                bool tl = TolOv;
+                L(tl ? "FWD ISOL VALVE" : "AFT ISOL VALVE", 1008, 581, 5f);
+                PB(tl ? "CARGO_FWD_ISOL_VALVE" : "CARGO_AFT_ISOL_VALVE_1", 1008, 589, "FAULT", "OFF");
+                Box(tl ? "FWD" : "AFT", 1022, 650, 6f);
                 TempKnob("CARGO_TEMP_1", 1022, 690);
                 L("COLD", 994, 719, 5.5f); L("HOT", 1052, 719, 5.5f);
+            }
+            if (FbwOv)
+            {
+                L("AFT ISOL VALVE", 1178, 581, 5f);
+                PB("CARGO_AFT_ISOL_VALVE_2", 1178, 590, "FAULT", "OFF");
+                BuildFenixRightLower(); return;
             }
             L("HOT AIR", 1112, 581, 5.5f);
             PB("CARGO_HOT_AIR", 1112, 590, "FAULT", "OFF");
@@ -8899,6 +9124,330 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             RoundF("RAIN_RPLNT_2", 1124, 1111, 13);
         }
 
+        // ───────────────────── (Proposta Fenix) part de dalt de l'overhead, captures de Pere 2026-12-05 ─────────────────────
+
+        /// <summary>Línia verda prima del Fenix (HYD / FUEL).</summary>
+        void GLn(params float[] xy)
+        {
+            var pts = new PointF[xy.Length / 2];
+            for (int i = 0; i < pts.Length; i++) pts[i] = new PointF(xy[i * 2], xy[i * 2 + 1]);
+            _silk.Add(new OhLine(G, 1.6f, pts));
+        }
+        /// <summary>Claudàtor verd prim "⊓" per sobre d'un rètol (ENG 1 PUMP, ELEC PUMP, L TK PUMPS…).</summary>
+        void GBr(float x0, float x1, float y, float down = 2.8f) => GLn(x0, y + down, x0, y, x1, y, x1, y + down);
+        /// <summary>Rètol de mida fixa (sense l'escala de text de l'overhead): per a les peces copiades del pedestal.</summary>
+        void LF(string t, float x, float y, float size, bool bold = true) => _silk.Add(new OhLabel(t, x, y, size, Oh.Silk, bold));
+
+        /// <summary>ADIRS: ON BAT amb marc, IR amb FAULT / OFF, rotatius més grans amb arc i els cargols de dins.</summary>
+        void BuildFenixAdirs()
+        {
+            L("ADIRS", 167, 214, 11f);
+            if (!FbwOv) _silk.Add(new OhFenixBezel(new RectangleF(141, 223.5f, 52, 25)));   // (FBW: la finestra ON BAT sense marc)
+            _silk.Add(new OhDarkWindow(new RectangleF(146, 228, 42, 16)));
+            float[] irx = { 82, 166, 250 };
+            string[] ir = { "IR1", "IR3", "IR2" }, adr = { "ADR1", "ADR3", "ADR2" };
+            float[] modeAng = { -55, 0, 55 };
+            for (int i = 0; i < 3; i++)
+            {
+                float x = irx[i];
+                L(ir[i], x, 265, 7f);
+                PB("ADIRS_" + ir[i], x, 272, "FAULT", "OFF");
+                L("OFF", x - 37, 347, 6f); L("NAV", x, 324, 6.5f); L("ATT", x + 30, 345, 6f);
+                _silk.Add(new OhDial(x, 362, 29, modeAng, null, 5f) { Arc = true, ArcFrom = -55, ArcTo = 55 });
+                Knob("ADIRS_" + ir[i] + "_MODE", x, 362, 24, 0, modeAng);
+                L(adr[i], x, 402, 7f);
+                PB("ADIRS_" + adr[i], x, 408, "FAULT", "OFF");
+            }
+            FenixScrew(126, 215); FenixScrew(211, 267); FenixScrew(47, 322); FenixScrew(279, 329);
+        }
+
+        /// <summary>
+        /// (Proposta ToLiss) ADIRS antic, amb la pantalla (CDU) a dalt: selector DATA, selector SYS i teclat de 12 tecles; ON BAT
+        /// damunt de l'IR 1, IR amb FAULT / ALIGN i el rètol a l'esquerra del polsador. Tret de la vista del tutorial del ToLiss.
+        /// </summary>
+        void BuildTolissAdirs()
+        {
+            L("ADIRS", 167, 208, 9f);
+            _silk.Add(new OhDarkWindow(new RectangleF(66, 214, 214, 13)));
+            // DISPLAY: DATA i SYS
+            WLn(46, 236, 46, 232); WLn(196, 236, 196, 232); Title("DISPLAY", 121, 232, 46, 196, 5f);
+            float[] da = { -105, -66, -28, 28, 66, 105 };
+            string[] dl = { "TEST", "TK/GS", "PPOS", "WIND", "HDG", "STS" };
+            _silk.Add(new OhDial(88, 265, 13, da, null, 3f));
+            for (int i = 0; i < 6; i++)
+            {
+                float a = da[i] * MathF.PI / 180, rr = i == 0 || i == 5 ? 24 : 24;
+                L(dl[i], 88 + rr * MathF.Sin(a) * (i == 0 || i == 5 ? 1.15f : 1f), 265 - rr * MathF.Cos(a), 4.5f);
+            }
+            L("DATA", 88, 281.5f, 5f);
+            Knob("ADIRS_DATA", 88, 265, 10, 2, da);
+            float[] sa = { -60, -20, 20, 60 };
+            string[] sl = { "OFF", "1", "3", "2" };
+            _silk.Add(new OhDial(166, 262, 12, sa, null, 3f));
+            for (int i = 0; i < 4; i++) { float a = sa[i] * MathF.PI / 180; L(sl[i], 166 + 20 * MathF.Sin(a) * (i == 0 ? 1.3f : 1f), 262 - 19 * MathF.Cos(a), 4.5f); }
+            L("SYS", 166, 280, 5f);
+            Knob("ADIRS_SYS", 166, 262, 9.5f, 0, sa);
+            // teclat
+            string[] kl = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "ENT", "0", "CLR" };
+            for (int i = 0; i < 12; i++)
+            {
+                var k = Key("ADIRS_KEY_" + (kl[i] == "ENT" || kl[i] == "CLR" ? kl[i] : "N" + kl[i]), 218 + (i % 3) * 25, 233 + (i / 3) * 15, 23, 13, kl[i]);
+                k.Momentary = true;
+            }
+            // IR i ADR
+            _silk.Add(new OhDarkWindow(new RectangleF(66, 288.5f, 32, 8.5f)));   // ON BAT
+            float[] irx = { 82, 166, 250 };
+            string[] ir = { "IR1", "IR3", "IR2" }, adr = { "ADR1", "ADR3", "ADR2" };
+            float[] modeAng = { -55, 0, 55 };
+            for (int i = 0; i < 3; i++)
+            {
+                float x = irx[i];
+                L(ir[i], x - 33, 304, 5.5f);
+                PB("ADIRS_" + ir[i], x, 298, "FAULT", "ALIGN");
+                L("OFF", x - 28, 356, 5.5f); L("NAV", x, 345, 6f); L("ATT", x + 27, 356, 5.5f);
+                _silk.Add(new OhDial(x, 373, 21, modeAng, null, 4f) { Arc = true, ArcFrom = -55, ArcTo = 55 });
+                Knob("ADIRS_" + ir[i] + "_MODE", x, 373, 17, 0, modeAng);
+                L(adr[i], x - 34, 422, 5.5f);
+                PB("ADIRS_" + adr[i], x, 416, "FAULT", "OFF");
+            }
+        }
+
+        /// <summary>CKPT DOOR BK UP: palanca de bloqueig com la d'EMER EXIT LT (NORM / BK UP / OFF) amb tapa fosca de costat, i CTL.</summary>
+        void BuildFenixCkptDoor()
+        {
+            L("CKPT  DOOR  BK  UP", 414, 38, 7f);
+            L("NORM", 344, 73, 6.5f); L("BK UP", 344.5f, 88, 6.5f); L("OFF", 340, 103, 6.5f);
+            var t = TogS("CKPT_DOOR_BKUP", 378, 88, 3, 0, ToggleStyle.LeverLock, 16.5f);
+            t.PullOut = true;
+            t.Deco = new OhAgentGuard(378, 88, 1)
+            {
+                Agent = false, OutW = 38f, InW = 9f, HalfH = 21.5f, NotchR = 14f,
+                Col0 = Color.FromArgb(78, 80, 74), Col1 = Color.FromArgb(40, 42, 40), EdgeCol = Color.FromArgb(200, 14, 15, 16), HiCol = Color.FromArgb(70, 255, 255, 255)
+            };
+            L("CTL", 467, 59, 6.5f);
+            PB("CKPT_DOOR_CTL", 468, 67, "", "");
+            FenixScrew(345, 27); FenixScrew(534, 27); FenixScrew(907, 24);
+            FenixScrew(345, 125); FenixScrew(723, 126); FenixScrew(909, 126);
+        }
+
+        /// <summary>ENG / APU FIRE: tapes de marc vermell amb finestra, TEST de punt blanc, separadors i cargols com al Fenix.</summary>
+        void BuildFenixFire()
+        {
+            VT("FIRE", 328, 217); VT("FIRE", 926, 217);
+            WLn(321, 190, 321, 243); WLn(933, 190, 933, 243);
+            WLn(559, 157, 559, 275); WLn(698, 157, 698, 275);
+            void Side(string p, float titleX, string title, float ag1X, float ag2X, float fireCx, float testX)
+            {
+                L(title, titleX, 169, 20f, false);
+                L("AGENT 1", ag1X, 172.5f, 6.5f); L("AGENT 2", ag2X, 172.5f, 6.5f);
+                var ag1 = PB(p + "_AGENT1", ag1X, 179, "SQUIB", "DISCH", 38, 37, true);
+                var ag2 = PB(p + "_AGENT2", ag2X, 179, "SQUIB", "DISCH", 38, 37, true);
+                var fire = new OhFireButton(p + "_FIRE", new RectangleF(fireCx - 52, 206, 104, 48)) { Fenix = true };
+                var gd = Guarded(fire, Oh.GuardRed, 0);
+                gd.FireFrame = true;
+                gd.Cover = RectangleF.FromLTRB(fireCx - 58.25f + 3.5f, 191 + 3.5f, fireCx + 58.25f - 3.5f, 260 - 3.5f);
+                L("TEST", testX, 229, 6.5f);
+                var tb = Round(p + "_FIRE_TEST", testX, 243, 10);
+                tb.DotKey = true;
+                tb.OnChange = _ => FlashTest(2.5f, p + "_FIRE", p + "_AGENT1", p + "_AGENT2");
+                fire.OnChange = _ =>
+                {
+                    SetLegend(p + "_AGENT1", fire.In ? 1f : 0f, null);
+                    SetLegend(p + "_AGENT2", fire.In ? 1f : 0f, null);
+                };
+                ag1.OnChange = _ => { if (ag1.UpperLevel > 0.5f) SetLegend(ag1.Id, null, 1f); };
+                ag2.OnChange = _ => { if (ag2.UpperLevel > 0.5f) SetLegend(ag2.Id, null, 1f); };
+            }
+            Side("ENG1", 449.5f, "ENG 1", 363, 534.5f, 447.5f, 361);
+            Side("ENG2", 808, "ENG 2", 723.5f, 894.5f, 810, 897);
+            L("APU", 629, 159.5f, 16f, false);
+            var apuFire = new OhFireButton("APU_FIRE", RectangleF.FromLTRB(580, 184.5f, 678, 232)) { Fenix = true };
+            var ag = Guarded(apuFire, Oh.GuardRed, 0);
+            ag.FireFrame = true;
+            ag.Cover = RectangleF.FromLTRB(571.5f + 3.5f, 170 + 3.5f, 686.5f - 3.5f, 239 - 3.5f);
+            var apuAg = PB("APU_AGENT", 582.5f, 246.5f, "SQUIB", "DISCH", 38, 37, true);
+            L("AGENT", 621, 271.5f, 6.5f);
+            L("TEST", 674, 247.5f, 6.5f);
+            var at = Round("APU_FIRE_TEST", 675.5f, 263, 10);
+            at.DotKey = true;
+            at.OnChange = _ => FlashTest(2.5f, "APU_FIRE", "APU_AGENT");
+            apuFire.OnChange = _ => { SetLegend("APU_AGENT", apuFire.In ? 1f : 0f, null); };
+            apuAg.OnChange = _ => { if (apuAg.UpperLevel > 0.5f) SetLegend("APU_AGENT", null, 1f); };
+            foreach (float x in new[] { 364.5f, 535.5f, 715, 894.5f }) FenixScrew(x, 160.5f);
+            foreach (float x in new[] { 360.5f, 534, 723.5f, 897.5f }) FenixScrew(x, 274);
+            WLn(334.5f, 281, 352, 281); WLn(367.5f, 281, 526, 281); WLn(541.5f, 281, 558, 281);
+            WLn(603, 281, 716.5f, 281); WLn(733, 281, 923.5f, 281);
+        }
+
+        /// <summary>HYD / FUEL: línies verdes primes com al Fenix (amb el pont a BLUE), PTU entre claudàtors, separador blanc.</summary>
+        void BuildFenixHydFuel()
+        {
+            VT("HYD", 329, 373); VT("HYD", 924, 373);
+            WLn(322, 338, 322, 408.5f); WLn(931, 338, 931, 408.5f);
+            VT("FUEL", 329, 467); VT("FUEL", 924, 467);
+            WLn(322, 431, 322, 502.5f); WLn(931, 431, 931, 502.5f);
+            L("40 VU", 916, 300, 5.5f, false);
+            Box("GREEN", 449.5f, 299); Box("BLUE", 629, 299); Box("YELLOW", 812.5f, 299);
+            // fletxes cap amunt sota de cada caixa
+            Arrow(449.5f, 310.5f, 270); Arrow(629, 310.5f, 270); Arrow(812.5f, 310.5f, 270);
+            // GREEN ← … ← PTU → YELLOW, amb un pont sobre la línia de BLUE
+            LnW(2.8f, 449.5f, 306, 449.5f, 363);   // (Fenix: verticals de les bombes gruixudes, la resta primes; Pere 2026-12-05)
+            var bridge = new List<float> { 449.5f, 318.7f, 620.3f, 318.7f };
+            for (int i = 0; i <= 12; i++) { double a = Math.PI * i / 12; bridge.Add(629 - 8.7f * (float)Math.Cos(a)); bridge.Add(318.7f + 8.7f * (float)Math.Sin(a)); }
+            bridge.AddRange(new[] { 711f, 318.7f });
+            GLn(bridge.ToArray());
+            GLn(736, 318.7f, 812.5f, 318.7f);
+            Arrow(490, 318.7f, 180); Arrow(672.5f, 318.7f, 180); Arrow(776, 318.7f, 0);
+            GLn(714, 312, 711, 312, 711, 325.4f, 714, 325.4f); GLn(733, 312, 736, 312, 736, 325.4f, 733, 325.4f);
+            L("PTU", 723.5f, 318.7f, 6.5f);
+            // BLUE: ELEC PUMP, i RAT MAN ON → BLUE
+            LnW(2.8f, 629, 306, 629, 354);
+            GLn(568.5f, 335, 629, 335); Arrow(598, 335, 0);
+            GLn(565.5f, 329.3f, 568.5f, 329.3f, 568.5f, 342.5f, 565.5f, 342.5f);
+            L("RAT MAN ON", 539, 335);
+            // YELLOW: ENG 2 PUMP, i ramal cap a l'ELEC PUMP groga
+            LnW(2.8f, 812.5f, 306, 812.5f, 363);
+            GLn(812.5f, 327, 876, 327, 876, 347.3f); Arrow(847, 327, 180);
+            GBr(420.5f, 475, 363); L("ENG 1 PUMP", 447.5f, 368.7f);
+            PB("HYD_ENG1_PUMP", 447.5f, 376, "FAULT", "OFF");
+            RedGuard("HYD_RAT_MAN_ON", 537, 350.5f, "••", "••", 38, 60, true);
+            GBr(601.5f, 656.5f, 354); L("ELEC PUMP", 629, 358.5f);
+            GrayGuard("HYD_BLUE_ELEC_PUMP", 629, 368, "FAULT", "OFF", 42, 46);
+            VT("AUTO", 659, 399.5f, 5.5f);
+            PB("HYD_PTU", 721.5f, 331.5f, "FAULT", "OFF");
+            VT("AUTO", 749.5f, 361, 5.5f);
+            GBr(787, 841.5f, 363); L("ENG 2 PUMP", 814, 368.7f);
+            PB("HYD_ENG2_PUMP", 811.5f, 376, "FAULT", "OFF");
+            GBr(849.5f, 904, 347.3f); L("ELEC PUMP", 876.5f, 353);
+            PB("HYD_YELLOW_ELEC_PUMP", 874, 362.5f, "FAULT", "ON");
+            FenixScrew(361.5f, 325.5f); FenixScrew(898.5f, 327); FenixScrew(702.5f, 396);
+            WLn(327.5f, 421.2f, 920, 421.2f);
+
+            // FUEL
+            Box("ENG 1", 445, 439); Box("APU", 568.5f, 439); Box("ENG 2", 812, 439);
+            L("X FEED", 627.5f, 428);
+            PB("FUEL_XFEED", 629, 436.5f, "OPEN", "ON");
+            Arrow(445, 450.7f, 270); Arrow(568.5f, 450.7f, 270); Arrow(812, 450.7f, 270);
+            LnW(2.8f, 445, 446, 445, 476.8f); GLn(568.5f, 446, 568.5f, 462); LnW(2.8f, 812, 446, 812, 476.8f);
+            GLn(445, 462, 609.7f, 462); GLn(648.3f, 462, 812, 462);
+            GLn(573.7f, 462, 573.7f, 483.8f); GLn(681.6f, 462, 681.6f, 483.8f);
+            GLn(550.5f, 486.6f, 550.5f, 483.8f, 577.7f, 483.8f); GLn(675, 483.8f, 704.8f, 483.8f, 704.8f, 486.6f);
+            L("CTR TK", 592.5f, 483); L("CTR TK", 663.5f, 483);
+            GBr(399, 490, 476.8f, 3.4f); GBr(767, 859, 476.8f, 3.4f);
+            L("L TK PUMPS", 448.5f, 483); L("1", 419, 491.5f); L("2", 470, 491.5f);
+            L("PUMP 1", 571, 491.5f); L("MODE SEL", 627.5f, 491.5f); L("PUMP 2", 681, 491.5f);
+            L("R TK PUMPS", 813, 483); L("1", 787, 491.5f); L("2", 838, 491.5f);
+            PB("FUEL_L_TK_PUMP1", 418, 498, "FAULT", "OFF");
+            PB("FUEL_L_TK_PUMP2", 470.5f, 498, "FAULT", "OFF");
+            PB("FUEL_CTR_TK_L_XFR", 575, 498, "FAULT", "OFF");
+            PB("FUEL_MODE_SEL", 628.5f, 498, "FAULT", "MAN");
+            PB("FUEL_CTR_TK_R_XFR", 681.5f, 498, "FAULT", "OFF");
+            PB("FUEL_R_TK_PUMP1", 786.5f, 498, "FAULT", "OFF");
+            PB("FUEL_R_TK_PUMP2", 839.5f, 498, "FAULT", "OFF");
+            FenixScrew(355.5f, 518); FenixScrew(902.5f, 518);
+            WLn(323.5f, 548.4f, 924, 548.4f);
+        }
+
+        /// <summary>ACP: el mateix ACP del pedestal (aprovat), més petit perquè hi càpiga.</summary>
+        void BuildFenixAcp()
+        {
+            const float kq = 0.525f, S = kq / 0.625f, ox = 946 - 62 * kq, oy = 14 - 1190 * kq;
+            PointF Pt(float x, float y) => new(x * kq + ox, y * kq + oy);
+            RectangleF RA(float cx, float cy, float w, float h) => new((cx - w / 2) * kq + ox, (cy - h / 2) * kq + oy, w * kq, h * kq);
+            float[] keyX = { 141.5f, 202, 262, 323, 384, 444, 503.6f };
+            float[] knX = { 135, 198, 259.5f, 321.5f, 382, 443.5f, 505.5f };
+            string[] tx = { "VHF1", "VHF2", "VHF3", "HF1", "HF2", "INT", "CAB" };
+            string[] top = { "VHF 1", "VHF 2", "VHF 3", "HF 1", "HF 2", "INT", "CAB" };
+            string[] bot = { "VOR1", "VOR2", "MKR", "ILS", "", "ADF1", "ADF2" };
+            string[] botId = { "VOR1", "VOR2", "MKR", "ILS", "X5", "ADF1", "ADF2" };
+            for (int i = 0; i < 7; i++)
+            {
+                Add(new OhAcpKey("ACP_CALL_" + tx[i], RA(keyX[i], 1230, 50, 35), i < 5 ? "CALL" : i == 5 ? "MECH" : "ATT"));
+                var tp = Pt(knX[i], 1272); LF(top[i], tp.X, tp.Y, 9f * S);
+                Add(new OhAcpVol("ACP_VOL_" + tx[i], Pt(knX[i], 1302), S));
+                var bp = Pt(knX[i], 1421.5f); if (bot[i].Length > 0) LF(bot[i], bp.X, bp.Y, 9f * S);
+                Add(new OhAcpVol("ACP_VOL_" + botId[i], Pt(knX[i], 1449), S));
+            }
+            var ip = Pt(169, 1350); LF("INT", ip.X, ip.Y, 9f * S);
+            var rp = Pt(169, 1408); LF("RAD", rp.X, rp.Y, 9f * S);
+            Add(new OhAcpIntRad("ACP_INT_RAD", Pt(169, 1379), S));
+            Add(new OhAcpKey("ACP_VOICE", RA(266.5f, 1375, 54, 37), "VOICE", true, "ON") { Toggle = true });
+            Add(new OhAcpKey("ACP_RESET", RA(327.4f, 1375, 54, 37), "RESET", true));
+            Add(new OhAcpVol("ACP_VOL_PA", Pt(415.3f, 1372.5f), S));
+            _silk.Add(new OhAcpPaSilk(ox, oy, kq));
+            Add(new OhAcpKey("ACP_PA", RA(506, 1371, 52, 37), ""));
+        }
+
+        /// <summary>RMP: el mateix RMP nou del pedestal (aprovat), més petit perquè hi càpiga.</summary>
+        void BuildFenixRmp()
+        {
+            Panel(946, 180, 280, 170);
+            const float kq = 280f / 533f, S = kq / 0.625f, ox = 946 - 62 * kq, oy = 182 - 866 * kq;
+            float X(float x) => x * kq + ox;
+            float Yq(float y) => y * kq + oy;
+            LF("ACTIVE", X(190), Yq(884), 11f * S); LF("STBY/CRS", X(452), Yq(884), 11f * S);
+            Seg("RMP_ACTIVE", X(118), Yq(896), 152 * kq, 48 * kq, "123.750", 6);
+            var xf = Key("RMP_XFER", X(304.5f), Yq(902), 44 * kq, 36 * kq, "");
+            xf.ArrowDouble = true; xf.Arrows = true; xf.Momentary = true;
+            Seg("RMP_STBY", X(383), Yq(896), 152 * kq, 48 * kq, "132.500", 6);
+            xf.OnChange = _ =>
+            {
+                if (SimDriven) return;
+                var a = (OhSeg7)_byId["RMP_ACTIVE"]; var s = (OhSeg7)_byId["RMP_STBY"];
+                string t = a.Text; SetDisplay("RMP_ACTIVE", s.Text); SetDisplay("RMP_STBY", t);
+            };
+            OhKey RKey(string id, float cx, float cy, string label, string? group, bool on = false)
+            {
+                const float up = 7f, hh = 32 * 1.1f, w = 58;
+                float ccy = cy + 16 - hh / 2 - up;
+                var kk = Key(id, X(cx - w / 2), Yq(ccy - hh / 2), w * kq, hh * kq, label);
+                kk.MaxText = 12f * S; kk.Momentary = false;
+                kk.CornerR = 1.25f * S; kk.LedTri = true; kk.Group = group; kk.On = on;
+                return kk;
+            }
+            RKey("RMP_VHF1", 117, 1004, "VHF1", "COM", true);
+            RKey("RMP_VHF2", 186, 1004, "VHF2", "COM");
+            RKey("RMP_VHF3", 259, 1004, "VHF3", "COM");
+            RKey("RMP_HF1", 117, 1064, "HF1", "COM");
+            Add(new OhSelInd("RMP_SEL", X(186), Yq(1051), 9.5f * S));
+            RKey("RMP_HF2", 259, 1064, "HF2", "COM");
+            RKey("RMP_AM", 328, 1064, "AM", null);
+            float[] dk = new float[12];
+            for (int i = 0; i < 12; i++) dk[i] = i * 30f;
+            var tk = Knob("RMP_TUNING_KNOB", X(428 + 0.4f * 34f / 0.625f), Yq(1036), 34f * S, 0, dk, KnobStyle.Dual);
+            tk.Wrap = true; tk.DualZones = true;
+            tk.OnStep = (dir, fine) =>
+            {
+                if (SimDriven || _byId.GetValueOrDefault("RMP_STBY") is not OhSeg7 sd) return;
+                if (!double.TryParse(sd.Text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double fq)) return;
+                int mhz = (int)Math.Floor(fq), khz = (int)Math.Round((fq - mhz) * 1000);
+                if (fine) khz = ((khz + dir * 25) % 1000 + 1000) % 1000;
+                else mhz = 118 + ((mhz - 118 + dir) % 19 + 19) % 19;
+                SetDisplay("RMP_STBY", $"{mhz}.{khz:000}");
+            };
+            _silk.Add(new OhTitle("STBY NAV", X(316), Yq(1112), X(110), X(500), 9f * S));
+            var nav = RKey("RMP_NAV", 137, 1160, "NAV", null);
+            RKey("RMP_VOR", 205, 1160, "VOR", "NAV");
+            RKey("RMP_ILS", 270, 1160, TolOv ? "ILS" : "LS", "NAV");   // (ToLiss: ILS i MLS)
+            RKey("RMP_MLS", 337, 1160, TolOv ? "MLS" : "GLS", "NAV");
+            RKey("RMP_ADF", 402, 1160, "ADF", "NAV");
+            RKey("RMP_BFO", 468, 1160, "BFO", null);
+            var ng = Guarded(nav, Color.FromArgb(150, 158, 166), 40);
+            ng.Cover = RectangleF.FromLTRB(nav.Bounds.X, nav.Bounds.Y - 11 * S, nav.Bounds.Right, nav.Bounds.Bottom);
+            ng.OpenDeg = 115f;
+            LF("ON", X(532), Yq(1108), 9f * S); LF("OFF", X(532), Yq(1170), 9f * S);
+            TogS("RMP_ON_OFF", X(532), Yq(1140), 2, 0, ToggleStyle.Bat, 10f * S);
+        }
+
+        /// <summary>COCKPIT DOOR VIDEO (27VU): separador i polsador OFF a la dreta; la resta del panell, buida.</summary>
+        void BuildFenixDoorVideo()
+        {
+            WLn(1145, 366, 1145, 431);
+            L("COCKPIT", 1171, 371, 6.5f); L("DOOR VIDEO", 1171, 380.5f, 6.5f);
+            PB("COCKPIT_DOOR_VIDEO", 1171, 388, "••", "OFF");
+            FenixScrew(1198.5f, 372); FenixScrew(976, 426);
+        }
+
         /// <summary>
         /// (Proposta Fenix, captura de Pere 2026-12-05) Columna dreta de CARGO SMOKE fins a baix: ratlla sencera per sobre de
         /// cada títol (títol gran sense ratlles), TEST d'èmbol, interruptors AGENT amb tapa vermella de costat, sense AUTO a
@@ -8906,6 +9455,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
         /// </summary>
         void BuildFenixRightLower()
         {
+            if (!FenixOnly) { BuildSimSmokeVentEng(); goto Wiper; }
             WLn(953, 730, 1220, 730);
             FenixTitle("CARGO SMOKE", 1086, 740);
             L("FWD", 1006, 753, 7.5f); L("TEST", 1086, 753, 7.5f); L("AFT", 1166, 753, 7.5f);
@@ -8940,6 +9490,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             GrayGuard("ENG_MAN_START2", 1047, 1018, "••", "ON", 42, 44);
             WLn(1086, 1000, 1086, 1070);
 
+            Wiper:
             WLn(960, 1070, 1192, 1070);
             L("WIPER", 1020, 1081, 9.5f); L("OFF", 1020, 1093, 6.5f);
             float[] wip = { 0, 62, 120 };
@@ -8949,7 +9500,43 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             Knob("WIPER_2", 1020, 1130, 23, 0, wip);
             L("SLOW", 1062, 1112, 6.5f); L("FAST", 1062, 1149, 6.5f);
             L("RAIN RPLNT", 1112, 1083, 9.5f);
-            RoundF("RAIN_RPLNT_2", 1112, 1117, 15);
+            RoundF("RAIN_RPLNT_2", 1112, 1117, 18);
+        }
+
+        /// <summary>
+        /// (Proposta FBW / ToLiss, Pere 2026-12-05) CARGO SMOKE amb els DISCH de tapa vermella a les vores (sense AGENT 1 / 2),
+        /// VENTILATION amb AUTO, i ENG MAN START + ENG N1 MODE (neo). El FBW posa FWD als dos polsadors de SMOKE.
+        /// </summary>
+        void BuildSimSmokeVentEng()
+        {
+            WLn(953, 730, 1220, 730);
+            FenixTitle("CARGO SMOKE", 1086, 740);
+            L("DISCH", 992, 756, 7f); L("DISCH", 1180, 756, 7f);
+            RedGuard("CARGO_AGENT_FWD", 992, 764, "••", "••", 36, 52, true);
+            RedGuard("CARGO_AGENT_AFT", 1180, 764, "••", "••", 36, 52, true);
+            L("FWD", 1036, 772, 7f); L(FbwOv ? "FWD" : "AFT", 1136, 772, 7f);
+            PB("CARGO_SMOKE_FWD", 1036, 780, "SMOKE", "DISCH", 36, 36);
+            PB("CARGO_SMOKE_AFT", 1136, 780, "SMOKE", "DISCH", 36, 36);
+            L("TEST", 1086, 766, 7f);
+            RoundF("CARGO_SMOKE_TEST", 1086, 797, 16).OnChange = _ => FlashTest(2.5f, "CARGO_SMOKE_FWD", "CARGO_SMOKE_AFT");
+
+            WLn(953, 832, 1220, 832);
+            FenixTitle("VENTILATION", 1086, 842);
+            L("BLOWER", 991, 856, 7f); L("EXTRACT", 1050, 856, 7f); L("CAB FANS", 1175, 856, 7f);
+            PB("VENT_BLOWER", 991, 864, "FAULT", "OVRD"); VT("AUTO", 1020, 884, 5.5f);
+            PB("VENT_EXTRACT", 1050, 864, "FAULT", "OVRD"); VT("AUTO", 1079, 884, 5.5f);
+            PB("VENT_CAB_FANS", 1175, 864, "••", "OFF");
+            WLn(1146, 850, 1146, 908);
+
+            WLn(953, 918, 1220, 918);
+            L("ENG", 1022, 929, 7.5f); L("MAN START", 1022, 938, 7f);
+            L("ENG", 1149, 929, 7.5f); L("N1 MODE", 1149, 938, 7f);
+            L("1", 993, 949, 6.5f); L("2", 1051, 949, 6.5f); L("1", 1120, 949, 6.5f); L("2", 1178, 949, 6.5f);
+            GrayGuard("ENG_MAN_START1", 993, 957, "••", "ON", 40, 44);
+            GrayGuard("ENG_MAN_START2", 1051, 957, "••", "ON", 40, 44);
+            GrayGuard("ENG_N1_MODE1", 1120, 957, "••", "ON", 40, 44);
+            GrayGuard("ENG_N1_MODE2", 1178, 957, "••", "ON", 40, 44);
+            WLn(1086, 928, 1086, 1004);
         }
     }
 }
