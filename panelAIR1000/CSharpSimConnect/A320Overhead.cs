@@ -2897,53 +2897,36 @@ namespace panelAIR1000
         }
 
         /// <summary>
-        /// (Fenix, EMER EXIT LT) Palanca de les que s'estiren: tija llisa de metall i mànec cilíndric moletejat amb el cap pla
-        /// (disc clar mat). Estirada es veu el mànec de costat; apuntant a l'observador, el cap rodó amb la vora moletejada.
+        /// (Fenix, EMER EXIT LT) Palanca de les que s'estiren: tija fosca cònica i mànec cilíndric moletejat amb el cap pla.
+        /// Al mig (ARM) es veu el cap de cara; a ON i OFF, com a les captures del Fenix però simètric: cap el·líptic a la punta,
+        /// anell llis, mànec moletejat i la tija fins al sòcol. (El pas d'una posició a l'altra encara no està fet.)
         /// </summary>
         void DrawLeverLock(Graphics g, float R, float ext, float dir)
         {
-            float L = R * 1.0f;
-            var (tipX, tipY) = Tip(L, ext);
+            if (Math.Abs(_pos) < 0.5f) DrawLeverLockCenter(g, R);
+            else DrawLeverLockSide(g, R, _pos < 0 ? -1f : 1f);
+        }
+
+        static readonly ColorBlend LlMetal = new()
+        {
+            Colors = new[] { Color.FromArgb(52, 58, 68), Color.FromArgb(196, 204, 214), Color.FromArgb(128, 136, 148), Color.FromArgb(44, 50, 58) },
+            Positions = new[] { 0f, 0.33f, 0.62f, 1f }
+        };
+
+        /// <summary>ARM (aprovat per Pere 2026-12-04): el cap de cara, una mica avall, amb un pèl de coll.</summary>
+        void DrawLeverLockCenter(Graphics g, float R)
+        {
+            var (tipX, tipY) = Tip(R, 1f);
             Collar(g, R);
             var pst = PullXform(g);
             Color dk = Color.FromArgb(46, 52, 60), lt = Color.FromArgb(168, 178, 190);
             Shaft(g, R * 0.24f, R * 0.27f, tipY, dk, lt);
-            // (la palanca només s'inclina uns 25°: el cap rodó sempre es veu, una mica aixafat, i un tros curt del mànec)
-            float gw = R * 0.5f, gl = R * 0.45f * (1f - ext);
-            float capH = gw * 2f * (0.62f + 0.38f * ext);
+            float gw = R * 0.5f, capH = gw * 2f;
             var cap = new RectangleF(tipX - gw, tipY - capH / 2, gw * 2, capH);
-            var band = RectangleF.FromLTRB(tipX - gw, Math.Min(tipY, tipY - dir * gl), tipX + gw, Math.Max(tipY, tipY - dir * gl));
-            Neck(g, tipX, cap, ext, R * 0.27f, dk, lt);
-            using (var sh = new GraphicsPath())
-            {
-                if (band.Height > 0.3f) sh.AddRectangle(band);
-                sh.AddEllipse(cap);
-                Oh.SoftShadow(g, sh, 1.6f, 2.3f, 2.4f, 130);
-            }
-            var metal = new ColorBlend
-            {
-                Colors = new[] { Color.FromArgb(52, 58, 68), Color.FromArgb(196, 204, 214), Color.FromArgb(128, 136, 148), Color.FromArgb(44, 50, 58) },
-                Positions = new[] { 0f, 0.33f, 0.62f, 1f }
-            };
-            if (band.Height > 0.3f)
-            {
-                using (var bb = new LinearGradientBrush(RectangleF.Inflate(band, 0.5f, 0.5f), Color.Black, Color.Black, 0f) { InterpolationColors = metal }) g.FillRectangle(bb, band);
-                // moletejat: ratlles en creu
-                var st = g.Save();
-                g.SetClip(band, CombineMode.Intersect);
-                using (var kp = new Pen(Color.FromArgb(95, 0, 0, 0), 0.35f))
-                using (var kl = new Pen(Color.FromArgb(45, 255, 255, 255), 0.3f))
-                    for (float s = -band.Height - gw * 2; s < band.Height + gw * 2; s += 1.15f)
-                    {
-                        g.DrawLine(kp, band.Left, band.Top + s, band.Right, band.Top + s + band.Width);
-                        g.DrawLine(kp, band.Left, band.Top + s + band.Width, band.Right, band.Top + s);
-                        g.DrawLine(kl, band.Left, band.Top + s + 0.5f, band.Right, band.Top + s + 0.5f + band.Width);
-                    }
-                g.Restore(st);
-                using (var ep = new Pen(Color.FromArgb(160, 20, 22, 26), 0.5f)) g.DrawRectangle(ep, band.X, band.Y, band.Width, band.Height);
-            }
+            Neck(g, tipX, cap, 1f, R * 0.27f, dk, lt);
+            using (var sh = new GraphicsPath()) { sh.AddEllipse(cap); Oh.SoftShadow(g, sh, 1.6f, 2.3f, 2.4f, 130); }
             // cap del mànec: vora moletejada i disc pla mat
-            using (var cb = new LinearGradientBrush(RectangleF.Inflate(cap, 0.5f, 0.5f), Color.Black, Color.Black, 0f) { InterpolationColors = metal }) g.FillEllipse(cb, cap);
+            using (var cb = new LinearGradientBrush(RectangleF.Inflate(cap, 0.5f, 0.5f), Color.Black, Color.Black, 0f) { InterpolationColors = LlMetal }) g.FillEllipse(cb, cap);
             using (var kp = new Pen(Color.FromArgb(140, 20, 22, 26), 0.35f))
                 for (int i = 0; i < 48; i++)
                 {
@@ -2953,12 +2936,112 @@ namespace panelAIR1000
             var disc = RectangleF.Inflate(cap, -gw * 0.2f, -capH * 0.5f * 0.2f);
             using (var db = new LinearGradientBrush(RectangleF.Inflate(disc, 0.5f, 0.5f), Color.FromArgb(206, 204, 196), Color.FromArgb(128, 128, 124), 60f)) g.FillEllipse(db, disc);
             using (var dp = new Pen(Color.FromArgb(150, 40, 42, 44), 0.5f)) g.DrawEllipse(dp, disc);
-            {
-                var inner = RectangleF.Inflate(disc, -disc.Width * 0.2f, -disc.Height * 0.2f);
-                using (var ip = new Pen(Color.FromArgb(70, 60, 60, 58), 0.4f)) g.DrawEllipse(ip, inner);
-                using (var hp = new Pen(Color.FromArgb(80, 255, 255, 255), 0.4f)) g.DrawArc(hp, RectangleF.Inflate(inner, 0.4f, 0.4f), 200, 110);
-            }
+            var inner = RectangleF.Inflate(disc, -disc.Width * 0.2f, -disc.Height * 0.2f);
+            using (var ip = new Pen(Color.FromArgb(70, 60, 60, 58), 0.4f)) g.DrawEllipse(ip, inner);
+            using (var hp = new Pen(Color.FromArgb(80, 255, 255, 255), 0.4f)) g.DrawArc(hp, RectangleF.Inflate(inner, 0.4f, 0.4f), 200, 110);
             using (var ep = new Pen(Color.FromArgb(170, 20, 22, 26), 0.6f)) g.DrawEllipse(ep, cap);
+            if (pst != null) g.Restore(pst);
+        }
+
+        /// <summary>
+        /// ON (s = −1, amunt) i OFF (s = +1, avall), com a les captures del Fenix però simètric (R = radi del sòcol).
+        /// Palanca vista de cara, inclinada un angle θ des de la perpendicular (Pere 2026-12-05: ARM 5° avall, ON 30° amunt,
+        /// OFF 35° avall): cada punt de l'eix a una distància d del pivot cau a d·sin θ del centre, i les seccions (cap, extrems
+        /// del mànec) són el·lipses d'alt/ample = cos θ. Mànec d'1,08 R d'ample, de 0,8 R a 2,2 R del pivot.
+        /// </summary>
+        const float LlOnDeg = 30f, LlOffDeg = 35f, LlGripIn = 0.8f, LlGripOut = 2.2f, LlRing = 0.15f;
+        void DrawLeverLockSide(Graphics g, float R, float s)
+        {
+            Collar(g, R);
+            var pst = PullXform(g);
+            float th = (s < 0 ? LlOnDeg : LlOffDeg) * MathF.PI / 180f, sn = MathF.Sin(th), cs = MathF.Cos(th);
+            float x = _cx, gw = R * 0.48f, eh = gw * 2f * cs;
+            float capY = _cy + s * R * LlGripOut * sn, farY = _cy + s * R * LlGripIn * sn, ringY = capY - s * R * LlRing * sn;
+            var capE = new RectangleF(x - gw, capY - eh / 2, gw * 2, eh);
+            var farE = new RectangleF(x - gw, farY - eh / 2, gw * 2, eh);
+            var ringE = new RectangleF(x - gw, ringY - eh / 2, gw * 2, eh);
+            float arcFar = s < 0 ? 0 : 180;   // meitat visible de l'extrem de dins (cap al sòcol)
+
+            // tija cònica fosca, del sòcol fins dins el mànec
+            float n0 = R * 0.21f, n1 = R * 0.31f, ny0 = _cy - s * R * 0.22f;   // (surt del sòcol per l'altra banda del centre)
+            var neck = new[] { new PointF(x - n0, ny0), new PointF(x + n0, ny0), new PointF(x + n1, farY), new PointF(x - n1, farY) };
+            using (var np = new GraphicsPath()) { np.AddPolygon(neck); Oh.SoftShadow(g, np, 1.3f, 1.9f, 2f, 120); }
+            var nr = RectangleF.FromLTRB(x - n1 - 0.5f, Math.Min(ny0, farY) - 0.5f, x + n1 + 0.5f, Math.Max(ny0, farY) + 0.5f);
+            using (var nb = new LinearGradientBrush(nr, Color.Black, Color.Black, 0f)
+            {
+                InterpolationColors = new ColorBlend
+                {
+                    Colors = new[] { Color.FromArgb(22, 25, 30), Color.FromArgb(92, 100, 112), Color.FromArgb(54, 60, 70), Color.FromArgb(18, 20, 24) },
+                    Positions = new[] { 0f, 0.3f, 0.6f, 1f }
+                }
+            }) g.FillPolygon(nb, neck);
+
+            // mànec: cilindre (extrem de dins + cos) amb ombra
+            using var body = new GraphicsPath(FillMode.Winding);
+            body.AddEllipse(farE);
+            body.AddRectangle(RectangleF.FromLTRB(x - gw, Math.Min(capY, farY), x + gw, Math.Max(capY, farY)));
+            using (var sh = new GraphicsPath(FillMode.Winding)) { sh.AddPath(body, false); sh.AddEllipse(capE); Oh.SoftShadow(g, sh, 1.8f, 2.6f, 2.6f, 140); }
+            var steel = new ColorBlend
+            {
+                Colors = new[] { Color.FromArgb(58, 66, 80), Color.FromArgb(206, 218, 232), Color.FromArgb(126, 138, 156), Color.FromArgb(66, 74, 88), Color.FromArgb(150, 160, 176) },
+                Positions = new[] { 0f, 0.2f, 0.48f, 0.82f, 1f }
+            };
+            var bb0 = body.GetBounds();
+            using (var bb = new LinearGradientBrush(RectangleF.Inflate(bb0, 0.5f, 0.5f), Color.Black, Color.Black, 0f) { InterpolationColors = steel }) g.FillPath(bb, body);
+            // moletejat en diamant: només els 2/3 de cap al cap; el terç del costat del coll cònic és llis
+            float kY = farY + (capY - farY) / 3f;
+            var kE = new RectangleF(x - gw, kY - eh / 2, gw * 2, eh);
+            var st = g.Save();
+            g.SetClip(body, CombineMode.Intersect);
+            using (var kz = new GraphicsPath(FillMode.Winding))
+            {
+                kz.AddEllipse(kE);
+                kz.AddRectangle(RectangleF.FromLTRB(x - gw - 1, Math.Min(kY, capY + s * eh), x + gw + 1, Math.Max(kY, capY + s * eh)));
+                g.SetClip(kz, CombineMode.Intersect);
+            }
+            using (var kd = new Pen(Color.FromArgb(105, 10, 14, 20), 0.33f))
+            using (var kl = new Pen(Color.FromArgb(55, 255, 255, 255), 0.25f))
+                for (float t = -bb0.Width - bb0.Height; t < bb0.Width + bb0.Height; t += 1.2f)
+                {
+                    g.DrawLine(kd, bb0.Left + t, bb0.Top, bb0.Left + t + bb0.Height, bb0.Bottom);
+                    g.DrawLine(kd, bb0.Left + t, bb0.Bottom, bb0.Left + t + bb0.Height, bb0.Top);
+                    g.DrawLine(kl, bb0.Left + t + 0.45f, bb0.Top, bb0.Left + t + 0.45f + bb0.Height, bb0.Bottom);
+                }
+            g.Restore(st);
+            using (var kp = new Pen(Color.FromArgb(90, 16, 18, 22), 0.35f)) g.DrawArc(kp, kE, arcFar, 180);   // vora del moletejat
+            using (var ep = new Pen(Color.FromArgb(170, 16, 18, 22), 0.5f))
+            {
+                g.DrawLine(ep, x - gw, capY, x - gw, farY);
+                g.DrawLine(ep, x + gw, capY, x + gw, farY);
+                g.DrawArc(ep, farE, arcFar, 180);
+            }
+
+            // anell llis brillant entre el moletejat i el cap
+            using (var rp = new GraphicsPath(FillMode.Winding))
+            {
+                rp.AddEllipse(ringE);
+                rp.AddRectangle(RectangleF.FromLTRB(x - gw, Math.Min(capY, ringY), x + gw, Math.Max(capY, ringY)));
+                using var rb = new LinearGradientBrush(RectangleF.Inflate(rp.GetBounds(), 0.5f, 0.5f), Color.Black, Color.Black, 0f)
+                {
+                    InterpolationColors = new ColorBlend
+                    {
+                        Colors = new[] { Color.FromArgb(80, 88, 100), Color.FromArgb(236, 240, 246), Color.FromArgb(160, 168, 180), Color.FromArgb(84, 92, 104), Color.FromArgb(190, 198, 210) },
+                        Positions = new[] { 0f, 0.22f, 0.5f, 0.82f, 1f }
+                    }
+                };
+                g.FillPath(rb, rp);
+            }
+            using (var ep = new Pen(Color.FromArgb(130, 16, 18, 22), 0.4f)) g.DrawArc(ep, ringE, arcFar, 180);
+
+            // cap pla: vora bisellada brillant, disc gris mat i anell interior
+            using (var cb = new LinearGradientBrush(RectangleF.Inflate(capE, 0.5f, 0.5f), Color.FromArgb(240, 243, 247), Color.FromArgb(108, 116, 128), 70f)) g.FillEllipse(cb, capE);
+            var disc = RectangleF.Inflate(capE, -gw * 0.16f, -eh * 0.5f * 0.16f);
+            using (var db = new LinearGradientBrush(RectangleF.Inflate(disc, 0.5f, 0.5f), Color.FromArgb(104, 104, 96), Color.FromArgb(148, 146, 134), 70f)) g.FillEllipse(db, disc);
+            using (var dp = new Pen(Color.FromArgb(160, 36, 38, 42), 0.45f)) g.DrawEllipse(dp, disc);
+            var inner = RectangleF.Inflate(disc, -disc.Width * 0.18f, -disc.Height * 0.18f);
+            using (var ip = new Pen(Color.FromArgb(110, 50, 52, 56), 0.4f)) g.DrawEllipse(ip, inner);
+            using (var hp = new Pen(Color.FromArgb(90, 255, 255, 255), 0.35f)) g.DrawArc(hp, RectangleF.Inflate(inner, 0.35f, 0.35f), 20, 120);
+            using (var ep = new Pen(Color.FromArgb(180, 16, 18, 22), 0.55f)) g.DrawEllipse(ep, capE);
             if (pst != null) g.Restore(pst);
         }
         /// <summary>Palanca estirada (PullOut): tot el que hi ha per sobre del collar es fa més gran.</summary>
@@ -3025,15 +3108,185 @@ namespace panelAIR1000
         public override void Tap(PointF p) { if (Hold) return; _hold = 0.18f; Owner.RaiseCommand(Id, "PUSH"); Changed(); }
         public override void PressStart(PointF p) { if (!Hold || _down) return; _down = true; Owner.RaiseCommand(Id, "DOWN"); }
         public override void PressEnd() { if (!Hold || !_down) return; _down = false; Owner.RaiseCommand(Id, "UP"); Changed(); }
+        /// <summary>
+        /// (Proposta Fenix) Polsador rodó com el d'AIDS PRINT / DFDR EVENT del pedestal (CALLS, RAIN RPLNT, CVR, HORN SHUT OFF…).
+        /// </summary>
+        public bool DarkKey;
         public override void Draw(Graphics g)
         {
             var o = new RectangleF(_cx - _r, _cy - _r, _r * 2, _r * 2);
+            // (el polsador AIDS PRINT / DFDR EVENT del pedestal: disc negre, anella de quatre osques, disc del mig i punt)
+            if (DarkKey) { A320OverheadControl.LtGuardedButton(g, new PointF(_cx, _cy), _r, _depth > 0.5f); return; }
+            if (Plunger) { DrawPlunger(g, o); return; }
             using (var sb = new SolidBrush(Color.FromArgb(110, 15, 25, 35))) g.FillEllipse(sb, o.X + 1.3f, o.Y + 2, o.Width, o.Height);
             using (var lg = new LinearGradientBrush(o, Color.FromArgb(70, 74, 78), Color.FromArgb(18, 20, 22), 60f)) g.FillEllipse(lg, o);
             float ir = _r * (0.66f - 0.05f * _depth);
             var i = new RectangleF(_cx - ir, _cy - ir + _depth * 0.6f, ir * 2, ir * 2);
             using (var ib = new LinearGradientBrush(i, Oh.Shade(Color.FromArgb(206, 210, 214), 1f - 0.25f * _depth), Color.FromArgb(84, 90, 96), 50f)) g.FillEllipse(ib, i);
             using (var p = new Pen(Color.FromArgb(40, 44, 48), 0.6f)) g.DrawEllipse(p, i);
+        }
+
+        /// <summary>(Proposta Fenix) CARGO SMOKE TEST: èmbol fosc dins un forat rodó, amb femella hexagonal, vist de dalt.</summary>
+        public bool Plunger;
+        void DrawPlunger(Graphics g, RectangleF o)
+        {
+            // llavi del forat (fosc a dalt, clar a baix) i forat negre
+            Oh.SoftShadowEllipse(g, RectangleF.Inflate(o, 0.5f, 0.5f), 0.4f, -0.6f, 2.4f, 90);
+            using (var lb = new LinearGradientBrush(RectangleF.Inflate(o, 0.5f, 0.5f), Color.FromArgb(28, 32, 38), Color.FromArgb(150, 160, 170), 90f)) g.FillEllipse(lb, o);
+            var hole = RectangleF.Inflate(o, -_r * 0.1f, -_r * 0.1f);
+            using (var hb = new LinearGradientBrush(RectangleF.Inflate(hole, 0.5f, 0.5f), Color.FromArgb(4, 4, 6), Color.FromArgb(30, 31, 34), 90f)) g.FillEllipse(hb, hole);
+            // femella hexagonal
+            float hr = _r * 0.66f;
+            var hex = new PointF[6];
+            for (int k = 0; k < 6; k++) { float a = (k * 60f + 30f) * MathF.PI / 180f; hex[k] = new PointF(_cx + hr * MathF.Cos(a), _cy + hr * MathF.Sin(a)); }
+            using (var hp = new GraphicsPath()) { hp.AddPolygon(hex); Oh.SoftShadow(g, hp, 0.8f, 1.2f, 1.6f, 140); }
+            using (var nb = new LinearGradientBrush(new RectangleF(_cx - hr - 0.5f, _cy - hr - 0.5f, hr * 2 + 1, hr * 2 + 1), Color.FromArgb(92, 94, 98), Color.FromArgb(26, 28, 32), 65f)) g.FillPolygon(nb, hex);
+            using (var ep = new Pen(Color.FromArgb(200, 10, 11, 13), 0.5f)) g.DrawPolygon(ep, hex);
+            using (var lp = new Pen(Color.FromArgb(70, 255, 255, 255), 0.4f)) { g.DrawLine(lp, hex[3], hex[4]); g.DrawLine(lp, hex[4], hex[5]); }
+            // casquet clar del peu de l'èmbol
+            float pr = _r * (0.47f - 0.03f * _depth);
+            var bush = new RectangleF(_cx - pr * 1.12f, _cy - pr * 1.12f, pr * 2.24f, pr * 2.24f);
+            using (var bb = new LinearGradientBrush(RectangleF.Inflate(bush, 0.5f, 0.5f), Color.FromArgb(150, 154, 160), Color.FromArgb(46, 48, 52), 60f)) g.FillEllipse(bb, bush);
+            using (var be = new Pen(Color.FromArgb(200, 12, 13, 15), 0.45f)) g.DrawEllipse(be, bush);
+            // èmbol amb la petita inclinació avall de la resta d'interruptors en repòs (com la mostra 2): el cap una mica
+            // més avall i, per sobre, un pèl del cos cilíndric; en prémer-lo el cap torna cap al centre
+            float d = _r * 0.16f * (1f - 0.7f * _depth);
+            var cap = new RectangleF(_cx - pr, _cy - pr + d, pr * 2, pr * 2);
+            float bw = pr * 0.9f;
+            using (var body = new GraphicsPath(FillMode.Winding))
+            {
+                body.AddEllipse(_cx - bw, _cy - bw, bw * 2, bw * 2);
+                body.AddRectangle(RectangleF.FromLTRB(_cx - bw, _cy, _cx + bw, _cy + d));
+                Oh.SoftShadow(g, body, 0.8f, 1.2f, 1.4f, 120);
+                using var cyb = new LinearGradientBrush(new RectangleF(_cx - bw - 0.5f, _cy - bw, bw * 2 + 1, bw * 2 + d), Color.Black, Color.Black, 0f)
+                {
+                    InterpolationColors = new ColorBlend
+                    {
+                        Colors = new[] { Color.FromArgb(14, 15, 17), Color.FromArgb(104, 106, 112), Color.FromArgb(46, 48, 52), Color.FromArgb(16, 17, 19) },
+                        Positions = new[] { 0f, 0.32f, 0.62f, 1f }
+                    }
+                };
+                g.FillPath(cyb, body);
+            }
+            Oh.SoftShadowEllipse(g, cap, 1.0f, 1.5f, 1.8f, 150 - (int)(80 * _depth));
+            using (var cb = new LinearGradientBrush(RectangleF.Inflate(cap, 0.5f, 0.5f), Oh.Shade(Color.FromArgb(124, 126, 130), 1f - 0.25f * _depth), Color.FromArgb(36, 38, 42), 60f)) g.FillEllipse(cb, cap);
+            var top = RectangleF.Inflate(cap, -pr * 0.2f, -pr * 0.2f);
+            using (var tb = new LinearGradientBrush(RectangleF.Inflate(top, 0.5f, 0.5f), Color.FromArgb(70, 72, 76), Color.FromArgb(96, 98, 102), 60f)) g.FillEllipse(tb, top);
+            using (var tp = new Pen(Color.FromArgb(120, 20, 22, 25), 0.4f)) g.DrawEllipse(tp, top);
+            using (var sp = new Pen(Color.FromArgb(80, 255, 255, 255), 0.4f)) g.DrawArc(sp, RectangleF.Inflate(cap, -0.4f, -0.4f), 200, 110);
+            using (var ep = new Pen(Color.FromArgb(200, 14, 15, 18), 0.5f)) g.DrawEllipse(ep, cap);
+        }
+    }
+
+    /// <summary>
+    /// (Proposta Fenix) Tapa vermella de costat dels interruptors AGENT de CARGO SMOKE: forat fosc en "D" i planxa vermella
+    /// amb una osca en "U" al voltant del sòcol de la palanca, oberta cap al centre del panell; pius de la frontissa a fora.
+    /// Side = -1: la tapa a l'esquerra (FWD); +1: a la dreta (AFT). (cx, cy) = pivot de la palanca.
+    /// </summary>
+    internal sealed class OhAgentGuard : OhSilk
+    {
+        readonly float _cx, _cy, _side;
+        public OhAgentGuard(float cx, float cy, float side) { _cx = cx; _cy = cy; _side = side; Bounds = new RectangleF(cx - 42, cy - 27, 84, 54); }
+        /// <summary>Tapa oberta: girada cap enfora, dreta sobre la frontissa (es veu el cantell vermell, els esquadres i l'eix negre).</summary>
+        public bool Open;
+        /// <summary>Només per a l'eina de renderitzar (pàgina de proposta): totes les tapes obertes.</summary>
+        public static bool ShowOpen;
+        public override void Draw(Graphics g)
+        {
+            var st = g.Save();
+            if (_side > 0) using (var m = new Matrix(-1, 0, 0, 1, 2 * _cx, 0)) g.MultiplyTransform(m);
+            float x = _cx, y = _cy;
+            // forat fosc en "D" (recte a fora, rodó cap al centre)
+            using (var rp = new GraphicsPath(FillMode.Winding))
+            {
+                rp.AddRectangle(RectangleF.FromLTRB(x - 31, y - 21.5f, x + 2.5f, y + 21.5f));
+                rp.AddEllipse(x + 2.5f - 21.5f, y - 21.5f, 43, 43);
+                using (var ob = new Pen(Color.FromArgb(150, 165, 175, 186), 1.4f)) g.DrawPath(ob, rp);   // llavi clar
+                using (var rb = new LinearGradientBrush(new RectangleF(x - 32, y - 23, 58, 46), Color.FromArgb(4, 4, 6), Color.FromArgb(34, 36, 40), 90f)) g.FillPath(rb, rp);
+            }
+            if (Open || ShowOpen) { DrawOpen(g, x, y); g.Restore(st); return; }
+            // planxa vermella amb l'osca en "U"
+            using var p = new GraphicsPath();
+            p.StartFigure();
+            p.AddLine(x + 12, y - 12.5f, x + 12, y - 17.5f);
+            p.AddArc(x + 7, y - 20, 5, 5, 0, -90);
+            p.AddLine(x + 9.5f, y - 20, x - 27.5f, y - 20);
+            p.AddArc(x - 30, y - 20, 5, 5, 270, -90);
+            p.AddLine(x - 30, y - 17.5f, x - 30, y + 17.5f);
+            p.AddArc(x - 30, y + 15, 5, 5, 180, -90);
+            p.AddLine(x - 27.5f, y + 20, x + 9.5f, y + 20);
+            p.AddArc(x + 7, y + 15, 5, 5, 90, -90);
+            p.AddLine(x + 12, y + 17.5f, x + 12, y + 12.5f);
+            p.AddLine(x + 12, y + 12.5f, x, y + 12.5f);
+            p.AddArc(x - 12.5f, y - 12.5f, 25, 25, 90, 180);
+            p.AddLine(x, y - 12.5f, x + 12, y - 12.5f);
+            p.CloseFigure();
+            Oh.SoftShadow(g, p, 1.4f, 2.0f, 2.4f, 150);
+            using (var pb = new LinearGradientBrush(new RectangleF(x - 31, y - 21, 44, 42), Color.FromArgb(226, 56, 46), Color.FromArgb(150, 26, 22), 90f)) g.FillPath(pb, p);
+            Oh.Grain(g, p);
+            using (var hp = new Pen(Color.FromArgb(120, 255, 170, 160), 0.6f)) g.DrawLine(hp, x - 27, y - 19.4f, x + 9, y - 19.4f);
+            using (var ep = new Pen(Color.FromArgb(200, 70, 10, 8), 0.6f)) g.DrawPath(ep, p);
+            // pius de la frontissa, a dalt i a baix de la banda de fora
+            foreach (float py in new[] { y - 23f, y + 20f })
+            {
+                var pin = new RectangleF(x - 27, py, 9, 3);
+                using (var b = new LinearGradientBrush(RectangleF.Inflate(pin, 0.5f, 0.5f), Color.FromArgb(214, 218, 222), Color.FromArgb(88, 92, 98), 90f)) g.FillRectangle(b, pin);
+                using var e = new Pen(Color.FromArgb(170, 20, 22, 25), 0.4f); g.DrawRectangle(e, pin.X, pin.Y, pin.Width, pin.Height);
+            }
+            g.Restore(st);
+        }
+
+        /// <summary>
+        /// Tapa oberta (captura del Fenix): la femella hexagonal del peu de la palanca queda a la vista; a fora, la tapa dreta
+        /// (cantell vermell), els dos esquadres vermells de la frontissa amb el seu cargol i l'eix negre entre ells.
+        /// </summary>
+        void DrawOpen(Graphics g, float x, float y)
+        {
+            // femella hexagonal fosca al voltant del sòcol de la palanca
+            float hr = 15f;
+            var hex = new PointF[6];
+            for (int k = 0; k < 6; k++) { float a = k * 60f * MathF.PI / 180f; hex[k] = new PointF(x + hr * MathF.Cos(a), y + hr * MathF.Sin(a)); }
+            using (var hp = new GraphicsPath()) { hp.AddPolygon(hex); Oh.SoftShadow(g, hp, 0.8f, 1.2f, 1.8f, 140); }
+            using (var nb = new LinearGradientBrush(new RectangleF(x - hr - 0.5f, y - hr - 0.5f, hr * 2 + 1, hr * 2 + 1), Color.FromArgb(70, 72, 70), Color.FromArgb(24, 25, 26), 65f)) g.FillPolygon(nb, hex);
+            using (var ep = new Pen(Color.FromArgb(200, 8, 9, 10), 0.5f)) g.DrawPolygon(ep, hex);
+            using (var lp = new Pen(Color.FromArgb(60, 255, 255, 255), 0.4f)) { g.DrawLine(lp, hex[3], hex[4]); g.DrawLine(lp, hex[4], hex[5]); }
+
+            // eix negre de la frontissa (cilindre vertical)
+            var rod = RectangleF.FromLTRB(x - 27, y - 17.5f, x - 21, y + 17.5f);
+            using (var rp = Oh.RoundRect(rod, 2.5f))
+            {
+                Oh.SoftShadow(g, rp, 1.2f, 1.6f, 2f, 150);
+                using var rb = new LinearGradientBrush(RectangleF.Inflate(rod, 0.5f, 0.5f), Color.Black, Color.Black, 0f)
+                {
+                    InterpolationColors = new ColorBlend
+                    {
+                        Colors = new[] { Color.FromArgb(8, 8, 10), Color.FromArgb(84, 86, 92), Color.FromArgb(34, 35, 38), Color.FromArgb(10, 10, 12) },
+                        Positions = new[] { 0f, 0.32f, 0.62f, 1f }
+                    }
+                };
+                g.FillPath(rb, rp);
+            }
+            // esquadres vermells de la frontissa (a dalt i a baix) amb el cargol
+            foreach (float ty in new[] { y - 23f, y + 17.5f })
+            {
+                var tab = RectangleF.FromLTRB(x - 34, ty, x - 15, ty + 5.5f);
+                using var tp = Oh.RoundRect(tab, 1.2f);
+                Oh.SoftShadow(g, tp, 1.0f, 1.4f, 1.8f, 150);
+                using (var tb = new LinearGradientBrush(RectangleF.Inflate(tab, 0.5f, 0.5f), Color.FromArgb(226, 56, 46), Color.FromArgb(150, 26, 22), 90f)) g.FillPath(tb, tp);
+                using (var te = new Pen(Color.FromArgb(200, 70, 10, 8), 0.5f)) g.DrawPath(te, tp);
+                var sc = new RectangleF(x - 20.8f, ty + 1.15f, 3.2f, 3.2f);
+                using (var sb = new LinearGradientBrush(RectangleF.Inflate(sc, 0.3f, 0.3f), Color.FromArgb(230, 232, 236), Color.FromArgb(96, 100, 106), 60f)) g.FillEllipse(sb, sc);
+                using (var se = new Pen(Color.FromArgb(180, 20, 22, 25), 0.35f)) { g.DrawEllipse(se, sc); g.DrawLine(se, sc.X + 0.5f, sc.Y + sc.Height / 2, sc.Right - 0.5f, sc.Y + sc.Height / 2); }
+            }
+            // tapa dreta: el cantell vermell a fora, PER SOBRE dels esquadres de la frontissa, amb ombra cap al forat
+            var edge = RectangleF.FromLTRB(x - 38, y - 24, x - 31, y + 24);
+            using (var epth = Oh.RoundRect(edge, 1.5f))
+            {
+                Oh.SoftShadow(g, epth, 2.0f, 1.2f, 2.6f, 170);
+                using (var eb = new LinearGradientBrush(RectangleF.Inflate(edge, 0.5f, 0.5f), Color.FromArgb(236, 64, 52), Color.FromArgb(132, 20, 18), 0f)) g.FillPath(eb, epth);
+                Oh.Grain(g, epth);
+                using var ep = new Pen(Color.FromArgb(200, 70, 10, 8), 0.6f); g.DrawPath(ep, epth);
+            }
         }
     }
 
@@ -7370,6 +7623,8 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
         OhToggle TogS(string id, float cx, float cy, int n, int index, ToggleStyle style, float size) =>
             Add(new OhToggle(id, cx, cy, n, index, style, size));
         OhRoundButton Round(string id, float cx, float cy, float r) => Add(new OhRoundButton(id, cx, cy, r));
+        /// <summary>Polsador rodó de l'overhead de baix (Fenix: tecla rodona fosca dins el forat, com les del pedestal).</summary>
+        OhRoundButton RoundF(string id, float cx, float cy, float r) => Add(new OhRoundButton(id, cx, cy, r) { DarkKey = FenixOvhd });
         OhSeg7 Seg(string id, float x, float y, float w, float h, string text, int cells, string suffix = "") =>
             Add(new OhSeg7(id, new RectangleF(x, y, w, h), text, cells, suffix));
         OhKey Key(string id, float x, float y, float w, float h, string label) => Add(new OhKey(id, new RectangleF(x, y, w, h), label));
@@ -7475,7 +7730,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                                   new PointF[] { new(32.9f, 582), new(301.1f, 582), new(32.9f, 1078), new(301.1f, 1228) }, true, 1.5f, 2.5f));
             L("COMMAND", 131, 573, 6f); L("EVAC", 195, 573, 9f); L("HORN SHUT OFF", 195, 586, 5.5f); L("CAPT & PURS", 262, 581, 6f);
             GrayGuard("EVAC_COMMAND", 131, 586, "EVAC", "ON", 44, 42);
-            Round("EVAC_HORN_SHUTOFF", 195, 612, 13);
+            RoundF("EVAC_HORN_SHUTOFF", 195, 612, 13);
             Tog("EVAC_CAPT_PURS", 262, 609, 2, 0, false, 10);
             L("CAPT", 262, 638, 6f);
 
@@ -7504,8 +7759,8 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             L("GND CTL", 133, 848); L("CVR ERASE", 196, 848); L("CVR TEST", 260, 848);
             PB("RCDR_GND_CTL", 133, 857, "••", "ON");
             VT("AUTO", 166, 877, 5.5f);
-            Round("RCDR_CVR_ERASE", 196, 878, 13);
-            Round("RCDR_CVR_TEST", 260, 878, 13);
+            RoundF("RCDR_CVR_ERASE", 196, 878, 13);
+            RoundF("RCDR_CVR_TEST", 260, 878, 13);
 
             Title("OXYGEN", 196, 910, FenixOvhd ? 44 : 96, 298);
             if (FenixOvhd)
@@ -7530,17 +7785,20 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
 
             Title("CALLS", 167, 1004, 44, 298);
             L("MECH", 70, 1020); L("FWD", 165, 1020); L("AFT", 214, 1020); L("EMER", 266, 1011);
-            Round("CALLS_MECH", 70, 1047, 15);
-            if (FenixOvhd) { L("ALL", 117, 1020); Round("CALLS_ALL", 117, 1047, 15); }   // (Fenix: MECH, ALL, FWD, AFT, EMER)
-            Round("CALLS_FWD", 165, 1047, 15);
-            Round("CALLS_AFT", 214, 1047, 15);
+            RoundF("CALLS_MECH", 70, 1047, 15);
+            if (FenixOvhd) { L("ALL", 117, 1020); RoundF("CALLS_ALL", 117, 1047, 15); }   // (Fenix: MECH, ALL, FWD, AFT, EMER)
+            RoundF("CALLS_FWD", 165, 1047, 15);
+            RoundF("CALLS_AFT", 214, 1047, 15);
             GrayGuard("CALLS_EMER", 266, 1022, "CALL", "ON", 42, 42);
 
+            if (FenixOvhd) WLn(52, 1069, 298, 1069);   // (Fenix: ratlla blanca damunt de RAIN RPLNT i WIPER)
             L("RAIN RPLNT", 130, 1084);
-            Round("RAIN_RPLNT_1", 130, 1111, 13);
+            RoundF("RAIN_RPLNT_1", 130, 1111, 13);
             L("WIPER", 232, 1082, 7f); L("OFF", 232, 1093, 6f);
-            float[] wip = { -15, 45, 105 };
+            // (Fenix: OFF a les 12, SLOW i FAST més avall, amb arc i fletxes de OFF a SLOW i de SLOW a FAST)
+            float[] wip = FenixOvhd ? new float[] { 0, 62, 120 } : new float[] { -15, 45, 105 };
             _silk.Add(new OhDial(232, 1134, 24.5f, wip, null, 5f));
+            if (FenixOvhd) { _silk.Add(new OhArrowArc(232, 1134, 26.5f, 4, 58) { Thick = 0.7f }); _silk.Add(new OhArrowArc(232, 1134, 26.5f, 66, 116) { Thick = 0.7f }); }
             Knob("WIPER_1", 232, 1134, 22, 0, wip);
             L("SLOW", 274, 1113, 6f); L("FAST", 272, 1163, 6f);
         }
@@ -8583,7 +8841,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                                   new PointF[] { new(952.9f, 570), new(1219.1f, 570), new(1219.1f, 1078), new(952.9f, 1228) }, true, 1.5f, 2.5f));
             // (Fenix: CARGO HEAT, només la meitat dreta: HOT AIR, AFT ISOL VALVE i el pom AFT)
             L(FenixOvhd ? "CARGO HEAT" : "CARGO VENT", 1086, 566, 10f);
-            WLn(1066, 578, 1066, 724);
+            if (FenixOvhd) WLn(1086, 578, 1086, 730); else WLn(1066, 578, 1066, 724);   // (Fenix: separador al mig, fins a la ratlla de CARGO SMOKE)
             if (!FenixOvhd)
             {
                 L("AFT ISOL VALVE", 1008, 581, 5f);
@@ -8600,11 +8858,12 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             TempKnob("CARGO_TEMP_2", 1148, 690);
             L("COLD", 1120, 719, 5.5f); L("HOT", 1178, 719, 5.5f);
 
+            if (FenixOvhd) { BuildFenixRightLower(); return; }
             Title("CARGO SMOKE", 1086, 738, 952, 1220);
             L("FWD", 990, 749); L("AFT", 1180, 749); L("TEST", 1086, 756, 5f);
             PB("CARGO_SMOKE_FWD", 990, 757, "SMOKE", "••");
             PB("CARGO_SMOKE_AFT", 1180, 757, "SMOKE", "••");
-            Round("CARGO_SMOKE_TEST", 1086, 774, 11).OnChange = _ => FlashTest(2.5f, "CARGO_SMOKE_FWD", "CARGO_SMOKE_AFT", "CARGO_DISCH_1", "CARGO_DISCH_2");
+            RoundF("CARGO_SMOKE_TEST", 1086, 774, 11).OnChange = _ => FlashTest(2.5f, "CARGO_SMOKE_FWD", "CARGO_SMOKE_AFT", "CARGO_DISCH_1", "CARGO_DISCH_2");
             PB("CARGO_DISCH_1", 1086, 800, "DISCH", "AGENT2");
             PB("CARGO_DISCH_2", 1086, 852, "DISCH", "DISCH2");
             L("AGENT 1", 1040, 862, 5.5f); L("AGENT 2", 1040, 884, 5.5f);
@@ -8628,13 +8887,69 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             GrayGuard("ENG_MAN_START1", 990, 1021, "••", "ON", 42, 40);
             GrayGuard("ENG_MAN_START2", 1048, 1021, "••", "ON", 42, 40);
 
+            if (FenixOvhd) WLn(960, 1070, 1192, 1070);   // (Fenix: ratlla blanca damunt de WIPER i RAIN RPLNT)
             L("WIPER", 1028, 1082, 7f); L("OFF", 1028, 1093, 6f);
-            float[] wip = { -15, 45, 105 };
+            // (Fenix: OFF a les 12, SLOW i FAST més avall, amb arc i fletxes de OFF a SLOW i de SLOW a FAST)
+            float[] wip = FenixOvhd ? new float[] { 0, 62, 120 } : new float[] { -15, 45, 105 };
             _silk.Add(new OhDial(1028, 1134, 24.5f, wip, null, 5f));
+            if (FenixOvhd) { _silk.Add(new OhArrowArc(1028, 1134, 26.5f, 4, 58) { Thick = 0.7f }); _silk.Add(new OhArrowArc(1028, 1134, 26.5f, 66, 116) { Thick = 0.7f }); }
             Knob("WIPER_2", 1028, 1134, 22, 0, wip);
             L("SLOW", 1070, 1113, 6f); L("FAST", 1068, 1163, 6f);
             L("RAIN RPLNT", 1124, 1084);
-            Round("RAIN_RPLNT_2", 1124, 1111, 13);
+            RoundF("RAIN_RPLNT_2", 1124, 1111, 13);
+        }
+
+        /// <summary>
+        /// (Proposta Fenix, captura de Pere 2026-12-05) Columna dreta de CARGO SMOKE fins a baix: ratlla sencera per sobre de
+        /// cada títol (títol gran sense ratlles), TEST d'èmbol, interruptors AGENT amb tapa vermella de costat, sense AUTO a
+        /// VENTILATION, ENG centrat sobre el separador, MAN START amb claudàtors, i WIPER / RAIN RPLNT amb rètols grans.
+        /// </summary>
+        void BuildFenixRightLower()
+        {
+            WLn(953, 730, 1220, 730);
+            FenixTitle("CARGO SMOKE", 1086, 740);
+            L("FWD", 1006, 753, 7.5f); L("TEST", 1086, 753, 7.5f); L("AFT", 1166, 753, 7.5f);
+            PB("CARGO_SMOKE_FWD", 1006, 760, "SMOKE", "••");
+            PB("CARGO_SMOKE_AFT", 1166, 760, "SMOKE", "••");
+            Add(new OhRoundButton("CARGO_SMOKE_TEST", 1086, 779, 17) { Plunger = true })
+                .OnChange = _ => FlashTest(2.5f, "CARGO_SMOKE_FWD", "CARGO_SMOKE_AFT", "CARGO_DISCH_1", "CARGO_DISCH_2");
+            PB("CARGO_DISCH_1", 1086, 808.5f, "DISCH", "AGENT2");
+            PB("CARGO_DISCH_2", 1086, 863, "DISCH 1", "DISCH 2");   // (captura del Fenix encesa)
+            L("AGENT1", 1043, 872, 7f); L("AGENT2", 1043, 895, 7f);
+            L("AGENT1", 1129, 872, 7f); L("AGENT2", 1129, 895, 7f);
+            _silk.Add(new OhAgentGuard(1004, 882, -1));
+            _silk.Add(new OhAgentGuard(1168, 882, 1));
+            TogS("CARGO_AGENT_FWD", 1004, 882, 3, 1, ToggleStyle.Metal, 10f);
+            TogS("CARGO_AGENT_AFT", 1168, 882, 3, 1, ToggleStyle.Metal, 10f);
+
+            WLn(953, 907, 1220, 907);
+            FenixTitle("VENTILATION", 1086, 917);
+            FenixScrew(1019, 921);
+            L("BLOWER", 991, 926, 7f); L("EXTRACT", 1048, 926, 7f); L("CAB FANS", 1175, 926, 7f);
+            PB("VENT_BLOWER", 991, 934, "FAULT", "OVRD");
+            PB("VENT_EXTRACT", 1048, 934, "FAULT", "OVRD");
+            PB("VENT_CAB_FANS", 1175, 934, "••", "OFF");
+            WLn(1150, 919, 1150, 978);
+
+            WLn(953, 984, 1220, 984);
+            FenixTitle("ENG", 1086, 993);
+            L("MAN START", 1016, 1002, 6.5f);
+            WLn(969, 1006, 969, 1002, 990, 1002); WLn(1042, 1002, 1063, 1002, 1063, 1006);
+            L("1", 990, 1010, 6.5f); L("2", 1047, 1010, 6.5f);
+            GrayGuard("ENG_MAN_START1", 990, 1018, "••", "ON", 42, 44);
+            GrayGuard("ENG_MAN_START2", 1047, 1018, "••", "ON", 42, 44);
+            WLn(1086, 1000, 1086, 1070);
+
+            WLn(960, 1070, 1192, 1070);
+            L("WIPER", 1020, 1081, 9.5f); L("OFF", 1020, 1093, 6.5f);
+            float[] wip = { 0, 62, 120 };
+            _silk.Add(new OhDial(1020, 1130, 25.5f, wip, null, 5f));
+            _silk.Add(new OhArrowArc(1020, 1130, 27.6f, 4, 58) { Thick = 0.7f });
+            _silk.Add(new OhArrowArc(1020, 1130, 27.6f, 66, 116) { Thick = 0.7f });
+            Knob("WIPER_2", 1020, 1130, 23, 0, wip);
+            L("SLOW", 1062, 1112, 6.5f); L("FAST", 1062, 1149, 6.5f);
+            L("RAIN RPLNT", 1112, 1083, 9.5f);
+            RoundF("RAIN_RPLNT_2", 1112, 1117, 15);
         }
     }
 }
