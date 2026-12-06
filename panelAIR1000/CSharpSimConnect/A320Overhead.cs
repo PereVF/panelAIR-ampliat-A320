@@ -1633,6 +1633,20 @@ namespace panelAIR1000
         }
     }
 
+    /// <summary>(Fenix, Pere 2026-12-06) rètol ON BAT de l'ADIRS: només el text ambre quan s'encén (llum o TEST).</summary>
+    internal sealed class OhLitText : OhElement, IOhTestable
+    {
+        public string Text; public Color Col; public float Level; public bool Test { get; set; }
+        public OhLitText(string id, RectangleF r, string text, Color col) { Id = id; Bounds = r; Text = text; Col = col; }
+        public override bool HitTest(PointF p) => false;
+        public override IEnumerable<RectangleF> HitAreas { get { yield break; } }
+        public override void Draw(Graphics g)
+        {
+            float lv = Owner.Level(Level, Test);
+            if (lv > 0.02f) Oh.Legend(g, Bounds, Text, Col, lv, false, false);
+        }
+    }
+
     internal sealed class OhDarkWindow : OhSilk
     {
         readonly RectangleF _r;
@@ -1926,12 +1940,17 @@ namespace panelAIR1000
             using (var rp = Oh.RoundRect(well, 2.2f))
             using (var hb = new LinearGradientBrush(RectangleF.Inflate(well, 0.5f, 0.5f), Color.FromArgb(150, 225, 230, 235), Color.FromArgb(60, 200, 205, 210), 90f))
             using (var pe = new Pen(hb, 0.6f)) g.DrawPath(pe, rp);
-            // separador i llegendes: mida i lloc fixos (els de la tecla fora)
+            // separador i llegendes: els de la tecla fora, encongits en la mateixa proporció que la tecla quan s'enfonsa
+            // (Pere 2026-12-06: un petit canvi, proporcional al marc negre)
             var fr = RectangleF.Inflate(r, -3.3f, -3.3f);
-            float fh = fr.Height / 2f, cy = fr.Y + fh;
-            using (var sep = new Pen(Color.FromArgb(70, 0, 0, 0), 0.6f)) g.DrawLine(sep, f.X + 2, cy, f.Right - 2, cy);
+            float fh = fr.Height / 2f, cy = fr.Y + fh, fcx = fr.X + fr.Width / 2f;
+            float k = f.Height / fr.Height;
+            var lst = g.Save();
+            g.TranslateTransform(fcx, cy); g.ScaleTransform(k, k); g.TranslateTransform(-fcx, -cy);
+            using (var sep = new Pen(Color.FromArgb(70, 0, 0, 0), 0.6f)) g.DrawLine(sep, fr.X + 2, cy, fr.Right - 2, cy);
             Oh.Legend(g, new RectangleF(fr.X, fr.Y, fr.Width, fh), Upper, UpperColor, Owner.Level(UpperLevel, Test), false, false);
             Oh.Legend(g, new RectangleF(fr.X, cy, fr.Width, fh), Lower, LowerColor, Owner.Level(LowerLevel, Test), Oh.Boxed(Lower), false);
+            g.Restore(lst);
         }
     }
 
@@ -1944,58 +1963,95 @@ namespace panelAIR1000
         float _depth;
         public OhFireButton(string id, RectangleF r) { Id = id; Bounds = r; }
         public override int State => In ? 1 : 0;
-        public override bool Animating => Math.Abs(_depth - (In ? 1 : 0)) > 0.001f;
-        public override void Tick(float dt) => _depth = Approach(_depth, In ? 1 : 0, dt * 10f);
+        // (Fenix, Pere 2026-12-06) en prémer s'enfonsa una mica (−0,5) i després surt del forat (estirat = +1) o torna a
+        // repòs (0); el polsador queda enfonsat fins que l'avió confirma el canvi
+        float _hold, _held; bool _holdFrom;
+        float Target => _hold > 0 ? (Fenix ? -0.5f : 1f) : (In ? 1f : 0f);
+        public override bool Animating => Math.Abs(_depth - Target) > 0.001f || _hold > 0;
+        public override RectangleF DirtyBounds => RectangleF.Inflate(Bounds, 10, 10);
+        public override void Tick(float dt)
+        {
+            if (_hold > 0)
+            {
+                _held += dt; _hold = Math.Max(0, _hold - dt);
+                if (In != _holdFrom && _held >= 0.18f) _hold = 0;   // (es veu l'enfonsat abans de sortir / tornar)
+            }
+            _depth = Approach(_depth, Target, dt * (Fenix ? 7f : 10f));
+        }
         /// <summary>Amb simulador (Fenix), el toc només envia l'ordre: el polsador canvia quan l'avió ho confirma (regla d'or).</summary>
         public bool SimConfirmed;
         public override void Tap(PointF p)
         {
             Owner.RaiseCommand(Id, "PUSH");
-            if (SimConfirmed && Owner.SimDriven) return;
+            if (Fenix) { _hold = 1.2f; _held = 0; _holdFrom = In; }
+            if (SimConfirmed && Owner.SimDriven) { Changed(); return; }
             In = !In; Changed();
         }
         /// <summary>Estat llegit del simulador (1 = estirat / disparat).</summary>
         public bool SetIndex(int index) { bool v = index == 1; if (In == v) return false; In = v; return true; }
 
-        /// <summary>(Proposta Fenix) placa vermella fosca amb FIRE / PUSH gravats i dos cargols, sense marc gris.</summary>
+        /// <summary>(Proposta Fenix) placa vermella fosca amb FIRE / PUSH i dos cargols, sense marc gris.</summary>
         public bool Fenix;
         void DrawFenix(Graphics g)
         {
             float lvl = Owner.Level(Lit, Test);
-            var r = RectangleF.Inflate(Bounds, -0.8f * _depth, -0.8f * _depth);
-            r.Offset(0, _depth);
-            using (var sp = Oh.RoundRect(new RectangleF(r.X + 1.2f, r.Y + 1.8f, r.Width, r.Height), 3f))
-            using (var sb = new SolidBrush(Color.FromArgb(130, 10, 8, 8))) g.FillPath(sb, sp);
+            float up = Math.Max(0, _depth), dn = Math.Max(0, -_depth);
+            // forat de la planxa (mida de repòs): es veu quan el polsador és enfonsat
+            using (var hp = Oh.RoundRect(RectangleF.Inflate(Bounds, 0.6f, 0.6f), 3.4f))
+            using (var hb = new SolidBrush(Color.FromArgb(8, 6, 6))) g.FillPath(hb, hp);
+            // estirat: més gran (cap a l'observador) i amb ombra al voltant; enfonsat: més petit
+            float k = 1f + 0.10f * up - 0.06f * dn;
+            var b = Bounds; float cxB = b.X + b.Width / 2, cyB = b.Y + b.Height / 2;
+            var r = new RectangleF(cxB - b.Width * k / 2, cyB - b.Height * k / 2, b.Width * k, b.Height * k);
+            using (var sp = Oh.RoundRect(r, 3f)) Oh.SoftShadow(g, sp, 0.8f + 2.2f * up, 1.2f + 2.4f * up, 1.6f + 3.4f * up, (int)(120 + 90 * up));
+            // halo vermell al voltant quan és encès
+            if (lvl > 0.02f)
+                for (int i = 4; i >= 1; i--)
+                    using (var gp = Oh.RoundRect(RectangleF.Inflate(r, i * 1.4f, i * 1.4f), 3f + i))
+                    using (var gb = new SolidBrush(Color.FromArgb((int)(22 * lvl), 255, 60, 40))) g.FillPath(gb, gp);
             using (var fp = Oh.RoundRect(r, 3f))
             {
-                using (var fb = new LinearGradientBrush(RectangleF.Inflate(r, 0.5f, 0.5f), Oh.Lerp(Color.FromArgb(122, 28, 24), Color.FromArgb(255, 80, 50), lvl),
-                                                          Oh.Lerp(Color.FromArgb(72, 12, 10), Color.FromArgb(210, 24, 12), lvl), 90f))
-                    g.FillPath(fb, fp);
-                Oh.Grain(g, fp);
+                var top = Oh.Lerp(Color.FromArgb(122, 28, 24), Color.FromArgb(255, 92, 84), lvl);
+                var bot = Oh.Lerp(Color.FromArgb(72, 12, 10), Color.FromArgb(232, 40, 34), lvl);
+                using (var fb = new LinearGradientBrush(RectangleF.Inflate(r, 0.5f, 0.5f), top, bot, 90f)) g.FillPath(fb, fp);
+                // encès: sis bombetes que es veuen a través del vidre (com al Fenix)
+                if (lvl > 0.02f)
+                {
+                    var st = g.Save(); g.SetClip(fp, CombineMode.Intersect);
+                    float br = r.Height * 0.26f;
+                    foreach (float fx in new[] { 0.2f, 0.5f, 0.8f })
+                        foreach (float fy in new[] { 0.3f, 0.72f })
+                        {
+                            float bx = r.X + r.Width * fx, by = r.Y + r.Height * fy;
+                            using var ep = new GraphicsPath(); ep.AddEllipse(bx - br, by - br, br * 2, br * 2);
+                            using var pb = new PathGradientBrush(ep) { CenterColor = Color.FromArgb((int)(235 * lvl), 255, 236, 170), SurroundColors = new[] { Color.FromArgb(0, 255, 120, 90) } };
+                            g.FillPath(pb, ep);
+                        }
+                    g.Restore(st);
+                }
+                if (lvl < 0.98f) Oh.Grain(g, fp);
                 using (var hp = new Pen(Color.FromArgb(80, 255, 170, 160), 0.6f)) g.DrawLine(hp, r.X + 3, r.Y + 0.8f, r.Right - 3, r.Y + 0.8f);
                 using var pe = new Pen(Color.FromArgb(200, 30, 6, 4), 0.7f); g.DrawPath(pe, fp);
             }
-            // rètols gravats: fosc, amb la vora de sota clara (encès: es tornen clars)
-            var dark = Oh.Lerp(Color.FromArgb(64, 12, 10), Color.FromArgb(255, 236, 220), lvl);
-            var lite = Color.FromArgb((int)(110 * (1 - lvl)), 210, 96, 84);
+            // rètols: blancs apagat (Pere 2026-12-06); encès, foscos sobre la llum (com al Fenix)
+            var txt = Oh.Lerp(Color.FromArgb(232, 230, 226), Color.FromArgb(80, 14, 10), lvl);
             float cx = r.X + r.Width / 2;
             foreach (var (t, fy, fs) in new[] { ("FIRE", 0.42f, 0.42f), ("PUSH", 0.80f, 0.16f) })
             {
-                Oh.Text(g, t, cx, r.Y + r.Height * fy + 0.5f, r.Height * fs, lite);
-                Oh.Text(g, t, cx, r.Y + r.Height * fy, r.Height * fs, dark);
+                if (lvl < 0.5f) Oh.Text(g, t, cx + 0.3f, r.Y + r.Height * fy + 0.5f, r.Height * fs, Color.FromArgb((int)(120 * (1 - lvl)), 20, 4, 2));
+                Oh.Text(g, t, cx, r.Y + r.Height * fy, r.Height * fs, txt);
             }
             // dos cargols de cap pla amb ranura
             float sr = r.Height * 0.075f, sy = r.Y + r.Height * 0.5f;
             foreach (float sx in new[] { r.X + r.Width * 0.09f, r.Right - r.Width * 0.09f })
             {
                 var sc = new RectangleF(sx - sr, sy - sr, sr * 2, sr * 2);
-                using (var b = new LinearGradientBrush(RectangleF.Inflate(sc, 0.4f, 0.4f), Color.FromArgb(96, 28, 24), Color.FromArgb(40, 8, 6), 60f)) g.FillEllipse(b, sc);
+                using (var sb2 = new LinearGradientBrush(RectangleF.Inflate(sc, 0.4f, 0.4f), Color.FromArgb(96, 28, 24), Color.FromArgb(40, 8, 6), 60f)) g.FillEllipse(sb2, sc);
                 using var e = new Pen(Color.FromArgb(220, 24, 6, 4), 0.45f);
                 g.DrawEllipse(e, sc);
                 g.DrawLine(e, sx - sr * 0.7f, sy + sr * 0.35f, sx + sr * 0.7f, sy - sr * 0.35f);
             }
         }
-
         public override void Draw(Graphics g)
         {
             if (Fenix) { DrawFenix(g); return; }
@@ -2167,7 +2223,9 @@ namespace panelAIR1000
             ring.AddPath(Oh.RoundRect(cover, 3f), false);
             if (win.Height > 1f) ring.AddPath(Oh.RoundRect(win, 2f), false);
             // ombra projectada
-            using (var shp = new GraphicsPath(FillMode.Winding)) { shp.AddPath(ring, false); if (tab.PointCount > 0) shp.AddPath(tab, false); Oh.SoftShadow(g, shp, 1.5f + 2.5f * s, 2.2f, 2.6f, 140); }   // (tab buida a prop dels 90°: AddPath petava)
+            // (l'ombra respecta la finestra: abans la omplia i el FIRE de sota es veia enfosquit; tab buida a prop dels 90°)
+            Oh.SoftShadow(g, ring, 1.5f + 2.5f * s, 2.2f, 2.6f, 140);
+            if (tab.PointCount > 0) Oh.SoftShadow(g, tab, 1.5f + 2.5f * s, 2.2f, 2.6f, 140);
             var bounds = RectangleF.Union(cover, tab.PointCount > 0 ? tab.GetBounds() : cover);
             using (var fb = new LinearGradientBrush(RectangleF.Inflate(bounds, 0.5f, 0.5f), Oh.Lerp(col, Color.White, 0.08f), Oh.Shade(col, 0.66f), 90f))
             {
@@ -3290,8 +3348,31 @@ namespace panelAIR1000
     }
 
     /// <summary>Polsador rodó momentani (TEST, CALLS, RAIN RPLNT...).</summary>
-    internal sealed class OhRoundButton : OhElement
+    internal sealed class OhRoundButton : OhElement, IOhSetIndex
     {
+        /// <summary>(Fenix) polsador rodó fix (p.ex. RAT MAN ON): queda enfonsat segons el simulador (SetIndex 1 = enfonsat).</summary>
+        public bool Latched, In;
+        bool _holdTillChange, _holdFrom;
+        public bool SetIndex(int index) { if (!Latched) return false; bool v = index == 1; if (In == v) return false; In = v; return true; }
+        /// <summary>(Fenix, Pere 2026-12-06) allotjament quadrat (forat fosc amb vora de bronze i femella hexagonal) dins la tapa.</summary>
+        public RectangleF? Housing;
+        public override RectangleF DirtyBounds => Housing is RectangleF hz ? RectangleF.Union(base.DirtyBounds, RectangleF.Inflate(hz, 2, 2)) : base.DirtyBounds;
+        void DrawHousing(Graphics g, RectangleF h)
+        {
+            var hr = RectangleF.Inflate(h, -2.2f, -2.2f);
+            using (var hp = Oh.RoundRect(hr, 1.6f))
+            {
+                using (var hb = new LinearGradientBrush(RectangleF.Inflate(hr, 0.5f, 0.5f), Color.FromArgb(6, 6, 7), Color.FromArgb(24, 24, 26), 90f)) g.FillPath(hb, hp);
+                using (var bp = new Pen(Color.FromArgb(150, 116, 84), 0.7f)) g.DrawPath(bp, hp);
+            }
+            using (var ip = new Pen(Color.FromArgb(120, 0, 0, 0), 0.8f)) g.DrawLine(ip, hr.X + 1.2f, hr.Y + 1.2f, hr.Right - 1.2f, hr.Y + 1.2f);
+            // femella hexagonal al voltant del polsador
+            float nr = _r * 1.22f;
+            var hex = new PointF[6];
+            for (int k = 0; k < 6; k++) { float a = (k * 60f) * MathF.PI / 180f; hex[k] = new PointF(_cx + nr * MathF.Cos(a), _cy + nr * MathF.Sin(a)); }
+            using (var nb = new LinearGradientBrush(new RectangleF(_cx - nr, _cy - nr, nr * 2, nr * 2), Color.FromArgb(52, 54, 58), Color.FromArgb(14, 15, 17), 70f)) g.FillPolygon(nb, hex);
+            using (var ep = new Pen(Color.FromArgb(200, 4, 4, 5), 0.5f)) g.DrawPolygon(ep, hex);
+        }
         readonly float _cx, _cy, _r; float _hold, _depth;
         /// <summary>Marge de la zona de toc al voltant del botó (0 = just el voltant negre).</summary>
         public float HitPad = 3f;
@@ -3309,13 +3390,24 @@ namespace panelAIR1000
         bool _down;
         /// <summary>Premut ara mateix al simulador (p.ex. polsador momentani del Fenix llegit: comptador senar).</summary>
         public bool SimHeld;
-        public override bool Animating => _hold > 0 || _down || SimHeld || _depth > 0.001f;
+        bool Pressed => _hold > 0 || _down || SimHeld || (Latched && In);
+        public override bool Animating => _hold > 0 || _down || SimHeld || Math.Abs(_depth - (Pressed ? 1 : 0)) > 0.001f;
         public override void Tick(float dt)
         {
+            if (_holdTillChange && In != _holdFrom) { _hold = 0; _holdTillChange = false; }
             if (_hold > 0) _hold = Math.Max(0, _hold - dt);
-            _depth = Approach(_depth, _hold > 0 || _down || SimHeld ? 1 : 0, dt * 14f);
+            if (_hold <= 0) _holdTillChange = false;
+            _depth = Approach(_depth, Pressed ? 1 : 0, dt * 14f);
         }
-        public override void Tap(PointF p) { if (Hold) return; _hold = 0.18f; Owner.RaiseCommand(Id, "PUSH"); Changed(); }
+        public override void Tap(PointF p)
+        {
+            if (Hold) return;
+            Owner.RaiseCommand(Id, "PUSH");
+            if (Latched && Owner.SimDriven) { _hold = 1.2f; _holdTillChange = true; _holdFrom = In; }   // (sense rebot fins que l'avió confirma)
+            else if (Latched) { In = !In; _hold = 0.18f; }
+            else _hold = 0.18f;
+            Changed();
+        }
         public override void PressStart(PointF p) { if (!Hold || _down) return; _down = true; Owner.RaiseCommand(Id, "DOWN"); }
         public override void PressEnd() { if (!Hold || !_down) return; _down = false; Owner.RaiseCommand(Id, "UP"); Changed(); }
         /// <summary>
@@ -3326,6 +3418,7 @@ namespace panelAIR1000
         public bool Ring;
         public override void Draw(Graphics g)
         {
+            if (Housing is RectangleF hz) DrawHousing(g, hz);
             var o = new RectangleF(_cx - _r, _cy - _r, _r * 2, _r * 2);
             // (el polsador AIDS PRINT / DFDR EVENT del pedestal: disc negre, anella de quatre osques, disc del mig i punt)
             if (DarkKey)
@@ -5448,13 +5541,15 @@ namespace panelAIR1000
         }
 
         /// <summary>(diagnosi) Dibuixa la capa overhead (animacions acabades) a un PNG.</summary>
-        internal void DbgRender(string path, float s = 2f)
+        internal void DbgRender(string path, float s = 2f, bool test = false)
         {
             var o = _ov; if (o == null) return;
+            int am = o._annMode; if (test) o._annMode = 0;
             foreach (var el in o._els) for (int i = 0; i < 200 && el.Animating; i++) el.Tick(0.05f);
             int w = (int)Math.Ceiling(LW * s), h = (int)Math.Ceiling(o.CurLH * s);
             using var bmp = new Bitmap(w, h, PixelFormat.Format32bppPArgb);
             o.DrawContent(bmp, s, new Rectangle(0, 0, w, h), CancellationToken.None);
+            o._annMode = am;
             bmp.Save(path);
         }
 
@@ -6032,6 +6127,7 @@ namespace panelAIR1000
                 if (changed) { pb.UpperLevel = u; pb.LowerLevel = l; }
             }
             else if (el is OhFireButton fb && upper.HasValue) { float f = fb.Lit; Put(ref f, upper); if (changed) fb.Lit = f; }
+            else if (el is OhLitText lt && upper.HasValue) { float f = lt.Level; Put(ref f, upper); if (changed) lt.Level = f; }
             else if (el is OhAnnunciator an)
             {
                 float u = an.UpperLevel, l = an.LowerLevel; Put(ref u, upper); Put(ref l, lower);
@@ -6407,8 +6503,31 @@ namespace panelAIR1000
             _flingV = 0;
         }
 
+        // ── Repintat en bloc: entre BeginBatch i EndBatch les zones s'apunten i es repinten juntes (ajuntant les properes) ──
+        int _batchN;
+        readonly List<RectangleF> _batchDirty = new();
+        public void BeginBatch() { _batchN++; _ov?.BeginBatch(); _ped?.BeginBatch(); }
+        public void EndBatch()
+        {
+            _ov?.EndBatch(); _ped?.EndBatch();
+            if (_batchN == 0 || --_batchN > 0) return;
+            if (_batchDirty.Count == 0) return;
+            var rs = new List<RectangleF>(_batchDirty); _batchDirty.Clear();
+            // s'ajunten les zones que es toquen o són a prop (menys passades de dibuix)
+            bool merged = true;
+            while (merged && rs.Count > 1)
+            {
+                merged = false;
+                for (int i = 0; i < rs.Count && !merged; i++)
+                    for (int j = i + 1; j < rs.Count; j++)
+                        if (RectangleF.Inflate(rs[i], 12, 12).IntersectsWith(rs[j])) { rs[i] = RectangleF.Union(rs[i], rs[j]); rs.RemoveAt(j); merged = true; break; }
+            }
+            foreach (var r in rs) Redraw(r);
+        }
+
         void Redraw(RectangleF logical, bool invalidate = true)
         {
+            if (_batchN > 0) { _batchDirty.Add(logical); return; }
             if (_bmp == null) return;
             // mentre es calcula un zoom en segon pla, no es dibuixa res (s'apunta i es repinta en acabar)
             if (_bgRendering) { _bgDirty.Add(logical); return; }
@@ -8202,7 +8321,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             if (FenixOnly)
             {
                 // (Pere 2026-12-05) dins la tapa hi ha un polsador rodó com els de CALLS (MECH), no un de quadrat
-                var egt = Guarded(new OhRoundButton("EMER_GEN_TEST", 76, 696, 13f) { DarkKey = true, Ring = true }, FenixGuard, 225);
+                var egt = Guarded(new OhRoundButton("EMER_GEN_TEST", 76, 696, 13f) { DarkKey = true, Ring = true, Housing = new RectangleF(76 - 21, 674, 42, 44) }, FenixGuard, 225);
                 egt.Cover = new RectangleF(76 - 21, 674, 42, 44);
             }
             else GrayGuard("EMER_GEN_TEST", 76, 674, "••", "••", 42, 44, true, solid: true);
@@ -8214,7 +8333,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             if (FenixOnly)
             {
                 // (Pere 2026-12-05) dins la tapa vermella hi ha un polsador rodó com el d'EMER GEN TEST
-                var mo = Guarded(new OhRoundButton("EMER_MAN_ON", 248, 699, 13f) { DarkKey = true, Ring = true }, Oh.GuardRed, 235);
+                var mo = Guarded(new OhRoundButton("EMER_MAN_ON", 248, 699, 13f) { DarkKey = true, Ring = true, Housing = new RectangleF(248 - 21, 676, 42, 46) }, Oh.GuardRed, 235);
                 mo.Cover = new RectangleF(248 - 21, 676, 42, 46);
             }
             else RedGuard("EMER_MAN_ON", 248, 676, "••", "••", 42, 46, true);
@@ -9460,6 +9579,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             L("ADIRS", 167, 214, 11f);
             if (!FbwOv) _silk.Add(new OhFenixBezel(new RectangleF(141, 223.5f, 52, 25)));   // (FBW: la finestra ON BAT sense marc)
             _silk.Add(new OhDarkWindow(new RectangleF(146, 228, 42, 16)));
+            Add(new OhLitText("ADIRS_ON_BAT", new RectangleF(146, 228, 42, 16), "ON BAT", Oh.Amber));
             float[] irx = { 82, 166, 250 };
             string[] ir = { "IR1", "IR3", "IR2" }, adr = { "ADR1", "ADR3", "ADR2" };
             float[] modeAng = { -55, 0, 55 };
@@ -9467,12 +9587,12 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             {
                 float x = irx[i];
                 L(ir[i], x, 265, 7f);
-                PB("ADIRS_" + ir[i], x, 272, "FAULT", "OFF");
+                PB("ADIRS_" + ir[i], x, 272, "FAULT", "OFF", momentary: FenixOnly);   // (Fenix: momentani, torna sol; Pere 2026-12-05)
                 L("OFF", x - 37, 347, 6f); L("NAV", x, 324, 6.5f); L("ATT", x + 30, 345, 6f);
                 _silk.Add(new OhDial(x, 362, 29, modeAng, null, 5f) { Arc = true, ArcFrom = -55, ArcTo = 55 });
                 Knob("ADIRS_" + ir[i] + "_MODE", x, 362, 24, 0, modeAng);
                 L(adr[i], x, 402, 7f);
-                PB("ADIRS_" + adr[i], x, 408, "FAULT", "OFF");
+                PB("ADIRS_" + adr[i], x, 408, "FAULT", "OFF", momentary: FenixOnly);
             }
             FenixScrew(126, 215); FenixScrew(211, 267); FenixScrew(47, 322); FenixScrew(279, 329);
         }
@@ -9492,12 +9612,12 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             {
                 float x = irx[i];
                 L(ir[i], x, 185.5f, 7f);
-                PB("ADIRS_" + ir[i], x, 190, "FAULT", "OFF", momentary: FenixOnly);   // (Fenix: momentani, Pere 2026-12-05)
+                PB("ADIRS_" + ir[i], x, 190, "FAULT", "OFF");
                 L("OFF", x - 35, 266, 6f); L("NAV", x, 246, 6.5f); L("ATT", x + 31, 258, 6f);
                 _silk.Add(new OhDial(x, 279.5f, 27, modeAng, null, 5f) { Arc = true, ArcFrom = -55, ArcTo = 55 });
                 Knob("ADIRS_" + ir[i] + "_MODE", x, 279.5f, 22, 0, modeAng);
                 L(adr[i], x, 320, 7f);
-                PB("ADIRS_" + adr[i], x, 327, "FAULT", "OFF", momentary: FenixOnly);
+                PB("ADIRS_" + adr[i], x, 327, "FAULT", "OFF");
             }
             FenixScrew(211, 183); FenixScrew(46, 237); FenixScrew(211, 370);
         }
@@ -9515,7 +9635,8 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                 Col0 = Color.FromArgb(78, 80, 74), Col1 = Color.FromArgb(40, 42, 40), EdgeCol = Color.FromArgb(200, 14, 15, 16), HiCol = Color.FromArgb(70, 255, 255, 255)
             };
             L("CTL", 467, 59, 6.5f);
-            PB("CKPT_DOOR_CTL", 468, 67, "", "");
+            // (Pere 2026-12-06) encara que no sigui operatiu, té OPEN / FAULT (s'encenen amb el TEST)
+            var dc = PB("CKPT_DOOR_CTL", 468, 67, "OPEN", "FAULT"); dc.UpperColor = Oh.Amber; dc.LowerColor = Oh.Amber;
             FenixScrew(345, 27); FenixScrew(534, 27); FenixScrew(907, 24);
             FenixScrew(345, 125); FenixScrew(723, 126); FenixScrew(909, 126);
         }
@@ -9600,7 +9721,13 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             GLn(812.5f, 327, 876, 327, 876, 347.3f); Arrow(847, 327, 180);
             GBr(420.5f, 475, 363); L("ENG 1 PUMP", 447.5f, 368.7f);
             PB("HYD_ENG1_PUMP", 447.5f, 376, "FAULT", "OFF");
-            RedGuard("HYD_RAT_MAN_ON", 537, 350.5f, "••", "••", 38, 60, true);
+            if (FenixOnly)
+            {
+                // (Pere 2026-12-06) tapa vermella igual que la de MAN ON d'EMER ELEC PWR, amb polsador rodó (fix al Fenix) a dins
+                var rat = Guarded(new OhRoundButton("HYD_RAT_MAN_ON", 537, 373.5f, 13f) { DarkKey = true, Ring = true, Latched = true, Housing = new RectangleF(537 - 21, 350.5f, 42, 46) }, Oh.GuardRed, 235);
+                rat.Cover = new RectangleF(537 - 21, 350.5f, 42, 46);
+            }
+            else RedGuard("HYD_RAT_MAN_ON", 537, 350.5f, "••", "••", 38, 60, true);
             GBr(601.5f, 656.5f, 354); L("ELEC PUMP", 629, 358.5f);
             GrayGuard("HYD_BLUE_ELEC_PUMP", 629, 368, "FAULT", "OFF", 42, 46);
             VT("AUTO", 659, 399.5f, 5.5f);

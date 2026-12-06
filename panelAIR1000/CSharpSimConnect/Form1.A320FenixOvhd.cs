@@ -61,6 +61,7 @@ namespace SimConnect3
             OvMom("ADIRS_ADR3", "S_OH_NAV_ADR3", "UL"),
             OvPos("ADIRS_IR1_MODE", "S_OH_NAV_IR1_MODE", Same3), OvPos("ADIRS_IR2_MODE", "S_OH_NAV_IR2_MODE", Same3),
             OvPos("ADIRS_IR3_MODE", "S_OH_NAV_IR3_MODE", Same3),
+            OvLight("ADIRS_ON_BAT", "I_OH_NAV_ADIRS_ON_BAT"),
             // ── FLT CTL ──
             OvLat("FLTCTL_ELAC1", "S_OH_FLT_CTL_ELAC_1"), OvLat("FLTCTL_ELAC2", "S_OH_FLT_CTL_ELAC_2"),
             OvLat("FLTCTL_SEC1", "S_OH_FLT_CTL_SEC_1"), OvLat("FLTCTL_SEC2", "S_OH_FLT_CTL_SEC_2"), OvLat("FLTCTL_SEC3", "S_OH_FLT_CTL_SEC_3"),
@@ -247,9 +248,13 @@ namespace SimConnect3
                 string c = e.Cover ? v[k++].ToString("0", ic) : "-";
                 sb.Append($"{e.Id,-28} {e.K,-6} {e.Var}={s}  U={u}  L={l}  cov={c}   APP {_a320Overhead?.DbgState(e.Id)}" + Environment.NewLine);
             }
+            // (diagnosi) RMP 1, 2 i 3: ACTIVE, STDBY, POWER, NAV_Cover i llums
+            if (_fxRmp is double[] rv)
+                for (int u = 0; u < 3; u++)
+                    sb.Append($"RMP{u + 1} " + string.Join(" ", Enumerable.Range(0, FenixRmpPer).Select(i => rv[u * FenixRmpPer + i].ToString("0.###", ic))) + Environment.NewLine);
             try { System.IO.File.WriteAllText("fenix_ovhd_state.txt", sb.ToString()); } catch { }
             // (diagnosi) si existeix ovhd_render.flag: dibuix de la capa overhead amb aquest estat
-            try { if (System.IO.File.Exists("ovhd_render.flag")) { System.IO.File.Delete("ovhd_render.flag"); _a320Overhead?.DbgRender("fenix_ovhd.png"); } } catch { }
+            try { if (System.IO.File.Exists("ovhd_render.flag")) { System.IO.File.Delete("ovhd_render.flag"); _a320Overhead?.DbgRender("fenix_ovhd.png"); _a320Overhead?.DbgRender("fenix_ovhd_test.png", 2f, true); } } catch { }
         }
 
         private void ApplyFenixOvhd()
@@ -257,6 +262,14 @@ namespace SimConnect3
             var ov = _a320Overhead;
             if (ov == null || _fxOvhd is not double[] v || !IsA320Fenix() || (_xp != null && _xp.A320Loaded)) return;
             try { WriteFenixOvhdState(v); } catch { }   // (diagnosi: com a molt un cop per segon; mai ha de trencar res)
+            // tots els canvis d'una lectura es repinten junts (amb ANN LT a TEST s'encenien d'un en un i trigava segons)
+            ov.BeginBatch();
+            try { ApplyFenixOvhdCore(ov, v); } finally { ov.EndBatch(); }
+        }
+
+        private void ApplyFenixOvhdCore(panelAIR1000.A320OverheadControl ov, double[] v)
+        {
+            bool annTest = false;
             int k = 0;
             foreach (var e in FenixOvhd)
             {
@@ -264,6 +277,7 @@ namespace SimConnect3
                 float? u = e.U != null ? (float)Math.Clamp(v[k++], 0, 1) : null;
                 float? l = e.L != null ? (float)Math.Clamp(v[k++], 0, 1) : null;
                 double cov = e.Cover ? v[k++] : 0;
+                if (e.Id == "INT_LT_ANN_LT") annTest = s > 1.5;   // (2 = TEST)
                 if (u != null || l != null) ov.SetLegend(e.Id, u, l);
                 switch (e.K)
                 {
@@ -288,7 +302,9 @@ namespace SimConnect3
             }
             // pantalles BAT 1 / BAT 2 (0: apagada)
             static string Volt(double x) => x < 0.5 ? "" : x.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
-            ov.SetDisplay("ELEC_BAT1_V", Volt(v[k++])); ov.SetDisplay("ELEC_BAT2_V", Volt(v[k++]));
+            // (Pere 2026-12-06) amb ANN LT a TEST, 88.8
+            string b1 = Volt(v[k++]), b2 = Volt(v[k++]);
+            ov.SetDisplay("ELEC_BAT1_V", annTest ? "88.8" : b1); ov.SetDisplay("ELEC_BAT2_V", annTest ? "88.8" : b2);
             static int Nearest(double[] map, double x)
             {
                 int best = 0;

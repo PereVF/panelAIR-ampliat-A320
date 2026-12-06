@@ -542,6 +542,13 @@ namespace SimConnect3
                 string act = adf ? Adf(v[o]) : Freq(v[o]);
                 double sbv = v[o + 1];
                 string sby = adf ? Adf(sbv) : vorIls && sbv >= 0 && sbv < 1000 ? $"C-{(int)Math.Round(sbv):000}" : Freq(sbv);
+                // (Pere 2026-12-06, mesurat al Fenix) VHF3 en mode DATA: el Fenix hi guarda 118000 i la pantalla diu "dAtA"
+                // (també a STBY després d'un SWAP). De moment només a l'RMP3 de l'overhead.
+                if (u == 2 && lit(2))
+                {
+                    if (Math.Abs(v[o] - 118000) < 0.5) act = "dAtA";
+                    if (Math.Abs(sbv - 118000) < 0.5) sby = "dAtA";
+                }
                 // (Pere 2026-12-05) RMP3 de l'overhead apagat (S_PED_RMP3_POWER = 0): pantalles fosques, com al Fenix
                 if (u == 2 && v[o + 2] <= 0.5) { act = ""; sby = ""; }
                 ov.SetDisplay(p + "_ACTIVE", act);
