@@ -1902,8 +1902,12 @@ namespace panelAIR1000
         }
         bool _holdTillChange, _holdFrom;
 
+        /// <summary>(Pere 2026-12-06, FBW) Només llum: tocar-lo no fa res i no s'enfonsa (SIGNS EMER EXIT LT OFF).</summary>
+        public bool NoTap;
+
         public override void Tap(PointF p)
         {
+            if (NoTap) return;
             Owner.RaiseCommand(Id, "PUSH");
             if (!Momentary && Owner.SimDriven && OvNew && !SimMomentary && !Owner.ShortPress(Id)) { _hold = 1.2f; _holdTillChange = true; _holdFrom = In; Changed(); return; }
             if (Momentary || Owner.SimDriven) { _hold = 0.16f; Changed(); return; }
@@ -2211,7 +2215,10 @@ namespace panelAIR1000
             if (Hidden) { Inner.Tap(p); return; }
             bool wait = SimConfirmed && Owner.SimDriven;
             if (!Open) { Owner.RaiseCommand(Id, "OPEN"); if (!wait) { Open = true; Changed(); } return; }
-            if (OpenRect.Contains(p) && !Inner.HitTest(p)) { Owner.RaiseCommand(Id, "CLOSE"); if (!wait) { Open = false; Changed(); } return; }
+            // (Pere 2026-12-06) oberta a menys de 90° la tapa queda per sobre de la part de dalt de la tecla: tocar on es veu
+            // la tapa la tanca (la resta de la tecla, la prem)
+            bool onCover = OpenDeg < 90f ? OpenRect.Contains(p) : OpenRect.Contains(p) && !Inner.HitTest(p);
+            if (onCover) { Owner.RaiseCommand(Id, "CLOSE"); if (!wait) { Open = false; Changed(); } return; }
             Inner.Tap(p);
         }
 
@@ -2970,6 +2977,30 @@ namespace panelAIR1000
         public bool PullOut;
         float _pull;
         const float PullScale = 0f;   // (Pere 2026-12-05: sense canvi de mida mentre s'estira, massa artificial)
+        /// <summary>
+        /// (Pere 2026-12-06, MAN V/S del FBW) Palanca amb molla que es manté: mentre el dit hi és queda amunt / avall
+        /// (envia "HOLD:n") i en aixecar-lo torna al mig (envia "RELEASE"). La lectura no la mou mentre es manté.
+        /// </summary>
+        public bool SpringHold;
+        bool _springHeld;
+
+        public override void PressStart(PointF p)
+        {
+            if (!SpringHold || _n != 3 || _springHeld) return;
+            if (SideGuard != null && (SideGuard.Zone.Contains(p) || !SideGuard.Open)) return;
+            bool first = Horizontal ? p.X < _cx : p.Y < _cy;
+            int ni = first ? 0 : 2;
+            _springHeld = true; _spring = 0; Index = ni;
+            Owner.RaiseCommand(Id, "HOLD:" + ni);
+            Changed();
+        }
+        public override void PressEnd()
+        {
+            if (!_springHeld) return;
+            _springHeld = false; Index = 1;
+            Owner.RaiseCommand(Id, "RELEASE");
+            Changed();
+        }
 
         public override void Tick(float dt)
         {
@@ -2997,6 +3028,7 @@ namespace panelAIR1000
                 if (!(GuardSimConfirmed && Owner.SimDriven)) { SideGuard.Open = open; Changed(); }
                 return;
             }
+            if (SpringHold && _n == 3) return;   // (es mou amb PressStart / PressEnd)
             bool first = Horizontal ? p.X < _cx : p.Y < _cy;
             int ni = _n == 2 ? 1 - Index : Math.Clamp(Index + (first ? -1 : 1), 0, _n - 1);
             if (ni == Index) return;
@@ -3004,7 +3036,7 @@ namespace panelAIR1000
             // aquí només s'envia l'ordre. (Les posicions amb molla, momentànies, sí que es mouen soles.)
             if (Owner.SimDriven && !(SpringToCenter && _n == 3 && ni != 1)) { Owner.RaiseCommand(Id, "POS:" + ni); return; }
             Index = ni;
-            if (SpringToCenter && _n == 3 && ni != 1) _spring = 0.45f;
+            if (SpringToCenter && _n == 3 && ni != 1) _spring = A320OverheadControl.OvhdSim == 1 ? 0.225f : 0.45f;   // (FBW: retorn a la meitat, Pere 2026-12-06)
             Owner.RaiseCommand(Id, "POS:" + ni);   // posició nova cap a l'avió
             Changed();
         }
@@ -3012,7 +3044,7 @@ namespace panelAIR1000
         public bool SetIndex(int ni)
         {
             ni = Math.Clamp(ni, 0, _n - 1);
-            if (ni == Index) return false;
+            if (_springHeld || ni == Index) return false;   // (mentre es manté el dit, la lectura no la mou)
             Index = ni;
             return true;
         }
@@ -8364,7 +8396,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                     else if (e is OhRoundButton orb) orb.OvNew = true;
                     else if (e is OhGuard { Inner: OhRoundButton grb }) grb.OvNew = true;
                     if (e is OhToggle otg && otg.Style != ToggleStyle.LeverLock) otg.Angled = true;
-                    if (e is OhGuard og) og.OpenDeg = 110f;   // (Pere 2026-12-05: oberta 110°, no tapa el que té darrere)
+                    if (e is OhGuard og) og.OpenDeg = 85f;   // (Pere 2026-12-06: oberta 85°; abans 110°, 70° i 100°)
                     if (OvhdSim == 1)
                     {
                         // (FBW, Pere 2026-12-06) polsadors rodons que el FBW vol mantinguts (FBW_Push_Held): DOWN / UP; tapes i FIRE
@@ -8372,6 +8404,10 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                         if (e is OhRoundButton { Id: "ENG1_FIRE_TEST" or "ENG2_FIRE_TEST" or "APU_FIRE_TEST" or "CARGO_SMOKE_TEST" or "RCDR_CVR_TEST"
                                 or "CALLS_MECH" or "CALLS_ALL" or "CALLS_FWD" or "CALLS_AFT" or "RAIN_RPLNT_1" or "RAIN_RPLNT_2" } hb) hb.Hold = true;
                         if (e is OhGuard fg && FbwSimGuards.Contains(fg.Inner.Id)) { fg.SimConfirmed = true; if (fg.Inner is OhFireButton ff) ff.SimConfirmed = true; }
+                        if (e is OhToggle { Id: "PRESS_MAN_VS_CTL" } mvs) mvs.SpringHold = true;   // (es manté amb el dit)
+                        // (només llum al FBW: mai enfonsats i tocar-los no fa res)
+                        if (e is OhPushButton { Id: "SIGNS_EMER_EXIT_LT_PB" or "EMER_RAT_EMER_GEN" or "OXY_PASSENGER" or "CARGO_SMOKE_FWD" or "CARGO_SMOKE_AFT" } sgn)
+                        { sgn.MakeMomentary(); sgn.NoTap = true; }
                         continue;
                     }
                     if (OvhdSim != 0) continue;

@@ -64,6 +64,21 @@ namespace SimConnect3
                  $"A:FUELSYSTEM PUMP SWITCH:{pump}=0", pwr, $"{pump} (>K:FUELSYSTEM_PUMP_TOGGLE)");
         /// <summary>Llums de l'MSFS amb plantilla d'Asobo (L:LIGHTING_x és la posició): s'escriu la L-var i l'input event.</summary>
         static string AsoboLt(string lv, double v) => $"{v:0} (>L:{lv}) {v:0} (>B:{lv}_Set)";
+        /// <summary>
+        /// NAV &amp; LOGO (FBW_A32NX_NAV_LOGO_LT_SW_Template): l'input event B: no s'executa des de fora, així que es fa el que fa
+        /// el FBW: L:A32NX_LIGHTS_NAV_LOGO (0 OFF, 1 SYS 1, 2 SYS 2) i els llums NAV 1-3 / 4-6 i LOGO amb K:2 (índex, valor).
+        /// </summary>
+        static string NavLogo(int _, double v)
+        {
+            int s = (int)Math.Round(v);
+            string a = s == 1 ? "1" : "0", b = s == 2 ? "1" : "0";
+            string lights = s == 0
+                ? "0 0 (>K:2:NAV_LIGHTS_SET) 0 0 (>K:2:LOGO_LIGHTS_SET) "
+                : "0 1 (>K:2:LOGO_LIGHTS_SET) ";
+            return $"{s} (>L:A32NX_LIGHTS_NAV_LOGO) {s} (>B:A32NX_OVH_LIGHTS_NAV_LOGO_SW_Set) " + lights +
+                   $"1 {a} (>K:2:NAV_LIGHTS_SET) 2 {a} (>K:2:NAV_LIGHTS_SET) 3 {a} (>K:2:NAV_LIGHTS_SET) " +
+                   $"4 {b} (>K:2:NAV_LIGHTS_SET) 5 {b} (>K:2:NAV_LIGHTS_SET) 6 {b} (>K:2:NAV_LIGHTS_SET)";
+        }
         /// <summary>Eixugaparabrises (FBW_Airbus_Wiper_Knob): 0 OFF, 1 SLOW (75 %), 2 FAST (100 %).</summary>
         static string Wiper(int c, int pos) => pos == 0
             ? $"(A:CIRCUIT SWITCH ON:{c}, Bool) if{{ {c} (>K:ELECTRICAL_CIRCUIT_TOGGLE) }}"
@@ -76,6 +91,8 @@ namespace SimConnect3
         // (propietats, no camps: la taula es construeix abans que els camps de Form1.A320FenixOvhd.cs)
         static double[] FbS2 => new double[] { 0, 1 };
         static double[] FbS3 => new double[] { 0, 1, 2 };
+        static double[] FbU1 => new double[] { 1, 0 };
+        static double[] FbU2 => new double[] { 2, 1, 0 };
 
         static readonly FbOv[] FbwOvhd =
         {
@@ -117,10 +134,10 @@ namespace SimConnect3
             FbPb("FLTCTL_FAC1", "L:A32NX_FAC_1_PUSHBUTTON_PRESSED", "!L:A32NX_FAC_1_HEALTHY&L:A32NX_FAC_1_PUSHBUTTON_PRESSED", "!L:A32NX_FAC_1_PUSHBUTTON_PRESSED", PwEss),
             FbPb("FLTCTL_FAC2", "L:A32NX_FAC_2_PUSHBUTTON_PRESSED", "!L:A32NX_FAC_2_HEALTHY&L:A32NX_FAC_2_PUSHBUTTON_PRESSED", "!L:A32NX_FAC_2_PUSHBUTTON_PRESSED", PwAc2),
             // ── EVAC (COMMAND actiu = TOGGLE a 0, animació invertida al FBW) ──
-            FbPb("EVAC_COMMAND", "!L:A32NX_EVAC_COMMAND_TOGGLE", "!L:A32NX_EVAC_COMMAND_TOGGLE", "!L:A32NX_EVAC_COMMAND_TOGGLE", PwEss,
+            FbPb("EVAC_COMMAND", "!L:A32NX_EVAC_COMMAND_TOGGLE", "!L:A32NX_EVAC_COMMAND_TOGGLE&@BLINK", "!L:A32NX_EVAC_COMMAND_TOGGLE", PwEss,
                  "0 (>L:PUSH_OVHD_EVAC_HORN) (L:A32NX_EVAC_COMMAND_TOGGLE) ! (>L:A32NX_EVAC_COMMAND_TOGGLE)"),
             FbMom("EVAC_HORN_SHUTOFF", "1 (>L:PUSH_OVHD_EVAC_HORN)"),
-            FbPos("EVAC_CAPT_PURS", "L:A32NX_EVAC_CAPT_TOGGLE", FbS2),
+            FbPos("EVAC_CAPT_PURS", "L:A32NX_EVAC_CAPT_TOGGLE", FbU1),   // (Pere 2026-12-06: anava al revés)
             // ── GPWS ──
             FbPb("GPWS_TERR", "!L:A32NX_GPWS_TERR_OFF", "L:A32NX_GPWS_TERR_FAULT&!L:A32NX_GPWS_TERR_OFF", "L:A32NX_GPWS_TERR_OFF", PwAc1),
             FbPb("GPWS_SYS", "!L:A32NX_GPWS_SYS_OFF", "L:A32NX_GPWS_SYS_FAULT&!L:A32NX_GPWS_SYS_OFF", "L:A32NX_GPWS_SYS_OFF", PwAc1),
@@ -138,7 +155,7 @@ namespace SimConnect3
             // ── CALLS ──
             FbHeld("CALLS_MECH", "PUSH_OVHD_CALLS_MECH"), FbHeld("CALLS_ALL", "PUSH_OVHD_CALLS_ALL"),
             FbHeld("CALLS_FWD", "PUSH_OVHD_CALLS_FWD"), FbHeld("CALLS_AFT", "PUSH_OVHD_CALLS_AFT"),
-            FbPb("CALLS_EMER", "L:A32NX_CALLS_EMER_ON", "L:A32NX_CALLS_EMER_ON", "L:A32NX_CALLS_EMER_ON", PwEss, null, "L:A32NX_CALLS_EMER_ON_LOCK"),
+            FbPb("CALLS_EMER", "L:A32NX_CALLS_EMER_ON", "L:A32NX_CALLS_EMER_ON&@BLINK", "L:A32NX_CALLS_EMER_ON&@BLINK", PwEss, null, "L:A32NX_CALLS_EMER_ON_LOCK"),
             // ── FIRE ──
             FbHeld("ENG1_FIRE_TEST", "A32NX_FIRE_TEST_ENG1"), FbHeld("ENG2_FIRE_TEST", "A32NX_FIRE_TEST_ENG2"),
             FbHeld("APU_FIRE_TEST", "A32NX_FIRE_TEST_APU", "FIRE_TEST_APU"),
@@ -184,10 +201,10 @@ namespace SimConnect3
             FbPb("PRESS_DITCHING", "L:A32NX_OVHD_PRESS_DITCHING_PB_IS_ON", null, "L:A32NX_OVHD_PRESS_DITCHING_PB_IS_ON", PwEss, null, "L:A32NX_OVHD_PRESS_DITCHING_PB_IS_ON_LOCK"),
             // ── EXT LT (posició 0 = la de dalt) ──
             FbPos("EXT_LT_STROBE", "L:LIGHTING_STROBE_0", FbS3, (_, v) => AsoboLt("LIGHTING_STROBE_0", v)),   // 0 ON, 1 AUTO, 2 OFF
-            FbPos("EXT_LT_BEACON", "A:LIGHT BEACON,Bool", Up1, (_, v) => $"{v:0} (>K:BEACON_LIGHTS_SET)"),
-            FbPos("EXT_LT_WING", "A:LIGHT WING,Bool", Up1, (_, v) => $"0 {v:0} (>K:2:WING_LIGHTS_SET) 1 {v:0} (>K:2:WING_LIGHTS_SET)"),
-            FbPos("EXT_LT_NAV_LOGO", "L:A32NX_LIGHTS_NAV_LOGO", Up2, (_, v) => $"{v:0} (>B:A32NX_OVH_LIGHTS_NAV_LOGO_SW_Set)"),   // 2, 1, OFF
-            FbPos("EXT_LT_RWY_TURN_OFF", "A:LIGHT TAXI:2,Bool", Up1, (_, v) => $"2 {v:0} (>K:2:TAXI_LIGHTS_SET) 3 {v:0} (>K:2:TAXI_LIGHTS_SET)"),
+            FbPos("EXT_LT_BEACON", "A:LIGHT BEACON,Bool", FbU1, (_, v) => $"{v:0} (>K:BEACON_LIGHTS_SET)"),
+            FbPos("EXT_LT_WING", "A:LIGHT WING,Bool", FbU1, (_, v) => $"0 {v:0} (>K:2:WING_LIGHTS_SET) 1 {v:0} (>K:2:WING_LIGHTS_SET)"),
+            FbPos("EXT_LT_NAV_LOGO", "L:A32NX_LIGHTS_NAV_LOGO", FbU2, NavLogo),   // 2, 1, OFF
+            FbPos("EXT_LT_RWY_TURN_OFF", "A:LIGHT TAXI:2,Bool", FbU1, (_, v) => $"2 {v:0} (>K:2:TAXI_LIGHTS_SET) 3 {v:0} (>K:2:TAXI_LIGHTS_SET)"),
             FbPos("EXT_LT_LAND_L", "L:LIGHTING_LANDING_2", FbS3, (_, v) => AsoboLt("LIGHTING_LANDING_2", v)),   // 0 ON, 1 OFF, 2 RETRACT
             FbPos("EXT_LT_LAND_R", "L:LIGHTING_LANDING_3", FbS3, (_, v) => AsoboLt("LIGHTING_LANDING_3", v)),
             FbPos("EXT_LT_NOSE", "L:LIGHTING_LANDING_1", FbS3, (_, v) => AsoboLt("LIGHTING_LANDING_1", v)),     // 0 T.O., 1 TAXI, 2 OFF
@@ -196,12 +213,12 @@ namespace SimConnect3
             FbPb("APU_START", "L:A32NX_OVHD_APU_START_PB_IS_ON", "L:A32NX_OVHD_APU_START_PB_IS_AVAILABLE", "L:A32NX_OVHD_APU_START_PB_IS_ON", PwEss,
                  "(L:A32NX_OVHD_APU_MASTER_SW_PB_IS_ON) if{ 1 (>L:A32NX_OVHD_APU_START_PB_IS_ON) }"),
             // ── INT LT (ANN LT 0 TEST, 1 BRT, 2 DIM; DOME BRT / DIM / OFF) i SIGNS (0 ON, 1 AUTO, 2 OFF) ──
-            FbPos("INT_LT_OVHD_INTEG", "A:LIGHT POTENTIOMETER:86,percent", Lin(9, 0, 100), (_, v) => $"{v:0} (>K:LIGHT_POTENTIOMETER_86_SET)"),
-            FbPos("INT_LT_ICE_IND_STBY_COMPASS", "L:A32NX_STBY_COMPASS_LIGHT_TOGGLE", Up1),
+            FbPos("INT_LT_OVHD_INTEG", "A:LIGHT POTENTIOMETER:86,percent", Lin(9, 0, 100), (_, v) => $"{v:0} 86 (>K:2:LIGHT_POTENTIOMETER_SET)"),   // (com FBW_Stepless_Potentiometer: no hi ha LIGHT_POTENTIOMETER_86_SET)
+            FbPos("INT_LT_ICE_IND_STBY_COMPASS", "L:A32NX_STBY_COMPASS_LIGHT_TOGGLE", FbU1),
             FbPos("INT_LT_DOME", "A:LIGHT POTENTIOMETER:7,percent", new double[] { 100, 20, 0 },
                   (p, v) => $"{(p == 2 ? 0 : 1)} (>K:2:CABIN_LIGHTS_SET) {v:0} (>K:LIGHT_POTENTIOMETER_7_SET)"),
             FbPos("INT_LT_ANN_LT", "L:A32NX_OVHD_INTLT_ANN", FbS3),
-            FbPos("SIGNS_SEAT_BELTS", "A:CABIN SEATBELTS ALERT SWITCH,Bool", Up1,
+            FbPos("SIGNS_SEAT_BELTS", "A:CABIN SEATBELTS ALERT SWITCH,Bool", FbU1,
                   (_, v) => $"(A:CABIN SEATBELTS ALERT SWITCH, Bool) {v:0} != if{{ (>K:CABIN_SEATBELTS_ALERT_SWITCH_TOGGLE) }} {v:0} (>L:XMLVAR_SWITCH_OVHD_INTLT_SEATBELT_Position)"),
             FbPos("SIGNS_NO_PED", "L:XMLVAR_SWITCH_OVHD_INTLT_NOSMOKING_Position", FbS3),
             FbPos("SIGNS_EMER_EXIT_LT", "L:XMLVAR_SWITCH_OVHD_INTLT_EMEREXIT_Position", FbS3),
@@ -242,7 +259,12 @@ namespace SimConnect3
             }).ToArray()).ToArray();
             return _fbExpr[e] = p;
         }
-        static IEnumerable<string> FbSpecs(string? e) => e == null ? Enumerable.Empty<string>() : FbParse(e).SelectMany(a => a).Select(a => a.Spec);
+        static IEnumerable<string> FbSpecs(string? e) => e == null ? Enumerable.Empty<string>() : FbParse(e).SelectMany(a => a).Select(a => a.Spec).Where(s => s[0] != '@');
+        /// <summary>
+        /// Pampallugues com el FBW: "@BLINK" (posat l'últim d'un "&amp;") és cert quan (E:ABSOLUTE TIME) 1 % &gt; 0.4.
+        /// Si s'hi arriba (la resta del "&amp;" és certa), cal repintar sovint (_fbBlinkSeen).
+        /// </summary>
+        bool _fbBlinkSeen;
         bool FbEval(string e, double[] v)
         {
             foreach (var and in FbParse(e))
@@ -250,6 +272,12 @@ namespace SimConnect3
                 bool all = true;
                 foreach (var a in and)
                 {
+                    if (a.Spec == "@BLINK")
+                    {
+                        _fbBlinkSeen = true;
+                        if ((DateTime.Now.TimeOfDay.TotalSeconds % 1.0 > 0.4) == a.Not) { all = false; break; }
+                        continue;
+                    }
                     double x = v[_fbIdx[a.Spec]];
                     bool b = a.Op switch { '<' => x < a.Val, '>' => x > a.Val, '=' => Math.Abs(x - a.Val) < 0.01, _ => x > 0.5 };
                     if (b == a.Not) { all = false; break; }
@@ -260,7 +288,7 @@ namespace SimConnect3
         }
 
         // ── lectura ──
-        const int FbwOvhdReads = 320;
+        const int FbwOvhdReads = 400;
         const uint FbwOvhdDef = 7305, FbwOvhdReq = 7305;
         [StructLayout(LayoutKind.Sequential, Pack = 1)]
         struct FbwOvhdStruct { [MarshalAs(UnmanagedType.ByValArray, SizeConst = FbwOvhdReads)] public double[] v; }
@@ -285,10 +313,18 @@ namespace SimConnect3
                 specs.AddRange(FbSpecs(e.U)); specs.AddRange(FbSpecs(e.L)); specs.AddRange(FbSpecs(e.Pwr));
                 if (e.Cover != null) specs.Add(e.Cover);
                 if (e.Extra != null) specs.AddRange(e.Extra);
+                // (diagnosi) també les L-var que escriuen les ordres: al registre d'ordres es veu si han canviat
+                foreach (var o in new[] { e.Down, e.Up })
+                    if (o != null)
+                        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(o, @"\(>L:([A-Za-z0-9_]+)"))
+                            specs.Add("L:" + m.Groups[1].Value);
             }
+            specs.Add("L:A32NX_OVHD_APU_START_PB_IS_ON");
             _fbIdx.Clear();
             var names = new List<string>();
             foreach (var s in specs) if (!_fbIdx.ContainsKey(s)) { _fbIdx[s] = names.Count; names.Add(s); }
+            _fbNames = names.ToArray();
+            StartFbwTick();
             if (names.Count > FbwOvhdReads)
             {
                 try { System.IO.File.AppendAllText("panelAIR_App_crash.txt", $"\r\n[FBW OVHD] massa variables ({names.Count} > {FbwOvhdReads}): overhead sense lectura"); } catch { }
@@ -317,6 +353,7 @@ namespace SimConnect3
         {
             if (_xp != null && _xp.A320Loaded) return;
             _fbOvhd = v;
+            try { FbLogTrack(v); } catch { }
             ApplyFbwOvhd();
         }
 
@@ -325,8 +362,65 @@ namespace SimConnect3
             var ov = _a320Overhead;
             if (ov == null || _fbOvhd is not double[] v || _fbIdx.Count == 0 || !IsA320FBW() || (_xp != null && _xp.A320Loaded)) return;
             try { WriteFbwOvhdState(v); } catch { }   // (diagnosi: com a molt un cop per segon)
+            _fbBlinkSeen = false;
             ov.BeginBatch();
             try { ApplyFbwOvhdCore(ov, v); } finally { ov.EndBatch(); }
+        }
+
+        // rellotge de 100 ms: repinta les llegendes que fan pampallugues i tanca les entrades del registre d'ordres
+        private System.Windows.Forms.Timer? _fbTick;
+        private void StartFbwTick()
+        {
+            if (_fbTick != null) return;
+            _fbTick = new System.Windows.Forms.Timer { Interval = 100 };
+            _fbTick.Tick += (_, _) =>
+            {
+                try
+                {
+                    if (_fbBlinkSeen) ApplyFbwOvhd();
+                    FbLogFlush();
+                }
+                catch { }
+            };
+            _fbTick.Start();
+        }
+
+        // ── registre d'ordres (diagnosi, fbw_cmd_log.txt): què canvia al FBW en els 2 s després de cada ordre de l'app ──
+        sealed class FbLogEntry { public DateTime T; public string Id = "", Cmd = ""; public double[] Snap = Array.Empty<double>(); public readonly Dictionary<int, double> Ch = new(); }
+        private readonly List<FbLogEntry> _fbLog = new();
+        private string[] _fbNames = Array.Empty<string>();
+
+        private void FbLogStart(string id, string cmd)
+        {
+            if (_fbOvhd is not double[] v) return;
+            _fbLog.Add(new FbLogEntry { T = DateTime.Now, Id = id, Cmd = cmd, Snap = (double[])v.Clone() });
+        }
+        private void FbLogTrack(double[] v)
+        {
+            foreach (var en in _fbLog)
+                for (int i = 0; i < _fbNames.Length && i < v.Length; i++)
+                    if (!en.Ch.ContainsKey(i) && Math.Abs(v[i] - en.Snap[i]) > 1e-6 && !FbLogNoise(_fbNames[i])) en.Ch[i] = v[i];
+        }
+        static bool FbLogNoise(string n) => n.Contains("POTENTIAL") || n.Contains("PRESSURE");
+        private void FbLogFlush()
+        {
+            if (_fbLog.Count == 0) return;
+            var now = DateTime.Now;
+            var ic = System.Globalization.CultureInfo.InvariantCulture;
+            var sb = new System.Text.StringBuilder();
+            for (int k = _fbLog.Count - 1; k >= 0; k--)
+            {
+                var en = _fbLog[k];
+                if ((now - en.T).TotalSeconds < 2) continue;
+                _fbLog.RemoveAt(k);
+                double[] cur = _fbOvhd ?? en.Snap;
+                string ch = en.Ch.Count == 0 ? "   (cap canvi al FBW)"
+                    : string.Concat(en.Ch.OrderBy(c => c.Key).Select(c =>
+                        $"\r\n      {_fbNames[c.Key]}: {en.Snap[c.Key].ToString("0.###", ic)} -> {c.Value.ToString("0.###", ic)}" +
+                        (Math.Abs(cur[c.Key] - c.Value) > 1e-6 ? $" (ara {cur[c.Key].ToString("0.###", ic)})" : "")));
+                sb.Insert(0, $"{en.T:HH:mm:ss.f}  {en.Id} {en.Cmd}{ch}\r\n");
+            }
+            if (sb.Length > 0) try { System.IO.File.AppendAllText("fbw_cmd_log.txt", sb.ToString()); } catch { }
         }
 
         private void ApplyFbwOvhdCore(panelAIR1000.A320OverheadControl ov, double[] v)
@@ -372,6 +466,7 @@ namespace SimConnect3
         }
 
         private readonly HashSet<string> _fbErr = new();
+        private System.Windows.Forms.Timer? _fbHoldTimer;
         private DateTime _fbOvhdStateT;
         /// <summary>Foto de l'estat (fbw_ovhd_state.txt, com a molt un cop per segon): cada variable llegida i l'estat de l'app.</summary>
         private void WriteFbwOvhdState(double[] v)
@@ -394,15 +489,25 @@ namespace SimConnect3
             if (id.EndsWith("_GUARD") && (cmd == "OPEN" || cmd == "CLOSE"))
             {
                 if (!FbwOvhdById.TryGetValue(id[..^6], out var g)) return false;
+                FbLogStart(id, cmd);
                 if (g.Cover != null) SendGenericRpn($"{(cmd == "OPEN" ? 1 : 0)} (>{g.Cover})");
                 return true;
             }
             if (!FbwOvhdById.TryGetValue(id, out var e)) return false;
+            FbLogStart(id, cmd);
             switch (e.K)
             {
                 case FbK.Lat:
                 case FbK.Fire:
-                    if (cmd == "PUSH") SendGenericRpn(e.Down!);
+                    if (cmd != "PUSH") break;
+                    // APU START: el FBW només l'accepta amb el MASTER SW a ON (es mira amb la lectura i s'envia sense condició)
+                    if (e.Id == "APU_START")
+                    {
+                        if (_fbOvhd is double[] fv && _fbIdx.TryGetValue("L:A32NX_OVHD_APU_MASTER_SW_PB_IS_ON", out int mi) && fv[mi] > 0.5)
+                            SendGenericRpn("1 (>L:A32NX_OVHD_APU_START_PB_IS_ON)");
+                        break;
+                    }
+                    SendGenericRpn(e.Down!);
                     break;
                 case FbK.Mom:
                     if (cmd == "PUSH")
@@ -414,15 +519,36 @@ namespace SimConnect3
                     else if (cmd == "UP") { if (e.Up != null) SendGenericRpn(e.Up); }
                     break;
                 case FbK.Pos:
+                    // palanca amb molla mantinguda (MAN V/S): mentre el dit hi és es reescriu cada 45 ms (el FBW la torna
+                    // sola al mig); en aixecar el dit, al mig
+                    if (e.Hold && cmd.StartsWith("HOLD:") && int.TryParse(cmd.AsSpan(5), out int hp) && hp >= 0 && hp < e.Map!.Length)
+                    {
+                        string hold = e.SetPos != null ? e.SetPos(hp, e.Map[hp]) : $"{e.Map[hp].ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)} (>{e.In})";
+                        _fbHoldTimer?.Stop();
+                        _fbHoldTimer = new System.Windows.Forms.Timer { Interval = 45 };
+                        _fbHoldTimer.Tick += (_, _) => SendGenericRpn(hold);
+                        SendGenericRpn(hold);
+                        _fbHoldTimer.Start();
+                        break;
+                    }
+                    if (e.Hold && cmd == "RELEASE")
+                    {
+                        _fbHoldTimer?.Stop(); _fbHoldTimer?.Dispose(); _fbHoldTimer = null;
+                        SendGenericRpn(e.SetPos != null ? e.SetPos(1, e.Map![1]) : $"{e.Map![1].ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)} (>{e.In})");
+                        break;
+                    }
                     if (cmd.StartsWith("POS:") && int.TryParse(cmd.AsSpan(4), out int p) && p >= 0 && p < e.Map!.Length)
                     {
                         string Rpn(int i) => e.SetPos != null ? e.SetPos(i, e.Map[i]) : $"{e.Map[i].ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)} (>{e.In})";
                         SendGenericRpn(Rpn(p));
-                        // palanca amb molla (Hold): torna sola a la del mig
+                        // palanca amb molla (Hold): el FBW (ASOBO_GT_Switch_3States momentani) es torna a posar sol al mig,
+                        // així que mentre l'app la té amunt / avall es reescriu cada 45 ms; als 225 ms torna a la del mig
                         if (e.Hold && p != 1)
                         {
-                            string back = Rpn(1);
-                            Task.Delay(450).ContinueWith(_ => { try { BeginInvoke(new Action(() => SendGenericRpn(back))); } catch { } });
+                            string hold = Rpn(p), back = Rpn(1);
+                            for (int t = 45; t < 225; t += 45)
+                                Task.Delay(t).ContinueWith(_ => { try { BeginInvoke(new Action(() => SendGenericRpn(hold))); } catch { } });
+                            Task.Delay(225).ContinueWith(_ => { try { BeginInvoke(new Action(() => SendGenericRpn(back))); } catch { } });
                         }
                     }
                     break;
