@@ -6502,7 +6502,7 @@ namespace panelAIR1000
         void FlashTest(float seconds, params string[] ids)
         {
             // (Fenix, Pere 2026-12-06) amb simulador, els llums de la prova són els de l'avió (regla d'or)
-            if (SimDriven && OvhdSim is 0 or 1) return;   // (FBW igual, 2026-12-06)
+            if (SimDriven && OvhdSim is 0 or 1 or 2) return;   // (FBW igual, 2026-12-06; ToLiss igual: els llums del ToLiss ja porten la prova)
             var until = DateTime.UtcNow.AddSeconds(seconds);
             foreach (var id in ids)
                 if (_byId.TryGetValue(id, out var el) && el is IOhTestable t)
@@ -8243,7 +8243,9 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
         internal static readonly HashSet<string> FenixShortPress = new();
         /// <summary>(FBW, Pere 2026-12-06) el mateix per al FBW, i tapes que el FBW confirma (amb variable coneguda; ho omple el Form1).</summary>
         internal static readonly HashSet<string> FbwShortPress = new(), FbwSimGuards = new();
-        internal bool ShortPress(string id) => (OvhdSim == 0 && FenixShortPress.Contains(id)) || (OvhdSim == 1 && FbwShortPress.Contains(id));
+        /// <summary>(ToLiss, 2026-12-06) el mateix per al ToLiss, tapes que el ToLiss confirma, botons rodons mantinguts i polsadors només llum (ho omple XPlaneLink).</summary>
+        internal static readonly HashSet<string> TolShortPress = new(), TolSimGuards = new(), TolHold = new(), TolLightOnly = new();
+        internal bool ShortPress(string id) => (OvhdSim == 0 && FenixShortPress.Contains(id)) || (OvhdSim == 1 && FbwShortPress.Contains(id)) || (OvhdSim == 2 && TolShortPress.Contains(id));
         static bool FbwOv => FenixOvhd && OvhdSim == 1;
         static bool TolOv => FenixOvhd && OvhdSim == 2;
         static bool FenixOnly => FenixOvhd && OvhdSim == 0;
@@ -8408,6 +8410,14 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                         // (només llum al FBW: mai enfonsats i tocar-los no fa res)
                         if (e is OhPushButton { Id: "SIGNS_EMER_EXIT_LT_PB" or "EMER_RAT_EMER_GEN" or "OXY_PASSENGER" or "CARGO_SMOKE_FWD" or "CARGO_SMOKE_AFT" } sgn)
                         { sgn.MakeMomentary(); sgn.NoTap = true; }
+                        continue;
+                    }
+                    if (OvhdSim == 2)
+                    {
+                        // (ToLiss, 2026-12-06) el mateix que el FBW amb les llistes del ToLiss (XPlaneLink.TolissOvhd.cs)
+                        if (e is OhRoundButton trb && TolHold.Contains(trb.Id)) trb.Hold = true;
+                        if (e is OhGuard tg && TolSimGuards.Contains(tg.Inner.Id)) { tg.SimConfirmed = true; if (tg.Inner is OhFireButton tf) tf.SimConfirmed = true; }
+                        if (e is OhPushButton tpb && TolLightOnly.Contains(tpb.Id)) { tpb.MakeMomentary(); tpb.NoTap = true; }
                         continue;
                     }
                     if (OvhdSim != 0) continue;

@@ -5377,6 +5377,24 @@ namespace SimConnect3
             _xp.A320Changed += on => { if (!on) _xpSpdBrk = null; };
             _xp.A320Changed += on => UpdateOvhdVariant();   // (overhead nou del ToLiss)
             _xp.XpRunningChanged += on => RefreshFsConn();   // (FS CONNECTION: X-Plane 12)
+            // (diagnosi ToLiss, TREURE abans de distribuir) tol_cmd.flag: línies "ID ORDRE" que s'envien com si es toqués l'overhead;
+            // ovhd_render.flag: dibuix de l'overhead amb l'estat del ToLiss (toliss_ovhd.png)
+            var tolDiag = new System.Windows.Forms.Timer { Interval = 300 };
+            tolDiag.Tick += (_, _) =>
+            {
+                try
+                {
+                    if (!_xp.A320Loaded) return;
+                    if (System.IO.File.Exists("tol_cmd.flag"))
+                    {
+                        var lines = System.IO.File.ReadAllLines("tol_cmd.flag"); System.IO.File.Delete("tol_cmd.flag");
+                        foreach (var ln in lines) { var p = ln.Trim().Split(' '); if (p.Length == 2) _xp.SendCommand(p[0], p[1]); }
+                    }
+                    if (System.IO.File.Exists("ovhd_render.flag")) { System.IO.File.Delete("ovhd_render.flag"); _a320Overhead?.DbgRender("toliss_ovhd.png"); }
+                }
+                catch { }
+            };
+            tolDiag.Start();
             _xp.PwgChanged += p => { _xpPwg = p; UpdateOvhdVariant(); };   // (ToLiss P&W: ENG amb DUAL COOLING)
             _xp.A320Changed += on => { if (!on) _xpDisp.Clear(); };
             _xp.A320Changed += on => { if (!on) _xpTrim = null; };

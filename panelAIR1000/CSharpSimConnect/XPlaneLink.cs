@@ -23,7 +23,7 @@ namespace SimConnect3
     ///
     /// Per ara només el QNH del capità; la resta de controls s'afegeixen omplint les taules de sota.
     /// </summary>
-    internal sealed class XPlaneLink : IDisposable
+    internal sealed partial class XPlaneLink : IDisposable
     {
         const string RestBase = "http://localhost:8086/api/v3/";
         const string WsUrl = "ws://localhost:8086/api/v3";
@@ -494,6 +494,7 @@ namespace SimConnect3
         public void Start()
         {
             if (_cts != null) return;
+            InitTolissOvhd();   // (llistes de l'overhead nou del ToLiss, abans que es faci l'overhead)
             _ui = SynchronizationContext.Current;
             _cts = new CancellationTokenSource();
             var ct = _cts.Token;
@@ -537,6 +538,14 @@ namespace SimConnect3
             foreach (var mdr in PosMirror.Values)
                 if (!_drIds.ContainsKey(mdr) && await LookupId("datarefs", mdr, ct) is long id) _drIds[mdr] = id;
             foreach (var c in CommandMap.Values)
+                if (!_cmdIds.ContainsKey(c) && await LookupId("commands", c, ct) is long id) _cmdIds[c] = id;
+            // overhead nou del ToLiss (XPlaneLink.TolissOvhd.cs): datarefs que es llegeixen / s'escriuen i commands
+            _tolLog.Clear();
+            foreach (var n in TolReads())
+                if (!_drIds.ContainsKey(n) && await LookupId("datarefs", n, ct) is long id) { _drIds[n] = id; _drNames[id] = n; }
+            foreach (var n in TolWrites())
+                if (!_drIds.ContainsKey(n) && await LookupId("datarefs", n, ct) is long id) _drIds[n] = id;
+            foreach (var c in TolCommands())
                 if (!_cmdIds.ContainsKey(c) && await LookupId("commands", c, ct) is long id) _cmdIds[c] = id;
             // text de les pantalles de les MCDU: ~150 datarefs per MCDU, es resolen tots d'una sola petició (0,4 s)
             _mcduText.Clear(); _lastMcdu[0] = _lastMcdu[1] = null;
@@ -776,10 +785,11 @@ namespace SimConnect3
                     if (_lastTail != tail) { _lastTail = tail; Post(() => RegistrationChanged?.Invoke(tail)); }
                     continue;
                 }
+                if (StoreTol(name, v)) continue;   // (overhead nou del ToLiss: cada element de la llista, "nom[i]")
                 if (v.ValueKind == JsonValueKind.Array) { if (v.GetArrayLength() == 0) continue; v = v[0]; }
                 if (v.ValueKind == JsonValueKind.Number) lock (_values) _values[name] = v.GetDouble();
             }
-            lock (_values) { PublishBaro(); PublishFcu(); PublishLights(); PublishPositions(); PublishLegends(); PublishClock(); PublishGear(); PublishEngine(); PublishTrim(); PublishFlaps(); PublishRmp(); PublishSpdBrk(); }
+            lock (_values) { PublishBaro(); PublishFcu(); PublishLights(); PublishPositions(); PublishLegends(); PublishClock(); PublishGear(); PublishEngine(); PublishTrim(); PublishFlaps(); PublishRmp(); PublishSpdBrk(); PublishTol(); }
             if (mcduDirty[0] || mcduDirty[1]) PublishMcdu(mcduDirty);
         }
 
@@ -1101,6 +1111,7 @@ namespace SimConnect3
         public void SendCommand(string id, string cmd)
         {
             if (!A320Loaded || _ws == null) return;
+            if (TrySendTol(id, cmd)) return;   // overhead nou (XPlaneLink.TolissOvhd.cs)
             // RMP abans que res (el bloc general de "POS:n" acaba sempre amb return i l'interruptor ON/OFF no hi arribava)
             if (id.StartsWith("PED_RMP") && SendRmp(id, cmd)) return;
             if (SendAcp(id, cmd)) return;
