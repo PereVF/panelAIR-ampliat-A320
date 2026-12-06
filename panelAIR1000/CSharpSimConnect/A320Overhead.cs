@@ -943,7 +943,7 @@ namespace panelAIR1000
         {
             // el format es tria pel valor (no per la unitat): en canviar d'unitat, la unitat i el valor poden arribar
             // en lectures diferents i, per un instant, es dibuixaria "1016.00" (desquadrat) en lloc de 1016
-            string v = !powered ? "" : mode == 0 ? "Std" : value < 100 ? value.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) : Math.Round(value).ToString("0");
+            string v = !powered ? "" : mode == 3 ? "8.8.8.8." : mode == 0 ? "Std" : value < 100 ? value.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) : Math.Round(value).ToString("0");
             if (powered == _on && mode == _mode && v == _val) return false;
             _on = powered; _mode = mode; _val = v;
             return true;
@@ -955,7 +955,9 @@ namespace panelAIR1000
             using (var b = new SolidBrush(Color.FromArgb(10, 12, 14))) g.FillRectangle(b, _r);
             if (!_on) return;
             // com a l'avió: QNH / QFE petit a la meitat dreta, a dalt; dígits baixos i amples, sense segments apagats
-            if (_mode != 0) Oh.Text(g, _mode == 2 ? "QFE" : "QNH", _r.X + _r.Width * 0.70f, _r.Y + _r.Height * 0.2f, _r.Height * 0.24f, Color.FromArgb(240, 242, 244));
+            // (mode 3: prova de llums, ANN LT a TEST: 8.8.8.8. i els dos rètols)
+            if (_mode == 3) { Oh.Text(g, "QFE", _r.X + _r.Width * 0.40f, _r.Y + _r.Height * 0.2f, _r.Height * 0.24f, Color.FromArgb(240, 242, 244)); Oh.Text(g, "QNH", _r.X + _r.Width * 0.70f, _r.Y + _r.Height * 0.2f, _r.Height * 0.24f, Color.FromArgb(240, 242, 244)); }
+            else if (_mode != 0) Oh.Text(g, _mode == 2 ? "QFE" : "QNH", _r.X + _r.Width * 0.70f, _r.Y + _r.Height * 0.2f, _r.Height * 0.24f, Color.FromArgb(240, 242, 244));
             var cells = new List<(char c, bool dp)>();
             foreach (char ch in _val)
             {
@@ -979,7 +981,8 @@ namespace panelAIR1000
         double Hdg, bool HdgDashed, bool HdgManaged, bool TrkFpa,
         double Alt, bool AltManaged,
         double Vs, double Fpa, bool VsDashed,
-        bool FbwStyle = false);   // true = dades del FlyByWire (MSFS): alguns formats propis (p.ex. FPA amb guions "--.-")
+        bool FbwStyle = false,
+        bool Test = false);   // true = prova de llums (ANN LT a TEST): tots els segments i rètols   // true = dades del FlyByWire (MSFS): alguns formats propis (p.ex. FPA amb guions "--.-")
 
     /// <summary>
     /// Pantalla del FCU: dígits de 7 segments clars (amb els segments apagats lleugerament visibles) i rètols.
@@ -1002,6 +1005,7 @@ namespace panelAIR1000
             using (var b = new SolidBrush(Color.FromArgb(10, 12, 14))) g.FillRectangle(b, _r);
             var s = State0;
             if (s == null || !s.On) return;
+            if (s.Test) { DrawTest(g); return; }
             float lh = _r.Height * 0.20f;              // mida dels rètols
             float ly = Y(0.24f);                       // fila dels rètols
             float dy = Y(0.40f), dh = _r.Height * 0.50f; // dígits
@@ -1053,6 +1057,34 @@ namespace panelAIR1000
             }
         }
 
+        /// <summary>(Pere 2026-12-06) prova de llums: tots els rètols (els dos de cada parella), 8 a tots els dígits amb els punts i els punts de managed.</summary>
+        void DrawTest(Graphics g)
+        {
+            float lh = _r.Height * 0.20f, ly = Y(0.24f), dy = Y(0.40f), dh = _r.Height * 0.50f, cw = _r.Width * 0.031f;
+            Oh.Text(g, "SPD", X(0.040f), ly, lh, Lit); Oh.Text(g, "MACH", X(0.105f), ly, lh, Lit);
+            Oh.Text(g, "HDG", X(0.215f), ly, lh, Lit); Oh.Text(g, "TRK", X(0.268f), ly, lh, Lit); Oh.Text(g, "LAT", X(0.322f), ly, lh, Lit);
+            float mx0 = X((1586f - 1345f) / 605f), mx1 = X((1668f - 1345f) / 605f);
+            Oh.Text(g, "HDG", mx0, Y(0.58f), lh, Lit); Oh.Text(g, "V/S", mx1, Y(0.58f), lh, Lit);
+            Oh.Text(g, "TRK", mx0, Y(0.82f), lh, Lit); Oh.Text(g, "FPA", mx1, Y(0.82f), lh, Lit);
+            Oh.Text(g, "ALT", X(0.725f), ly, lh, Lit);
+            using (var lp = new Pen(Lit, Math.Max(0.5f, lh * 0.12f)))
+            {
+                float bx0 = X(0.757f), bx1 = X(0.906f), tw = _r.Width * 0.075f, cx = X(0.8315f), by = ly - lh * 0.05f;
+                g.DrawLines(lp, new[] { new PointF(bx0, by + lh * 0.45f), new PointF(bx0, by), new PointF(cx - tw / 2, by) });
+                g.DrawLines(lp, new[] { new PointF(cx + tw / 2, by), new PointF(bx1, by), new PointF(bx1, by + lh * 0.45f) });
+            }
+            Oh.Text(g, "LVL/CH", X(0.8315f), ly, lh, Lit);
+            Oh.Text(g, "V/S", X(0.935f), ly, lh, Lit); Oh.Text(g, "FPA", X(0.975f), ly, lh, Lit);
+            Cells(g, X(0.043f), dy, cw, dh, 3, "8.8.8.");
+            Dot(g, X(0.150f), dy + dh * 0.5f, dh);
+            Cells(g, X(0.218f), dy, cw, dh, 3, "8.8.8.");
+            Dot(g, X(0.328f), dy + dh * 0.5f, dh);
+            Cells(g, X(0.638f), dy, cw, dh, 5, "8.8.8.8.8.");
+            Dot(g, X(0.809f), dy + dh * 0.5f, dh);
+            float vx = X(0.840f);
+            Sign(g, vx, dy, cw * 0.75f, dh, false);
+            Cells(g, vx + cw * 0.8f, dy, cw, dh, 4, "8.8.8.8.");
+        }
         static void Cells(Graphics g, float x, float y, float cw, float h, int n, string text)
         {
             var cells = new List<(char c, bool dp)>();
@@ -2104,13 +2136,27 @@ namespace panelAIR1000
         /// <summary>(Proposta Fenix) tapa de reixa: marc amb una creu de barres al mig.</summary>
         public bool Grid;
         RectangleF G => RectangleF.Inflate(_cover ?? Inner.Bounds, 3.5f, 3.5f);
+        /// <summary>
+        /// (Pere 2026-12-06) tapa oberta: es toca només on es veu la tapa aixecada (la mida que fa oberta, amb la pestanya),
+        /// no tota l'alçada de sobre: abans se sobreposava amb el polsador del damunt
+        /// </summary>
         RectangleF OpenRect
         {
             get
             {
                 var g = G;
-                return HingeLeft ? RectangleF.FromLTRB(g.Left - g.Width, g.Top - 2, g.Left, g.Bottom + 2)
-                                 : RectangleF.FromLTRB(g.Left - 2, g.Top - g.Height, g.Right + 2, g.Top);
+                double th = OpenDeg * Math.PI / 180.0;
+                float c = (float)Math.Cos(th), s = (float)Math.Sin(th);
+                float tab = FireFrame ? 17f * Math.Abs(c) : 3f;   // pestanya (la dels FIRE s'escurça amb l'angle)
+                if (HingeLeft)
+                {
+                    float hh = g.Height * (1f + 0.12f * s), y0 = g.Top + (g.Height - hh) / 2f;
+                    float x0 = c < 0 ? g.Left + g.Width * c - tab : g.Left;
+                    return RectangleF.FromLTRB(x0 - 1, y0, c < 0 ? g.Left : g.Left + g.Width * c, y0 + hh);
+                }
+                float w = g.Width * (1f + 0.12f * s), xl = g.X + (g.Width - w) / 2f;
+                return c < 0 ? RectangleF.FromLTRB(xl, g.Top + g.Height * c - tab - 1, xl + w, g.Top)
+                             : RectangleF.FromLTRB(xl, g.Top, xl + w, g.Top + g.Height * c + tab);
             }
         }
 
@@ -2119,13 +2165,37 @@ namespace panelAIR1000
             get
             {
                 var g = G;
-                if (HingeLeft) { float mh = g.Height * 0.14f + 4f; return RectangleF.FromLTRB(g.Left - g.Width - 6, g.Top - mh, g.Right + 5, g.Bottom + mh); }
+                if (HingeLeft) { float mh = g.Height * 0.14f + 4f; return RectangleF.FromLTRB(g.Left - g.Width - 6, g.Top - mh, Math.Max(g.Right + 5, ClosedRect.Right + 3), g.Bottom + mh); }
                 float m = g.Width * 0.14f + 4f;
-                return RectangleF.FromLTRB(g.Left - m, g.Top - g.Height - 6 - (FireFrame ? 22 : 0), g.Right + m, g.Bottom + 5 + (FireFrame ? 22 : 0));
+                // (inclou l'àrea tancada, un 20% més avall: si no, en tancar-la el perímetre de l'àrea no es repintava a baix)
+                return RectangleF.FromLTRB(g.Left - m, g.Top - g.Height - 6 - (FireFrame ? 22 : 0), g.Right + m, Math.Max(g.Bottom + 5 + (FireFrame ? 22 : 0), ClosedRect.Bottom + 3));
             }
         }
         public override int State => Open ? 1 : 0;
-        public override bool HitTest(PointF p) => Inner.HitTest(p) || (!Hidden && _a > 0.5f && OpenRect.Contains(p));
+        /// <summary>
+        /// (Pere 2026-12-06) tapa tancada: es toca a tota la tapa i un 20% més cap avall (de natural s'obre des de baix;
+        /// les de frontissa a l'esquerra, un 20% més cap a la dreta)
+        /// </summary>
+        RectangleF ClosedRect
+        {
+            get
+            {
+                var g = G;
+                return HingeLeft ? RectangleF.FromLTRB(g.Left, g.Top, g.Right + g.Width * 0.2f, g.Bottom)
+                                 : RectangleF.FromLTRB(g.Left, g.Top, g.Right, g.Bottom + g.Height * 0.2f);
+            }
+        }
+        public override bool HitTest(PointF p) => Inner.HitTest(p) || (!Hidden && (_a > 0.5f ? OpenRect.Contains(p) : ClosedRect.Contains(p)));
+        public override IEnumerable<RectangleF> HitAreas
+        {
+            get
+            {
+                if (Hidden) { foreach (var r in Inner.HitAreas) yield return r; yield break; }
+                if (_a <= 0.5f) { yield return ClosedRect; yield break; }
+                foreach (var r in Inner.HitAreas) yield return r;
+                yield return OpenRect;
+            }
+        }
         public override bool Animating => Math.Abs(_a - (Open ? 1 : 0)) > 0.001f;
         public override void Tick(float dt) => _a = Approach(_a, Open ? 1 : 0, dt * 3.4f);
 
@@ -5541,14 +5611,14 @@ namespace panelAIR1000
         }
 
         /// <summary>(diagnosi) Dibuixa la capa overhead (animacions acabades) a un PNG.</summary>
-        internal void DbgRender(string path, float s = 2f, bool test = false)
+        internal void DbgRender(string path, float s = 2f, bool test = false, bool main = false)
         {
-            var o = _ov; if (o == null) return;
+            var o = main ? this : _ov; if (o == null) return;
             int am = o._annMode; if (test) o._annMode = 0;
             foreach (var el in o._els) for (int i = 0; i < 200 && el.Animating; i++) el.Tick(0.05f);
             int w = (int)Math.Ceiling(LW * s), h = (int)Math.Ceiling(o.CurLH * s);
             using var bmp = new Bitmap(w, h, PixelFormat.Format32bppPArgb);
-            o.DrawContent(bmp, s, new Rectangle(0, 0, w, h), CancellationToken.None);
+            o.DrawContent(bmp, s, new Rectangle(0, 0, w, h), CancellationToken.None, staticLayer: false);
             o._annMode = am;
             bmp.Save(path);
         }
@@ -5615,7 +5685,7 @@ namespace panelAIR1000
         {
             reg = (reg ?? "").Trim().ToUpperInvariant();
             foreach (var si in _silk)
-                if (si is OhRegPlate rp && rp.Text != reg) { rp.Text = reg; Redraw(rp.Bounds); }
+                if (si is OhRegPlate rp && rp.Text != reg) { rp.Text = reg; _silkVer++; Redraw(rp.Bounds); }
         }
 
         /// <summary>SPEED BRAKE llegit del simulador: posició (0 RET … 1 FULL) i GND SPLRS armat (és al pedestal).</summary>
@@ -6170,6 +6240,7 @@ namespace panelAIR1000
                 foreach (var s in outS) _atcPage.Silk.Remove(s);
                 foreach (var e in inE) { e.Owner = this; _byId[e.Id] = e; _atcPage.Els.Add(e); }
                 _atcPage.Silk.AddRange(inS);
+                _silkVer++;
                 _atcTl = on;
                 if (ReferenceEquals(_pages[_page], _atcPage))
                 {
@@ -6520,7 +6591,13 @@ namespace panelAIR1000
                 merged = false;
                 for (int i = 0; i < rs.Count && !merged; i++)
                     for (int j = i + 1; j < rs.Count; j++)
-                        if (RectangleF.Inflate(rs[i], 12, 12).IntersectsWith(rs[j])) { rs[i] = RectangleF.Union(rs[i], rs[j]); rs.RemoveAt(j); merged = true; break; }
+                    {
+                        // (només si la unió no afegeix gaire zona: si no, s'acabava repintant tot el panell, rotatius inclosos)
+                        if (!RectangleF.Inflate(rs[i], 12, 12).IntersectsWith(rs[j])) continue;
+                        var u = RectangleF.Union(rs[i], rs[j]);
+                        if (u.Width * u.Height > 1.3f * (rs[i].Width * rs[i].Height + rs[j].Width * rs[j].Height)) continue;
+                        rs[i] = u; rs.RemoveAt(j); merged = true; break;
+                    }
             }
             foreach (var r in rs) Redraw(r);
         }
@@ -6597,22 +6674,39 @@ namespace panelAIR1000
 
         /// <summary>Dibuixa la zona px (píxels del bitmap) del panell a l'escala s. Pot córrer en segon pla.
         /// Amb stopAt, s'atura abans d'aquest element; lighting = false no hi posa la llum global.</summary>
-        void DrawContent(Bitmap target, float s, Rectangle px, CancellationToken ct, OhElement? stopAt = null, bool lighting = true)
+        void DrawContent(Bitmap target, float s, Rectangle px, CancellationToken ct, OhElement? stopAt = null, bool lighting = true, bool staticLayer = true)
         {
             float sh = CurShift;
             // (també el desplaçament X de la pàgina: al pedestal, sense això, els elements de la dreta d'una zona repintada
             //  quedaven fora i el fons els esborrava — ratlletes i rètols de la dreta del SPEED BRAKE)
             float shx = CurShiftX;
             var lr = RectangleF.FromLTRB(px.Left / s + shx, px.Top / s + sh, px.Right / s + shx, px.Bottom / s + sh);
+            // capa fixa (planxa, marc i serigrafia) dibuixada un sol cop i copiada: abans era el 60% del temps de cada
+            // repintat i amb ANN LT a TEST els llums trigaven segons a sortir
+            var st = staticLayer ? GetStaticLayer(s, sh, shx, target.Width, target.Height, ct) : null;
+            if (ct.IsCancellationRequested) return;
             using var g = Graphics.FromImage(target);
             g.SetClip(px);
-            g.FillRectangle(Brushes.Black, px);
-            PrepareGraphics(g, s, px, sh, CurShiftX);
-            DrawFrame(g);
-            foreach (var si in _silk)
+            if (st != null)
             {
-                if (ct.IsCancellationRequested) return;
-                if (si.Bounds.IntersectsWith(lr)) si.Draw(g);
+                lock (_stLock)
+                {
+                    g.CompositingMode = CompositingMode.SourceCopy;
+                    g.DrawImage(st, px, px, GraphicsUnit.Pixel);
+                    g.CompositingMode = CompositingMode.SourceOver;
+                }
+                PrepareGraphics(g, s, px, sh, shx);
+            }
+            else
+            {
+                g.FillRectangle(Brushes.Black, px);
+                PrepareGraphics(g, s, px, sh, shx);
+                DrawFrame(g);
+                foreach (var si in _silk)
+                {
+                    if (ct.IsCancellationRequested) return;
+                    if (si.Bounds.IntersectsWith(lr)) si.Draw(g);
+                }
             }
             foreach (var e in _els)
             {
@@ -6621,6 +6715,33 @@ namespace panelAIR1000
                 if (e.DirtyBounds.IntersectsWith(lr)) e.Draw(g);
             }
             if (lighting) DrawLighting(g);
+        }
+
+        // ── Capa fixa: marc + serigrafia de la pàgina, a la mida i escala actuals (es torna a fer si canvia alguna cosa) ──
+        readonly object _stLock = new();
+        Bitmap? _stBmp;
+        object? _stKey;
+        int _silkVer;   // s'incrementa quan canvia la serigrafia sense canviar de pàgina (matrícula, XPDR del ToLiss)
+        Bitmap? GetStaticLayer(float s, float sh, float shx, int w, int h, CancellationToken ct)
+        {
+            var silk = _silk;
+            var key = (s, sh, shx, w, h, _page, silk, silk.Count, _silkVer, Oh.Tint, Oh.Texture);
+            lock (_stLock) if (_stBmp != null && Equals(_stKey, key)) return _stBmp;
+            var bmp = new Bitmap(w, h, PixelFormat.Format32bppPArgb);
+            var full = new Rectangle(0, 0, w, h);
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.FillRectangle(Brushes.Black, full);
+                PrepareGraphics(g, s, full, sh, shx);
+                DrawFrame(g);
+                foreach (var si in silk)
+                {
+                    if (ct.IsCancellationRequested) { bmp.Dispose(); return null; }
+                    si.Draw(g);
+                }
+            }
+            lock (_stLock) { _stBmp?.Dispose(); _stBmp = bmp; _stKey = key; }
+            return bmp;
         }
 
         static readonly PointF[] FramePoly =

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -228,6 +228,24 @@ namespace SimConnect3
             ApplyFenixOvhd();
         }
 
+        /// <summary>ANN LT a TEST al Fenix (llegit del simulador).</summary>
+        private bool _fxAnnTest;
+        /// <summary>Text d'una pantalla amb la prova de llums: si està encesa i ANN LT és a TEST, tot 8.</summary>
+        private string? FxTest(string? s, string test) => _fxAnnTest && !string.IsNullOrEmpty(s) ? test : s;
+        /// <summary>FCU amb la prova de llums (si està encès).</summary>
+        private panelAIR1000.FcuState FxTestFcu(panelAIR1000.FcuState s) => _fxAnnTest && s.On ? s with { Test = true } : s;
+        /// <summary>RMP, XPDR, RUD TRIM, QNH, FCU i rellotge (amb ANN LT a TEST tot 8; la MCDU no).</summary>
+        private void ApplyFenixTestDisplays()
+        {
+            var ov = _a320Overhead; if (ov == null) return;
+            ApplyFenixRmp();
+            if (_fxXpdr != null) ov.SetDisplay("PED_ATC_CODE", FxTest(_fxXpdr, "8888")!);
+            if (_fxRud != null) ov.SetDisplay("PED_RUD_TRIM_DISP", FxTest(_fxRud, "888.8")!);
+            if (_fxBaro is var (bp, bm, bv, bh)) ov.SetBaro(bp, _fxAnnTest && bp ? 3 : bm, bv, bh);
+            if (_fxFcu != null) ov.SetFcu(FxTestFcu(_fxFcu));
+            if (_fxClock is var (fc, fu, fe)) ov.SetClock(FxTest(fc, "88:88")!, FxTest(fu, "88:88:88")!, FxTest(fe, "88:88")!, _fxAnnTest ? -1 : _fxUtcBlink);
+        }
+
         private DateTime _fxOvhdStateT;
         /// <summary>
         /// Foto de l'estat de l'overhead del Fenix (fenix_ovhd_state.txt, com a molt un cop per segon): valor de cada
@@ -254,7 +272,7 @@ namespace SimConnect3
                     sb.Append($"RMP{u + 1} " + string.Join(" ", Enumerable.Range(0, FenixRmpPer).Select(i => rv[u * FenixRmpPer + i].ToString("0.###", ic))) + Environment.NewLine);
             try { System.IO.File.WriteAllText("fenix_ovhd_state.txt", sb.ToString()); } catch { }
             // (diagnosi) si existeix ovhd_render.flag: dibuix de la capa overhead amb aquest estat
-            try { if (System.IO.File.Exists("ovhd_render.flag")) { System.IO.File.Delete("ovhd_render.flag"); _a320Overhead?.DbgRender("fenix_ovhd.png"); _a320Overhead?.DbgRender("fenix_ovhd_test.png", 2f, true); } } catch { }
+            try { if (System.IO.File.Exists("ovhd_render.flag")) { System.IO.File.Delete("ovhd_render.flag"); _a320Overhead?.DbgRender("fenix_ovhd.png"); _a320Overhead?.DbgRender("fenix_ovhd_test.png", 2f, true); _a320Overhead?.DbgRender("fenix_main.png", 1f, false, true); } } catch { }
         }
 
         private void ApplyFenixOvhd()
@@ -300,6 +318,8 @@ namespace SimConnect3
                 if (OvIsMom(e)) ov.SetPosition(e.Id + "#HELD", ((long)Math.Round(s) & 1) == 1 ? 1 : 0);
                 if (e.Cover) ov.SetPosition(e.Id + "_GUARD", cov > 0.5 ? 1 : 0);
             }
+            // (Pere 2026-12-06) prova de llums: les pantalles de l'avió (menys la MCDU) mostren 8; en canviar, es repinten totes
+            if (annTest != _fxAnnTest) { _fxAnnTest = annTest; ApplyFenixTestDisplays(); }
             // pantalles BAT 1 / BAT 2 (0: apagada)
             static string Volt(double x) => x < 0.5 ? "" : x.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
             // (Pere 2026-12-06) amb ANN LT a TEST, 88.8

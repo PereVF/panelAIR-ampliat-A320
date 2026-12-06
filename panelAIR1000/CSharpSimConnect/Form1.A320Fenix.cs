@@ -543,14 +543,16 @@ namespace SimConnect3
                 double sbv = v[o + 1];
                 string sby = adf ? Adf(sbv) : vorIls && sbv >= 0 && sbv < 1000 ? $"C-{(int)Math.Round(sbv):000}" : Freq(sbv);
                 // (Pere 2026-12-06, mesurat al Fenix) VHF3 en mode DATA: el Fenix hi guarda 118000 i la pantalla diu "dAtA"
-                // (també a STBY després d'un SWAP). De moment només a l'RMP3 de l'overhead.
-                if (u == 2 && lit(2))
+                // (també a STBY després d'un SWAP). Als tres RMP (Pere 2026-12-06: també als del pedestal).
+                if (lit(2))
                 {
                     if (Math.Abs(v[o] - 118000) < 0.5) act = "dAtA";
                     if (Math.Abs(sbv - 118000) < 0.5) sby = "dAtA";
                 }
                 // (Pere 2026-12-05) RMP3 de l'overhead apagat (S_PED_RMP3_POWER = 0): pantalles fosques, com al Fenix
                 if (u == 2 && v[o + 2] <= 0.5) { act = ""; sby = ""; }
+                // (Pere 2026-12-06) prova de llums (ANN LT a TEST): tots els segments i punts, si l'RMP està encès
+                if (_fxAnnTest && v[o + 2] > 0.5) { act = "8.8.8.8.8.8."; sby = "8.8.8.8.8.8."; }
                 ov.SetDisplay(p + "_ACTIVE", act);
                 ov.SetDisplay(p + "_STBY", sby);
                 ov.SetPosition(p + "_ON_OFF", v[o + 2] > 0.5 ? 0 : 1);          // app 0 = ON (amunt)
@@ -859,15 +861,15 @@ namespace SimConnect3
             if (ov == null || !_fxData || !IsA320Fenix() || (_xp != null && _xp.A320Loaded)) return;
             ov.SimDriven = true;
             if (_msReg != null) ov.SetRegistration(_msReg);   // matrícula (ATC ID de l'MSFS, igual que al FlyByWire)
-            if (_fxFcu != null) ov.SetFcu(_fxFcu);
+            if (_fxFcu != null) ov.SetFcu(FxTestFcu(_fxFcu));
             if (_fxAltStep is bool st) ov.SetKnobRing("MIP_FCU_ALT", st);
-            if (_fxBaro is var (bp, bm, bv, bh)) ov.SetBaro(bp, bm, bv, bh);
+            if (_fxBaro is var (bp, bm, bv, bh)) ov.SetBaro(bp, _fxAnnTest && bp ? 3 : bm, bv, bh);   // (3: prova de llums)
             if (_fxThr is var (tl, tr)) ov.SetThrottle(tl, tr);
             foreach (var kv in _fxLights) ov.SetLight(kv.Key, kv.Value);
             foreach (var kv in _fxPos) ov.SetPosition(kv.Key, kv.Value);
             foreach (var kv in _fxLegends)
                 ov.SetLegend(kv.Key.id, kv.Key.upper ? (kv.Value ? 1f : 0f) : null, kv.Key.upper ? null : (kv.Value ? 1f : 0f));
-            if (_fxClock is var (fc, fu, fe)) ov.SetClock(fc, fu, fe, _fxUtcBlink);
+            if (_fxClock is var (fc, fu, fe)) ov.SetClock(FxTest(fc, "88:88")!, FxTest(fu, "88:88:88")!, FxTest(fe, "88:88")!, _fxAnnTest ? -1 : _fxUtcBlink);
             if (_fxBrakes is var (ba, bl, br)) ov.SetBrakeGauge(ba, bl, br);
             if (_fxGearDown is bool gd) ov.SetGearLever(gd);
             if (_fxSpdBrk is var (sbp, sba)) ov.SetSpeedBrake(sbp, sba);
@@ -875,8 +877,8 @@ namespace SimConnect3
             ApplyFenixRmp();
             ApplyFenixAcp();
             ApplyFenixOvhd();
-            if (_fxXpdr != null) ov.SetDisplay("PED_ATC_CODE", _fxXpdr);
-            if (_fxRud != null) ov.SetDisplay("PED_RUD_TRIM_DISP", _fxRud);
+            if (_fxXpdr != null) ov.SetDisplay("PED_ATC_CODE", FxTest(_fxXpdr, "8888")!);
+            if (_fxRud != null) ov.SetDisplay("PED_RUD_TRIM_DISP", FxTest(_fxRud, "888.8")!);
             if (_fxGrav is var (gh, gt)) ov.SetPosition("PED_GRAVITY_CRANK", (gh ? 1000 : 0) + (int)Math.Round(Math.Clamp(gt, 0, 3) * 100));
         }
 
