@@ -376,7 +376,14 @@ namespace SimConnect3
         //    E_PED_RMPn_INNER (decimals), ++ / --. (Tecles de l'app ILS / MLS = LS / GLS.)
         static readonly string[] FenixRmpKeys = { "VHF1", "VHF2", "VHF3", "HF1", "HF2", "AM", "NAV", "VOR", "ILS", "MLS", "ADF", "BFO", "XFER" };
         static readonly string[] FenixRmpLights = { "VHF1", "VHF2", "VHF3", "HF1", "HF2", "AM", "NAV", "VOR", "ILS", "MLS", "ADF", "BFO", "SEL" };
-        const int FenixRmpPer = 4 + 13;   // ACTIVE, STDBY, POWER, NAV_Cover + llums
+        const int FenixRmpPer = 4 + 13 + 1;   // ACTIVE, STDBY, POWER, NAV_Cover + llums + comptador del SWAP (XFER)
+        const int FenixRmpXfer = 4 + 13;
+        /// <summary>
+        /// (Pere 2026-12-06) VHF3 en DATA: el Fenix guarda 118000 tant per a DATA com per a 118.000, i amb totes dues pantalles
+        /// a 118000 no es pot saber pel valor on és el DATA. Es compten els SWAP llegits del simulador (S_PED_RMPn_XFER).
+        /// </summary>
+        private readonly long[] _fxRmpXferN = { -1, -1, -1 };
+        private readonly bool[] _fxRmpDataStby = new bool[3];
         const uint FenixRmpDef = 7302, FenixRmpReq = 7302;
         [StructLayout(LayoutKind.Sequential, Pack = 1)]
         struct FenixRmpStruct { [MarshalAs(UnmanagedType.ByValArray, SizeConst = FenixRmpPer * 3)] public double[] v; }   // (RMP 1, 2 i el de l'overhead, 3)
@@ -393,6 +400,7 @@ namespace SimConnect3
                     simconnect.AddToDataDefinition(def, "L:" + n, "Number", SIMCONNECT_DATATYPE.FLOAT64, 0, SimConnect.SIMCONNECT_UNUSED);
                 foreach (var l in FenixRmpLights)
                     simconnect.AddToDataDefinition(def, "L:I_" + p + l, "Number", SIMCONNECT_DATATYPE.FLOAT64, 0, SimConnect.SIMCONNECT_UNUSED);
+                simconnect.AddToDataDefinition(def, "L:S_" + p + "XFER", "Number", SIMCONNECT_DATATYPE.FLOAT64, 0, SimConnect.SIMCONNECT_UNUSED);
             }
             simconnect.RegisterDataDefineStruct<FenixRmpStruct>(def);
             simconnect.RequestDataOnSimObject((REQUESTS)FenixRmpReq, def, SimConnect.SIMCONNECT_OBJECT_ID_USER,
@@ -544,10 +552,17 @@ namespace SimConnect3
                 string sby = adf ? Adf(sbv) : vorIls && sbv >= 0 && sbv < 1000 ? $"C-{(int)Math.Round(sbv):000}" : Freq(sbv);
                 // (Pere 2026-12-06, mesurat al Fenix) VHF3 en mode DATA: el Fenix hi guarda 118000 i la pantalla diu "dAtA"
                 // (també a STBY després d'un SWAP). Als tres RMP (Pere 2026-12-06: també als del pedestal).
-                if (lit(2))
+                // (Pere 2026-12-06, captura: ACTIVE dAtA i STBY 118.000) si totes dues valen 118000, només l'ACTIVE és dAtA
+                // SWAP: comptador +1 en prémer i +1 en deixar anar → premudes = (n + 1) / 2
+                long xn = ((long)Math.Round(v[o + FenixRmpXfer]) + 1) / 2;
+                if (lit(2) && _fxRmpXferN[u] >= 0 && xn != _fxRmpXferN[u] && ((xn - _fxRmpXferN[u]) & 1) == 1) _fxRmpDataStby[u] = !_fxRmpDataStby[u];
+                _fxRmpXferN[u] = xn;
+                bool aD = Math.Abs(v[o] - 118000) < 0.5, sD = Math.Abs(sbv - 118000) < 0.5;
+                if (aD != sD) _fxRmpDataStby[u] = sD;      // (només una a 118000: aquella és la del DATA)
+                else if (!aD) _fxRmpDataStby[u] = false;
+                if (lit(2) && (aD || sD))
                 {
-                    if (Math.Abs(v[o] - 118000) < 0.5) act = "dAtA";
-                    if (Math.Abs(sbv - 118000) < 0.5) sby = "dAtA";
+                    if (_fxRmpDataStby[u]) sby = "dAtA"; else act = "dAtA";
                 }
                 // (Pere 2026-12-05) RMP3 de l'overhead apagat (S_PED_RMP3_POWER = 0): pantalles fosques, com al Fenix
                 if (u == 2 && v[o + 2] <= 0.5) { act = ""; sby = ""; }

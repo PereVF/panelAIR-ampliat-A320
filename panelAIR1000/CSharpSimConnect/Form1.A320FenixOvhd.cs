@@ -47,7 +47,7 @@ namespace SimConnect3
             OvLat("ELEC_COMMERCIAL", "S_OH_ELEC_COMMERCIAL"), OvLat("ELEC_GALLEY", "S_OH_ELEC_GALY"),
             OvLat("ELEC_GEN1", "S_OH_ELEC_GEN1"), OvLat("ELEC_GEN2", "S_OH_ELEC_GEN2"),
             OvLat("ELEC_APU_GEN", "S_OH_ELEC_APU_GENERATOR"), OvLat("ELEC_AC_ESS_FEED", "S_OH_ELEC_AC_ESS_FEED"),
-            OvMom("ELEC_BUS_TIE", "S_OH_ELEC_BUSTIE", "L", k: FxK.MomOut),
+            OvMom("ELEC_BUS_TIE", "S_OH_ELEC_BUSTIE", "L"),   // (Pere 2026-12-06: momentani també a l'app)
             OvMom("ELEC_EXT_PWR", "S_OH_ELEC_EXT_PWR", "UL", k: FxK.MomIn),
             OvMom("ELEC_IDG1", "S_OH_ELEC_IDG1", "U", cover: true), OvMom("ELEC_IDG2", "S_OH_ELEC_IDG2", "U", cover: true),
             OvLat("EMER_GEN1_LINE", "S_OH_ELEC_GEN1_LINE"),
@@ -90,12 +90,13 @@ namespace SimConnect3
             OvMom("APU_FIRE_TEST", "S_OH_FIRE_APU_TEST"),
             new("ENG1_FIRE", "S_OH_FIRE_ENG1_BUTTON", FxK.Fire, "I_OH_FIRE_ENG1_BUTTON", null, true, null, false),
             new("ENG2_FIRE", "S_OH_FIRE_ENG2_BUTTON", FxK.Fire, "I_OH_FIRE_ENG2_BUTTON", null, true, null, false),
-            new("APU_FIRE", "S_OH_FIRE_APU_BUTTON", FxK.Fire, "I_OH_FIRE_APU_BUTTON", null, true, null, false),
+            // (Pere 2026-12-06) l'APU té un segon llum, el de quan va amb bateries (VAR_NAME_LIT_BATTERY): s'encén si n'hi ha un dels dos
+            new("APU_FIRE", "S_OH_FIRE_APU_BUTTON", FxK.Fire, "I_OH_FIRE_APU_BUTTON", "I_OH_FIRE_APU_BUTTON_ON_BATT", true, null, false),
             // ── HYD (Y ELEC PUMP: momentani al Fenix) ──
             OvLat("HYD_ENG1_PUMP", "S_OH_HYD_ENG_1_PUMP"), OvLat("HYD_ENG2_PUMP", "S_OH_HYD_ENG_2_PUMP"),
             OvLat("HYD_PTU", "S_OH_HYD_PTU"),
             OvLat("HYD_BLUE_ELEC_PUMP", "S_OH_HYD_BLUE_ELEC_PUMP", cover: true),
-            OvMom("HYD_YELLOW_ELEC_PUMP", "S_OH_HYD_YELLOW_ELEC_PUMP", "UL", k: FxK.MomIn),
+            OvMom("HYD_YELLOW_ELEC_PUMP", "S_OH_HYD_YELLOW_ELEC_PUMP", "UL"),   // (Pere 2026-12-06: momentani també a l'app)
             OvLat("HYD_RAT_MAN_ON", "S_OH_HYD_RAT_MAN_ON", "", cover: true),
             // ── FUEL (llums de les bombes de les ales: FNX320_Interior_IAE.xml / _CFM.xml) ──
             OvLat("FUEL_L_TK_PUMP1", "S_OH_FUEL_LEFT_1"), OvLat("FUEL_L_TK_PUMP2", "S_OH_FUEL_LEFT_2"),
@@ -181,6 +182,9 @@ namespace SimConnect3
         private void RegisterFenixOvhd()
         {
             if (simconnect == null) return;
+            // (Pere 2026-12-06) polsadors que al Fenix no queden enclavats (momentanis i només llum): a l'app tornen de seguida
+            foreach (var e in FenixOvhd)
+                if (e.K is not (FxK.Lat or FxK.Fire or FxK.Pos or FxK.Ana)) panelAIR1000.A320OverheadControl.FenixShortPress.Add(e.Id);
             var def = (DEFINITIONS)FenixOvhdDef;
             var names = new List<(string lv, float eps)>();
             foreach (var e in FenixOvhd)
@@ -305,6 +309,7 @@ namespace SimConnect3
                 float? l = e.L != null ? (float)Math.Clamp(v[k++], 0, 1) : null;
                 double cov = e.Cover ? v[k++] : 0;
                 if (e.Id == "INT_LT_ANN_LT") annTest = s > 1.5;   // (2 = TEST)
+                if (e.K == FxK.Fire && l is float lb) { u = Math.Max(u ?? 0f, lb); l = null; }   // (FIRE de l'APU: llum normal o de bateries)
                 if (u != null || l != null) ov.SetLegend(e.Id, u, l);
                 switch (e.K)
                 {

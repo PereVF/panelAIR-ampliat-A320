@@ -1883,6 +1883,8 @@ namespace panelAIR1000
         /// torna de seguida, sense esperar que l'avió canviï l'estat.
         /// </summary>
         public bool SimMomentary;
+        /// <summary>Polsador momentani (no queda enfonsat; només els llums de l'avió).</summary>
+        public void MakeMomentary() { Momentary = true; In = false; _depth = 0; }
         /// <summary>
         /// (Pere 2026-12-05) Overhead nou: en enfonsar-se, la cara es fa petita però el bisell no canvia (ombra fosca entre
         /// tots dos), i la llegenda encesa no il·lumina el fons de la seva meitat.
@@ -1903,7 +1905,7 @@ namespace panelAIR1000
         public override void Tap(PointF p)
         {
             Owner.RaiseCommand(Id, "PUSH");
-            if (!Momentary && Owner.SimDriven && OvNew && !SimMomentary) { _hold = 1.2f; _holdTillChange = true; _holdFrom = In; Changed(); return; }
+            if (!Momentary && Owner.SimDriven && OvNew && !SimMomentary && !Owner.ShortPress(Id)) { _hold = 1.2f; _holdTillChange = true; _holdFrom = In; Changed(); return; }
             if (Momentary || Owner.SimDriven) { _hold = 0.16f; Changed(); return; }
             In = !In;
             if (LowerFollowsState) LowerLevel = (In == LowerLitWhenIn) ? 1f : 0f;
@@ -6467,6 +6469,8 @@ namespace panelAIR1000
 
         void FlashTest(float seconds, params string[] ids)
         {
+            // (Fenix, Pere 2026-12-06) amb simulador, els llums de la prova són els de l'avió (regla d'or)
+            if (SimDriven && OvhdSim == 0) return;
             var until = DateTime.UtcNow.AddSeconds(seconds);
             foreach (var id in ids)
                 if (_byId.TryGetValue(id, out var el) && el is IOhTestable t)
@@ -8203,6 +8207,9 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
         /// (ADIRS amb pantalla i teclat, RMP, CARGO HEAT FWD + AFT, DISCH amb tapa, N1 MODE). Un canvi d'un no toca els altres.
         /// </summary>
         internal static int OvhdSim;
+        /// <summary>(Fenix, Pere 2026-12-06) polsadors que a l'avió no queden enclavats: amb simulador tornen de seguida (ho omple el Form1).</summary>
+        internal static readonly HashSet<string> FenixShortPress = new();
+        internal bool ShortPress(string id) => OvhdSim == 0 && FenixShortPress.Contains(id);
         static bool FbwOv => FenixOvhd && OvhdSim == 1;
         static bool TolOv => FenixOvhd && OvhdSim == 2;
         static bool FenixOnly => FenixOvhd && OvhdSim == 0;
@@ -8357,6 +8364,13 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                     if (e is OhToggle otg && otg.Style != ToggleStyle.LeverLock) otg.Angled = true;
                     if (e is OhGuard og) og.OpenDeg = 110f;   // (Pere 2026-12-05: oberta 110°, no tapa el que té darrere)
                     if (OvhdSim != 0) continue;
+                    // (Fenix, Pere 2026-12-06) BUS TIE i Y ELEC PUMP momentanis; ON blancs; TEST dels FIRE es mantenen premuts
+                    if ((e as OhPushButton ?? (e as OhGuard)?.Inner as OhPushButton) is OhPushButton fpb)
+                    {
+                        if (fpb.Id is "ELEC_BUS_TIE" or "HYD_YELLOW_ELEC_PUMP") fpb.MakeMomentary();
+                        if (fpb.Id is "AIRCOND_RAM_AIR" or "GPWS_LDG_FLAP3" or "FUEL_XFEED" or "HYD_YELLOW_ELEC_PUMP") fpb.LowerColor = Oh.White;
+                    }
+                    if (e is OhRoundButton { Id: "ENG1_FIRE_TEST" or "ENG2_FIRE_TEST" or "APU_FIRE_TEST" } ftb) ftb.Hold = true;
                     if (e is OhGuard g) { g.SimConfirmed = true; if (g.Inner is OhFireButton gf) gf.SimConfirmed = true; }
                     else if (e is OhFireButton fb) fb.SimConfirmed = true;
                     else if (e is OhToggle { SideGuard: not null } sg) sg.GuardSimConfirmed = true;
@@ -8751,8 +8765,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                 LnW(2.9f, 450, 888, 450, 906.5f); Arrow(450, 898, 270); FenixBracket("ENG 1 BLEED", 450, 906.5f, 28.6f);
                 LnW(2.9f, 809, 888, 809, 906.5f); Arrow(809, 898, 270); FenixBracket("ENG 2 BLEED", 809, 906.5f, 28.6f);
                 PB("AIRCOND_ENG1_BLEED", 450, 922, "FAULT", "OFF");
-                var ram = FenixGridGuard("AIRCOND_RAM_AIR", 545, 917, "••", "ON", 44, 44);
-                if (FenixOnly) ((OhPushButton)ram.Inner).LowerColor = Color.FromArgb(28, 128, 255);   // (Pere 2026-12-06: blau, no blanquinós)
+                FenixGridGuard("AIRCOND_RAM_AIR", 545, 917, "••", "ON", 44, 44);
                 PB("AIRCOND_APU_BLEED", 629.5f, 922, "FAULT", "ON");
                 L("SHUT", 681, 928, 6.5f); L("AUTO", 722, 907, 6.5f); L("OPEN", 763, 928, 6.5f);
                 _silk.Add(new OhDial(722, 944, 25, xb, null, 5f) { Arc = true, ArcFrom = -60, ArcTo = 60 });
