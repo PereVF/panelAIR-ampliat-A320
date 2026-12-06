@@ -69,9 +69,13 @@ namespace SimConnect3
             ? $"(A:CIRCUIT SWITCH ON:{c}, Bool) if{{ {c} (>K:ELECTRICAL_CIRCUIT_TOGGLE) }}"
             : $"(A:CIRCUIT SWITCH ON:{c}, Bool) ! if{{ {c} (>K:ELECTRICAL_CIRCUIT_TOGGLE) }} {(pos == 1 ? 75 : 100)} {c} (>K:2:ELECTRICAL_CIRCUIT_POWER_SETTING_SET)";
         static FbOv FbWiper(string id, int c) =>
-            new(id, FbK.Pos, null, null, null, null, null, null, null, Same3, (p, _) => Wiper(c, p), false,
+            new(id, FbK.Pos, null, null, null, null, null, null, null, FbS3, (p, _) => Wiper(c, p), false,
                 g => g($"A:CIRCUIT SWITCH ON:{c},Bool") < 0.5 ? 0 : g($"A:CIRCUIT POWER SETTING:{c},percent") > 87 ? 2 : 1,
                 new[] { $"A:CIRCUIT SWITCH ON:{c},Bool", $"A:CIRCUIT POWER SETTING:{c},percent" });
+
+        // (propietats, no camps: la taula es construeix abans que els camps de Form1.A320FenixOvhd.cs)
+        static double[] FbS2 => new double[] { 0, 1 };
+        static double[] FbS3 => new double[] { 0, 1, 2 };
 
         static readonly FbOv[] FbwOvhd =
         {
@@ -100,9 +104,9 @@ namespace SimConnect3
             FbAuto("ADIRS_IR3", "A32NX_OVHD_ADIRS_IR_3_PB_IS_ON", PwAc1),
             FbAuto("ADIRS_ADR1", "A32NX_OVHD_ADIRS_ADR_1_PB_IS_ON", PwAc1), FbAuto("ADIRS_ADR2", "A32NX_OVHD_ADIRS_ADR_2_PB_IS_ON", PwAc2),
             FbAuto("ADIRS_ADR3", "A32NX_OVHD_ADIRS_ADR_3_PB_IS_ON", PwAc1),
-            FbPos("ADIRS_IR1_MODE", "L:A32NX_OVHD_ADIRS_IR_1_MODE_SELECTOR_KNOB", Same3),
-            FbPos("ADIRS_IR2_MODE", "L:A32NX_OVHD_ADIRS_IR_2_MODE_SELECTOR_KNOB", Same3),
-            FbPos("ADIRS_IR3_MODE", "L:A32NX_OVHD_ADIRS_IR_3_MODE_SELECTOR_KNOB", Same3),
+            FbPos("ADIRS_IR1_MODE", "L:A32NX_OVHD_ADIRS_IR_1_MODE_SELECTOR_KNOB", FbS3),
+            FbPos("ADIRS_IR2_MODE", "L:A32NX_OVHD_ADIRS_IR_2_MODE_SELECTOR_KNOB", FbS3),
+            FbPos("ADIRS_IR3_MODE", "L:A32NX_OVHD_ADIRS_IR_3_MODE_SELECTOR_KNOB", FbS3),
             FbLight("ADIRS_ON_BAT", "L:A32NX_OVHD_ADIRS_ON_BAT_IS_ILLUMINATED"),
             // ── FLT CTL (FAULT només amb el polsador enfonsat) ──
             FbPb("FLTCTL_ELAC1", "L:A32NX_ELAC_1_PUSHBUTTON_PRESSED", "!L:A32NX_ELAC_1_DIGITAL_OP_VALIDATED&L:A32NX_ELAC_1_PUSHBUTTON_PRESSED", "!L:A32NX_ELAC_1_PUSHBUTTON_PRESSED", PwEss),
@@ -116,7 +120,7 @@ namespace SimConnect3
             FbPb("EVAC_COMMAND", "!L:A32NX_EVAC_COMMAND_TOGGLE", "!L:A32NX_EVAC_COMMAND_TOGGLE", "!L:A32NX_EVAC_COMMAND_TOGGLE", PwEss,
                  "0 (>L:PUSH_OVHD_EVAC_HORN) (L:A32NX_EVAC_COMMAND_TOGGLE) ! (>L:A32NX_EVAC_COMMAND_TOGGLE)"),
             FbMom("EVAC_HORN_SHUTOFF", "1 (>L:PUSH_OVHD_EVAC_HORN)"),
-            FbPos("EVAC_CAPT_PURS", "L:A32NX_EVAC_CAPT_TOGGLE", Same2),
+            FbPos("EVAC_CAPT_PURS", "L:A32NX_EVAC_CAPT_TOGGLE", FbS2),
             // ── GPWS ──
             FbPb("GPWS_TERR", "!L:A32NX_GPWS_TERR_OFF", "L:A32NX_GPWS_TERR_FAULT&!L:A32NX_GPWS_TERR_OFF", "L:A32NX_GPWS_TERR_OFF", PwAc1),
             FbPb("GPWS_SYS", "!L:A32NX_GPWS_SYS_OFF", "L:A32NX_GPWS_SYS_FAULT&!L:A32NX_GPWS_SYS_OFF", "L:A32NX_GPWS_SYS_OFF", PwAc1),
@@ -157,7 +161,7 @@ namespace SimConnect3
             FbPb("FUEL_XFEED", "A:FUELSYSTEM VALVE SWITCH:3,Bool", "A:FUELSYSTEM VALVE OPEN:3,Bool", "A:FUELSYSTEM VALVE SWITCH:3,Bool", PwShed, "3 (>K:FUELSYSTEM_VALVE_TOGGLE)"),
             FbPb("FUEL_MODE_SEL", "L:A32NX_OVHD_FUEL_MODESEL_MANUAL", null, "L:A32NX_OVHD_FUEL_MODESEL_MANUAL", PwAc1),
             // ── AIR COND (PACK FLOW 0 LO, 1 NORM, 2 HI; temperatures 0 … 300; X BLEED 0 SHUT, 1 AUTO, 2 OPEN) ──
-            FbPos("AIRCOND_PACK_FLOW", "L:A32NX_KNOB_OVHD_AIRCOND_PACKFLOW_Position", Same3),
+            FbPos("AIRCOND_PACK_FLOW", "L:A32NX_KNOB_OVHD_AIRCOND_PACKFLOW_Position", FbS3),
             FbPos("AIRCOND_CKPT_TEMP", "L:A32NX_OVHD_COND_CKPT_SELECTOR_KNOB", Lin(9, 0, 300)),
             FbPos("AIRCOND_FWD_CABIN_TEMP", "L:A32NX_OVHD_COND_FWD_SELECTOR_KNOB", Lin(9, 0, 300)),
             FbPos("AIRCOND_AFT_CABIN_TEMP", "L:A32NX_OVHD_COND_AFT_SELECTOR_KNOB", Lin(9, 0, 300)),
@@ -166,27 +170,27 @@ namespace SimConnect3
             FbAuto("AIRCOND_ENG1_BLEED", "A32NX_OVHD_PNEU_ENG_1_BLEED_PB_IS_AUTO", PwAc1), FbAuto("AIRCOND_ENG2_BLEED", "A32NX_OVHD_PNEU_ENG_2_BLEED_PB_IS_AUTO", PwAc2),
             FbPb("AIRCOND_APU_BLEED", "L:A32NX_OVHD_PNEU_APU_BLEED_PB_IS_ON", "L:A32NX_OVHD_PNEU_APU_BLEED_PB_HAS_FAULT", "L:A32NX_OVHD_PNEU_APU_BLEED_PB_IS_ON", PwShed),
             FbPb("AIRCOND_RAM_AIR", "L:A32NX_AIRCOND_RAMAIR_TOGGLE", "L:A32NX_AIRCOND_RAMAIR_FAULT", "L:A32NX_AIRCOND_RAMAIR_TOGGLE", PwShed, null, "L:A32NX_AIRCOND_RAMAIR_TOGGLE_LOCK"),
-            FbPos("AIRCOND_X_BLEED", "L:A32NX_KNOB_OVHD_AIRCOND_XBLEED_Position", Same3),
+            FbPos("AIRCOND_X_BLEED", "L:A32NX_KNOB_OVHD_AIRCOND_XBLEED_Position", FbS3),
             // ── ANTI ICE, PROBE / WINDOW HEAT ──
             FbPb("ANTI_ICE_WING", "L:A32NX_BUTTON_OVHD_ANTI_ICE_WING_POSITION", "L:A32NX_PNEU_WING_ANTI_ICE_HAS_FAULT", "L:A32NX_PNEU_WING_ANTI_ICE_SYSTEM_SELECTED", PwShed),
             FbPb("ANTI_ICE_ENG1", "L:A32NX_BUTTON_OVHD_ANTI_ICE_ENG_1_POSITION", null, "L:A32NX_BUTTON_OVHD_ANTI_ICE_ENG_1_POSITION", PwAc1),
             FbPb("ANTI_ICE_ENG2", "L:A32NX_BUTTON_OVHD_ANTI_ICE_ENG_2_POSITION", null, "L:A32NX_BUTTON_OVHD_ANTI_ICE_ENG_2_POSITION", PwAc2),
             FbPb("PROBE_WINDOW_HEAT", "L:A32NX_MAN_PITOT_HEAT", null, "L:A32NX_MAN_PITOT_HEAT", PwAc2),
             // ── CABIN PRESS (MAN V/S 0 UP, 1, 2 DN, amb molla; LDG ELEV 0 … 18: elevació = (valor − 4) × 1000, AUTO a baix) ──
-            FbPos("PRESS_MAN_VS_CTL", "L:A32NX_OVHD_PRESS_MAN_VS_CTL_SWITCH", Same3, hold: true),
+            FbPos("PRESS_MAN_VS_CTL", "L:A32NX_OVHD_PRESS_MAN_VS_CTL_SWITCH", FbS3, hold: true),
             FbPb("PRESS_MODE_SEL", "!L:A32NX_OVHD_PRESS_MODE_SEL_PB_IS_AUTO", "L:A32NX_OVHD_PRESS_MODE_SEL_PB_HAS_FAULT", "!L:A32NX_OVHD_PRESS_MODE_SEL_PB_IS_AUTO", PwEss),
             FbPos("PRESS_LDG_ELEV", "L:XMLVAR_KNOB_OVHD_CABINPRESS_LDGELEV", new double[] { 0, 2, 4, 6, 8, 10, 12, 14, 16, 18 },
                   (_, v) => $"{v:0} (>L:XMLVAR_KNOB_OVHD_CABINPRESS_LDGELEV) {(v - 4) * 1000:0} (>L:A32NX_OVHD_PRESS_LDG_ELEV_KNOB)"),
             FbPb("PRESS_DITCHING", "L:A32NX_OVHD_PRESS_DITCHING_PB_IS_ON", null, "L:A32NX_OVHD_PRESS_DITCHING_PB_IS_ON", PwEss, null, "L:A32NX_OVHD_PRESS_DITCHING_PB_IS_ON_LOCK"),
             // ── EXT LT (posició 0 = la de dalt) ──
-            FbPos("EXT_LT_STROBE", "L:LIGHTING_STROBE_0", Same3, (_, v) => AsoboLt("LIGHTING_STROBE_0", v)),   // 0 ON, 1 AUTO, 2 OFF
+            FbPos("EXT_LT_STROBE", "L:LIGHTING_STROBE_0", FbS3, (_, v) => AsoboLt("LIGHTING_STROBE_0", v)),   // 0 ON, 1 AUTO, 2 OFF
             FbPos("EXT_LT_BEACON", "A:LIGHT BEACON,Bool", Up1, (_, v) => $"{v:0} (>K:BEACON_LIGHTS_SET)"),
             FbPos("EXT_LT_WING", "A:LIGHT WING,Bool", Up1, (_, v) => $"0 {v:0} (>K:2:WING_LIGHTS_SET) 1 {v:0} (>K:2:WING_LIGHTS_SET)"),
             FbPos("EXT_LT_NAV_LOGO", "L:A32NX_LIGHTS_NAV_LOGO", Up2, (_, v) => $"{v:0} (>B:A32NX_OVH_LIGHTS_NAV_LOGO_SW_Set)"),   // 2, 1, OFF
             FbPos("EXT_LT_RWY_TURN_OFF", "A:LIGHT TAXI:2,Bool", Up1, (_, v) => $"2 {v:0} (>K:2:TAXI_LIGHTS_SET) 3 {v:0} (>K:2:TAXI_LIGHTS_SET)"),
-            FbPos("EXT_LT_LAND_L", "L:LIGHTING_LANDING_2", Same3, (_, v) => AsoboLt("LIGHTING_LANDING_2", v)),   // 0 ON, 1 OFF, 2 RETRACT
-            FbPos("EXT_LT_LAND_R", "L:LIGHTING_LANDING_3", Same3, (_, v) => AsoboLt("LIGHTING_LANDING_3", v)),
-            FbPos("EXT_LT_NOSE", "L:LIGHTING_LANDING_1", Same3, (_, v) => AsoboLt("LIGHTING_LANDING_1", v)),     // 0 T.O., 1 TAXI, 2 OFF
+            FbPos("EXT_LT_LAND_L", "L:LIGHTING_LANDING_2", FbS3, (_, v) => AsoboLt("LIGHTING_LANDING_2", v)),   // 0 ON, 1 OFF, 2 RETRACT
+            FbPos("EXT_LT_LAND_R", "L:LIGHTING_LANDING_3", FbS3, (_, v) => AsoboLt("LIGHTING_LANDING_3", v)),
+            FbPos("EXT_LT_NOSE", "L:LIGHTING_LANDING_1", FbS3, (_, v) => AsoboLt("LIGHTING_LANDING_1", v)),     // 0 T.O., 1 TAXI, 2 OFF
             // ── APU (START: momentani al FBW; a l'app, enfonsat mentre diu ON, com el Fenix) ──
             FbPb("APU_MASTER_SW", "L:A32NX_OVHD_APU_MASTER_SW_PB_IS_ON", "L:A32NX_OVHD_APU_MASTER_SW_PB_HAS_FAULT", "L:A32NX_OVHD_APU_MASTER_SW_PB_IS_ON", PwEss),
             FbPb("APU_START", "L:A32NX_OVHD_APU_START_PB_IS_ON", "L:A32NX_OVHD_APU_START_PB_IS_AVAILABLE", "L:A32NX_OVHD_APU_START_PB_IS_ON", PwEss,
@@ -196,11 +200,11 @@ namespace SimConnect3
             FbPos("INT_LT_ICE_IND_STBY_COMPASS", "L:A32NX_STBY_COMPASS_LIGHT_TOGGLE", Up1),
             FbPos("INT_LT_DOME", "A:LIGHT POTENTIOMETER:7,percent", new double[] { 100, 20, 0 },
                   (p, v) => $"{(p == 2 ? 0 : 1)} (>K:2:CABIN_LIGHTS_SET) {v:0} (>K:LIGHT_POTENTIOMETER_7_SET)"),
-            FbPos("INT_LT_ANN_LT", "L:A32NX_OVHD_INTLT_ANN", Same3),
+            FbPos("INT_LT_ANN_LT", "L:A32NX_OVHD_INTLT_ANN", FbS3),
             FbPos("SIGNS_SEAT_BELTS", "A:CABIN SEATBELTS ALERT SWITCH,Bool", Up1,
                   (_, v) => $"(A:CABIN SEATBELTS ALERT SWITCH, Bool) {v:0} != if{{ (>K:CABIN_SEATBELTS_ALERT_SWITCH_TOGGLE) }} {v:0} (>L:XMLVAR_SWITCH_OVHD_INTLT_SEATBELT_Position)"),
-            FbPos("SIGNS_NO_PED", "L:XMLVAR_SWITCH_OVHD_INTLT_NOSMOKING_Position", Same3),
-            FbPos("SIGNS_EMER_EXIT_LT", "L:XMLVAR_SWITCH_OVHD_INTLT_EMEREXIT_Position", Same3),
+            FbPos("SIGNS_NO_PED", "L:XMLVAR_SWITCH_OVHD_INTLT_NOSMOKING_Position", FbS3),
+            FbPos("SIGNS_EMER_EXIT_LT", "L:XMLVAR_SWITCH_OVHD_INTLT_EMEREXIT_Position", FbS3),
             FbLight("SIGNS_EMER_EXIT_LT_PB", null, "L:XMLVAR_SWITCH_OVHD_INTLT_EMEREXIT_Position>1.5"),
             // ── columna dreta: COCKPIT DOOR, CARGO, VENT, ENG, WIPER ──
             FbPb("COCKPIT_DOOR_VIDEO", "L:A32NX_OVHD_COCKPITDOORVIDEO_TOGGLE", null, "!L:A32NX_OVHD_COCKPITDOORVIDEO_TOGGLE", PwAc1),
@@ -331,6 +335,7 @@ namespace SimConnect3
             // prova de llums (ANN LT a TEST amb DC 2): totes les llegendes que el FBW té
             bool test = Math.Abs(G(FbAnn)) < 0.5 && G(FbDc2) > 0.5;
             foreach (var e in FbwOvhd)
+            try
             {
                 bool pw = e.Pwr == null || FbEval(e.Pwr, v);
                 float? Lit(string? x) => x == null ? null : ((FbEval(x, v) || test) && pw ? 1f : 0f);
@@ -348,6 +353,12 @@ namespace SimConnect3
                 }
                 if (e.Cover != null) ov.SetPosition(e.Id + "_GUARD", G(e.Cover) > 0.5 ? 1 : 0);
             }
+            catch (Exception ex)
+            {
+                // un element trencat no ha d'aturar la resta de l'overhead (es registra un cop per element)
+                if (_fbErr.Add(e.Id))
+                    try { System.IO.File.AppendAllText("panelAIR_App_crash.txt", $"\r\n[FBW OVHD] {e.Id}: {ex.GetType().Name} {ex.Message}"); } catch { }
+            }
             // pantalles BAT 1 / BAT 2 (com el FBW: amb la prova de llums, 88.8)
             static string Volt(double x) => x < 0.5 ? "" : x.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
             ov.SetDisplay("ELEC_BAT1_V", test ? "88.8" : Volt(G(FbBat1)));
@@ -360,6 +371,7 @@ namespace SimConnect3
             }
         }
 
+        private readonly HashSet<string> _fbErr = new();
         private DateTime _fbOvhdStateT;
         /// <summary>Foto de l'estat (fbw_ovhd_state.txt, com a molt un cop per segon): cada variable llegida i l'estat de l'app.</summary>
         private void WriteFbwOvhdState(double[] v)
