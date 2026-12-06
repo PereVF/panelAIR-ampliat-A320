@@ -1,0 +1,3 @@
+# fitxers de compilació de les eines de disseny (es tornen a generar en compilar)
+disseny/**/obj/
+disseny/**/bin/
