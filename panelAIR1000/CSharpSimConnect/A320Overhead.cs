@@ -1879,6 +1879,11 @@ namespace panelAIR1000
         /// <summary>Premut ara mateix al simulador (p.ex. polsador momentani del Fenix llegit: comptador senar).</summary>
         public bool SimHeld;
         /// <summary>
+        /// (Pere 2026-12-06) Momentani a l'avió però enfonsat a l'app segons el llum (RCDR GND CTL del Fenix): en tocar-lo
+        /// torna de seguida, sense esperar que l'avió canviï l'estat.
+        /// </summary>
+        public bool SimMomentary;
+        /// <summary>
         /// (Pere 2026-12-05) Overhead nou: en enfonsar-se, la cara es fa petita però el bisell no canvia (ombra fosca entre
         /// tots dos), i la llegenda encesa no il·lumina el fons de la seva meitat.
         /// </summary>
@@ -1898,7 +1903,7 @@ namespace panelAIR1000
         public override void Tap(PointF p)
         {
             Owner.RaiseCommand(Id, "PUSH");
-            if (!Momentary && Owner.SimDriven && OvNew) { _hold = 1.2f; _holdTillChange = true; _holdFrom = In; Changed(); return; }
+            if (!Momentary && Owner.SimDriven && OvNew && !SimMomentary) { _hold = 1.2f; _holdTillChange = true; _holdFrom = In; Changed(); return; }
             if (Momentary || Owner.SimDriven) { _hold = 0.16f; Changed(); return; }
             In = !In;
             if (LowerFollowsState) LowerLevel = (In == LowerLitWhenIn) ? 1f : 0f;
@@ -2982,7 +2987,8 @@ namespace panelAIR1000
 
         public override void Tap(PointF p)
         {
-            if (SideGuard != null && SideGuard.Zone.Contains(p))
+            // (Pere 2026-12-06) amb la tapa tancada la palanca no es pot moure: tocar-la obre la tapa
+            if (SideGuard != null && (SideGuard.Zone.Contains(p) || !SideGuard.Open))
             {
                 bool open = !SideGuard.Open;
                 Owner.RaiseCommand(Id + "_GUARD", open ? "OPEN" : "CLOSE");
@@ -6570,6 +6576,7 @@ namespace panelAIR1000
             foreach (var t in _tests) t.el.Test = false;
             _tests.Clear();
             _animating.Clear();
+            _deferDirty.Clear();
             _anim.Stop();
             _flingV = 0;
         }
@@ -6584,6 +6591,21 @@ namespace panelAIR1000
             if (_batchN == 0 || --_batchN > 0) return;
             if (_batchDirty.Count == 0) return;
             var rs = new List<RectangleF>(_batchDirty); _batchDirty.Clear();
+            // (Pere 2026-12-06) si una palanca s'està movent (p.ex. ANN LT a TEST), el repintat gran dels llums espera que
+            // acabi: si no, la palanca es quedava aturada a mig camí mentre es pintava tot
+            if (_animating.Any(a => a is OhToggle && a.Animating))
+            {
+                if (_deferDirty.Count == 0) _deferUntil = _clock.Elapsed.TotalSeconds + 0.4;
+                _deferDirty.AddRange(rs);
+                StartAnim();
+                return;
+            }
+            FlushDirty(rs);
+        }
+        readonly List<RectangleF> _deferDirty = new();
+        double _deferUntil;
+        void FlushDirty(List<RectangleF> rs)
+        {
             // s'ajunten les zones que es toquen o són a prop (menys passades de dibuix)
             bool merged = true;
             while (merged && rs.Count > 1)
@@ -7736,6 +7758,12 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                 else { if (el == _fastEl) DropFast(); Redraw(TopDirty(el)); }
                 if (!el.Animating) _animating.Remove(el);
             }
+            // repintat en bloc que esperava que acabés una palanca
+            if (_deferDirty.Count > 0 && (now >= _deferUntil || !_animating.Any(a => a is OhToggle && a.Animating)))
+            {
+                var rs = new List<RectangleF>(_deferDirty); _deferDirty.Clear();
+                FlushDirty(rs);
+            }
 
             if (_tests.Count > 0)
             {
@@ -7767,7 +7795,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                 Invalidate(new Rectangle(Width - Math.Max(6, Width / 320) - 6, 0, Math.Max(6, Width / 320) + 6, Height));
             }
 
-            if (_animating.Count == 0 && _tests.Count == 0 && _flingV == 0 && !barPending && !zonesActive && !_areasHeld && !_hasPendingScroll && !_down && !_closing && !_opening)
+            if (_animating.Count == 0 && _deferDirty.Count == 0 && _tests.Count == 0 && _flingV == 0 && !barPending && !zonesActive && !_areasHeld && !_hasPendingScroll && !_down && !_closing && !_opening)
                 _anim.Stop();
         }
 
@@ -8474,7 +8502,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             LeftTitle("RCDR", 196, 836, 96, 828);
             float rcl = FenixOvhd ? 849.5f : 848;
             L("GND CTL", 133, rcl); L("CVR ERASE", 196, rcl); L("CVR TEST", 260, rcl);
-            PB("RCDR_GND_CTL", 133, 857, "••", "ON");
+            PB("RCDR_GND_CTL", 133, 857, "••", "ON").SimMomentary = FenixOnly;
             VT("AUTO", 166, 877, 5.5f);
             RoundF("RCDR_CVR_ERASE", 196, 878, FenixOvhd ? 18.5f : 13);
             RoundF("RCDR_CVR_TEST", 260, 878, FenixOvhd ? 18.5f : 13);
@@ -8487,7 +8515,9 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                 L("HIGH ALT", 62, 922, 5.5f); L("LANDING", 62, 931, 5.5f);
                 FrameGuard("OXY_HIGH_ALT_LANDING", 62, 940, "••", "ON", 40, 42);
                 L("MASK MAN ON", 125, 922, 5.5f);
-                RedGuard("OXY_MASK_MAN_ON", 125, 931, "••", "••", 42, 46, true);
+                // (Pere 2026-12-06) dins la tapa vermella, polsador rodó amb allotjament, com el MAN ON d'EMER ELEC PWR
+                var mm = Guarded(new OhRoundButton("OXY_MASK_MAN_ON", 125, 954, 13f) { DarkKey = true, Ring = true, Housing = new RectangleF(125 - 21, 931, 42, 46) }, Oh.GuardRed, 235);
+                mm.Cover = new RectangleF(125 - 21, 931, 42, 46);
                 VT("AUTO", 159, 956, 5.5f);
             }
             else
@@ -8511,7 +8541,8 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             if (fxc) { L("ALL", xa, 1020); RoundF("CALLS_ALL", xa, 1047, cr); }   // (Fenix: MECH, ALL, FWD, AFT, EMER)
             RoundF("CALLS_FWD", xf, 1047, cr);
             RoundF("CALLS_AFT", xt, 1047, cr);
-            GrayGuard("CALLS_EMER", 266, 1022, "CALL", "ON", 42, 42);
+            var ce = GrayGuard("CALLS_EMER", 266, 1022, "CALL", "ON", 42, 42);
+            if (FenixOnly) ((OhPushButton)ce.Inner).LowerColor = Oh.Amber;   // (Pere 2026-12-06: al Fenix l'ON és ambre)
 
             if (FenixOvhd) WLn(52, 1069, 298, 1069);   // (Fenix: ratlla blanca damunt de RAIN RPLNT i WIPER)
             float rx = FenixOvhd ? 142 : 130;
@@ -8720,7 +8751,8 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                 LnW(2.9f, 450, 888, 450, 906.5f); Arrow(450, 898, 270); FenixBracket("ENG 1 BLEED", 450, 906.5f, 28.6f);
                 LnW(2.9f, 809, 888, 809, 906.5f); Arrow(809, 898, 270); FenixBracket("ENG 2 BLEED", 809, 906.5f, 28.6f);
                 PB("AIRCOND_ENG1_BLEED", 450, 922, "FAULT", "OFF");
-                FenixGridGuard("AIRCOND_RAM_AIR", 545, 917, "••", "ON", 44, 44);
+                var ram = FenixGridGuard("AIRCOND_RAM_AIR", 545, 917, "••", "ON", 44, 44);
+                if (FenixOnly) ((OhPushButton)ram.Inner).LowerColor = Color.FromArgb(28, 128, 255);   // (Pere 2026-12-06: blau, no blanquinós)
                 PB("AIRCOND_APU_BLEED", 629.5f, 922, "FAULT", "ON");
                 L("SHUT", 681, 928, 6.5f); L("AUTO", 722, 907, 6.5f); L("OPEN", 763, 928, 6.5f);
                 _silk.Add(new OhDial(722, 944, 25, xb, null, 5f) { Arc = true, ArcFrom = -60, ArcTo = 60 });
@@ -10015,12 +10047,15 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             WLn(953, 730, 1220, 730);
             FenixTitle("CARGO SMOKE", 1086, 740);
             L("FWD", 1006, 753, 7.5f); L("TEST", 1086, 753, 7.5f); L("AFT", 1166, 753, 7.5f);
-            PB("CARGO_SMOKE_FWD", 1006, 760, "SMOKE", "••");
-            PB("CARGO_SMOKE_AFT", 1166, 760, "SMOKE", "••");
-            Add(new OhRoundButton("CARGO_SMOKE_TEST", 1086, 779, 17) { Plunger = true })
-                .OnChange = _ => FlashTest(2.5f, "CARGO_SMOKE_FWD", "CARGO_SMOKE_AFT", "CARGO_DISCH_1", "CARGO_DISCH_2");
-            PB("CARGO_DISCH_1", 1086, 808.5f, "DISCH", "AGENT2");
-            PB("CARGO_DISCH_2", 1086, 863, "DISCH 1", "DISCH 2");   // (captura del Fenix encesa)
+            // (Pere 2026-12-06, captures del Fenix amb alarma) SMOKE vermell, sense punts a baix
+            PB("CARGO_SMOKE_FWD", 1006, 760, "SMOKE", "").UpperColor = Oh.Red;
+            PB("CARGO_SMOKE_AFT", 1166, 760, "SMOKE", "").UpperColor = Oh.Red;
+            // TEST: es manté premut (DOWN en posar el dit, UP en treure'l); amb simulador, els llums són els de l'avió
+            Add(new OhRoundButton("CARGO_SMOKE_TEST", 1086, 779, 17) { Plunger = true, Hold = true })
+                .OnChange = _ => { if (!SimDriven) FlashTest(2.5f, "CARGO_SMOKE_FWD", "CARGO_SMOKE_AFT", "CARGO_DISCH_1", "CARGO_DISCH_2"); };
+            PB("CARGO_DISCH_1", 1086, 808.5f, "DISCH", "");
+            var cd2 = PB("CARGO_DISCH_2", 1086, 863, "DISCH 1", "DISCH 2");   // (captura del Fenix encesa: tots dos ambre)
+            cd2.UpperColor = Oh.Amber; cd2.LowerColor = Oh.Amber;
             L("AGENT1", 1043, 872, 7f); L("AGENT2", 1043, 895, 7f);
             L("AGENT1", 1129, 872, 7f); L("AGENT2", 1129, 895, 7f);
             // (les tapes vermelles les dibuixa la mateixa palanca: es poden obrir i tancar tocant-les)

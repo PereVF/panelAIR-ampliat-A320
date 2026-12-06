@@ -148,8 +148,10 @@ namespace SimConnect3
             OvAna("CARGO_TEMP_2", "A_OH_PNEUMATIC_CARGO_AFT_TEMP", Lin(9, 0, 1)),
             OvLat("CARGO_SMOKE_FWD", "S_OH_CARGO_SMOKE_FWD", "U"), OvLat("CARGO_SMOKE_AFT", "S_OH_CARGO_SMOKE_AFT", "U"),
             OvMom("CARGO_SMOKE_TEST", "S_OH_CARGO_SMOKE_TEST"),
-            OvLight("CARGO_DISCH_1", "I_OH_CARGO_SMOKE_DISCHARGE_1", "I_OH_CARGO_SMOKE_DISCHARGE_AGENT_2"),
-            OvLight("CARGO_DISCH_2", "I_OH_CARGO_SMOKE_DISCHARGE_2"),
+            // (Pere 2026-12-06, FNX32X_Interior.xml: Discharge_Annunciator_Upper / _Lower = DISCH 1 / DISCH 2 del polsador de
+            // baix; Discharge_Agent_Annunciator = el de dalt)
+            OvLight("CARGO_DISCH_1", "I_OH_CARGO_SMOKE_DISCHARGE_AGENT_2"),
+            OvLight("CARGO_DISCH_2", "I_OH_CARGO_SMOKE_DISCHARGE_1", "I_OH_CARGO_SMOKE_DISCHARGE_2"),
             // (amb tapa vermella de costat: L:<var>_Cover)
             new("CARGO_AGENT_FWD", "S_OH_CARGO_DISC_1_OLD_LAYOUT", FxK.Pos, null, null, true, Up2, true),
             new("CARGO_AGENT_AFT", "S_OH_CARGO_DISC_2_OLD_LAYOUT", FxK.Pos, null, null, true, Up2, true),
@@ -243,7 +245,14 @@ namespace SimConnect3
             if (_fxRud != null) ov.SetDisplay("PED_RUD_TRIM_DISP", FxTest(_fxRud, "888.8")!);
             if (_fxBaro is var (bp, bm, bv, bh)) ov.SetBaro(bp, _fxAnnTest && bp ? 3 : bm, bv, bh);
             if (_fxFcu != null) ov.SetFcu(FxTestFcu(_fxFcu));
-            if (_fxClock is var (fc, fu, fe)) ov.SetClock(FxTest(fc, "88:88")!, FxTest(fu, "88:88:88")!, FxTest(fe, "88:88")!, _fxAnnTest ? -1 : _fxUtcBlink);
+            FxSetClock(ov);
+        }
+        /// <summary>Rellotge; amb la prova de llums (si té corrent: l'UTC encès) les tres pantalles a 8, també CHR i ET apagats.</summary>
+        private void FxSetClock(panelAIR1000.A320OverheadControl ov)
+        {
+            if (_fxClock is not var (fc, fu, fe)) return;
+            bool t = _fxAnnTest && !string.IsNullOrEmpty(fu?.Trim());
+            ov.SetClock(t ? "88:88" : fc, t ? "88:88:88" : fu ?? "", t ? "88:88" : fe, t ? -1 : _fxUtcBlink);
         }
 
         private DateTime _fxOvhdStateT;

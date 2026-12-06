@@ -869,7 +869,7 @@ namespace SimConnect3
             foreach (var kv in _fxPos) ov.SetPosition(kv.Key, kv.Value);
             foreach (var kv in _fxLegends)
                 ov.SetLegend(kv.Key.id, kv.Key.upper ? (kv.Value ? 1f : 0f) : null, kv.Key.upper ? null : (kv.Value ? 1f : 0f));
-            if (_fxClock is var (fc, fu, fe)) ov.SetClock(FxTest(fc, "88:88")!, FxTest(fu, "88:88:88")!, FxTest(fe, "88:88")!, _fxAnnTest ? -1 : _fxUtcBlink);
+            FxSetClock(ov);
             if (_fxBrakes is var (ba, bl, br)) ov.SetBrakeGauge(ba, bl, br);
             if (_fxGearDown is bool gd) ov.SetGearLever(gd);
             if (_fxSpdBrk is var (sbp, sba)) ov.SetSpeedBrake(sbp, sba);
