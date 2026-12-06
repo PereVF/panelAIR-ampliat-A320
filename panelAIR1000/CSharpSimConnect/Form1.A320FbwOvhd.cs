@@ -225,8 +225,8 @@ namespace SimConnect3
             FbLight("SIGNS_EMER_EXIT_LT_PB", null, "L:XMLVAR_SWITCH_OVHD_INTLT_EMEREXIT_Position>1.5"),
             // ── columna dreta: COCKPIT DOOR, CARGO, VENT, ENG, WIPER ──
             FbPb("COCKPIT_DOOR_VIDEO", "L:A32NX_OVHD_COCKPITDOORVIDEO_TOGGLE", null, "!L:A32NX_OVHD_COCKPITDOORVIDEO_TOGGLE", PwAc1),
-            FbLight("CARGO_SMOKE_FWD", "L:A32NX_FIRE_TEST_CARGO", "L:A32NX_FIRE_TEST_CARGO|L:A32NX_CARGOSMOKE_FWD_DISCHARGED", PwShed),
-            FbLight("CARGO_SMOKE_AFT", "L:A32NX_FIRE_TEST_CARGO", "L:A32NX_FIRE_TEST_CARGO|L:A32NX_CARGOSMOKE_AFT_DISCHARGED", PwShed),
+            FbLight("CARGO_SMOKE_FWD", "L:A32NX_FIRE_TEST_CARGO", "L:A32NX_FIRE_TEST_CARGO", PwShed),   // (SMOKE i DISCH amb el TEST; DISCH no queda encès després de descarregar: al FBW no fa res)
+            FbLight("CARGO_SMOKE_AFT", "L:A32NX_FIRE_TEST_CARGO", "L:A32NX_FIRE_TEST_CARGO", PwShed),
             FbHeld("CARGO_SMOKE_TEST", "A32NX_FIRE_TEST_CARGO"),
             FbMom("CARGO_AGENT_FWD", "1 (>L:A32NX_CARGOSMOKE_FWD_DISCHARGED)", cover: "L:A32NX_CARGOSMOKE_DISCH1LOCK_TOGGLE"),
             FbMom("CARGO_AGENT_AFT", "1 (>L:A32NX_CARGOSMOKE_AFT_DISCHARGED)", cover: "L:A32NX_CARGOSMOKE_DISCH2LOCK_TOGGLE"),
@@ -320,6 +320,8 @@ namespace SimConnect3
                             specs.Add("L:" + m.Groups[1].Value);
             }
             specs.Add("L:A32NX_OVHD_APU_START_PB_IS_ON");
+            // (diagnosi) IDG connectat (sistemes del FBW): al registre d'ordres es veu si el polsador IDG l'ha desconnectat
+            specs.Add("L:A32NX_ELEC_ENG_GEN_1_IDG_IS_CONNECTED"); specs.Add("L:A32NX_ELEC_ENG_GEN_2_IDG_IS_CONNECTED");
             _fbIdx.Clear();
             var names = new List<string>();
             foreach (var s in specs) if (!_fbIdx.ContainsKey(s)) { _fbIdx[s] = names.Count; names.Add(s); }
