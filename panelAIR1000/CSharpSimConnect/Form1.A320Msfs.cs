@@ -327,6 +327,7 @@ namespace SimConnect3
 
             RegisterMsfsRmp();
             RegisterMsfsAcp();
+            RegisterFbwOvhd();   // overhead nou (Form1.A320FbwOvhd.cs)
             // (calibratge del trim, PROVISIONAL) candidates de la posició del trim de profunditat; cada canvi va al registre
             var trimDef = (DEFINITIONS)MsfsTrimDef;
             foreach (var (name, unit) in MsfsTrimCand) simconnect.AddToDataDefinition(trimDef, name, unit, SIMCONNECT_DATATYPE.FLOAT64, 0.001f, SimConnect.SIMCONNECT_UNUSED);
@@ -660,6 +661,7 @@ namespace SimConnect3
             if (simconnect == null || !IsA320FBW()) return false;
             if (TrySendMsfsRmp(id, cmd)) return true;
             if (TrySendMsfsAcp(id, cmd)) return true;
+            if (TrySendFbwOvhd(id, cmd)) return true;   // overhead nou (Form1.A320FbwOvhd.cs)
             // ATC: tecles del codi (H:A320_Neo_ATC_BTN_x, com la cabina 3D) i IDENT
             if (cmd == "PUSH" && id.StartsWith("PED_ATC_KEY_")) { SendGenericRpn($"(>H:A320_Neo_ATC_BTN_{id[12..]})"); return true; }
             if (cmd == "PUSH" && id == "PED_ATC_IDENT") { SendGenericRpn("0 (>K:XPNDR_IDENT_ON)"); return true; }
@@ -1021,6 +1023,7 @@ namespace SimConnect3
                 if (_msBrakes is var (ba, bl, br)) ov.SetBrakeGauge(ba, bl, br);
                 if (_msGearDown is bool gd) ov.SetGearLever(gd);
                 if (_msSpdBrk is var (sbp, sba)) ov.SetSpeedBrake(sbp, sba);
+                ApplyFbwOvhd();
             }
         }
     }

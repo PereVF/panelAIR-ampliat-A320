@@ -1,0 +1,421 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using Microsoft.FlightSimulator.SimConnect;
+
+namespace SimConnect3
+{
+    /// <summary>
+    /// (Pere 2026-12-06) Overhead nou del FlyByWire A32NX, en els dos sentits. Noms presos dels fitxers del FBW
+    /// (A320_NEO_INTERIOR.xml i ModelBehaviorDefs/A32NX/generated/*.xml):
+    ///  - FBW_Push_Toggle: polsador enfonsat = DOWN_CODE, si no TOGGLE_SIMVAR; els MOMENTARY no queden enfonsats.
+    ///  - Llegenda encesa = (condició || (ANN LT a TEST && DC 2 amb corrent)) && SEQ_POWERED.
+    ///  - Tapes: TOGGLE_SIMVAR + "_LOCK" (FBW_Covered_Push_Toggle), FIRE: L:A32NX_FIRE_GUARD_x.
+    /// Expressions de les llegendes / estat: "a|b" (o) de "c&amp;d" (i) de "[!]VAR[&lt;|&gt;|=n]";
+    /// VAR = "L:NOM" o "A:NOM[:índex][,unitat]".
+    /// </summary>
+    public partial class frmMain
+    {
+        enum FbK { Lat, Mom, Fire, Pos, Light }
+
+        /// <summary>
+        /// Un element: Id de l'app, tipus, estat (Lat / Fire: expressió de polsador enfonsat; Pos: variable), llegendes
+        /// de dalt / de baix, corrent de les llegendes, tapa, ordres (Lat: PUSH; Mom: en prémer / en deixar anar),
+        /// valors per posició (Pos), ordre per posició (Pos) i palanca amb molla (Hold).
+        /// </summary>
+        sealed record FbOv(string Id, FbK K, string? In, string? U, string? L, string? Pwr, string? Cover,
+                           string? Down, string? Up, double[]? Map, Func<int, double, string>? SetPos, bool Hold,
+                           Func<Func<string, double>, int>? Calc = null, string[]? Extra = null);
+
+        // corrent de les llegendes (SEQ_POWERED del FBW)
+        const string PwEss = "L:A32NX_ELEC_AC_ESS_SHED_BUS_IS_POWERED|L:A32NX_ELEC_AC_STAT_INV_BUS_IS_POWERED";
+        const string PwShed = "L:A32NX_ELEC_AC_ESS_SHED_BUS_IS_POWERED", PwAc1 = "L:A32NX_ELEC_AC_1_BUS_IS_POWERED",
+                     PwAc2 = "L:A32NX_ELEC_AC_2_BUS_IS_POWERED", PwDcEss = "L:A32NX_ELEC_DC_ESS_BUS_IS_POWERED";
+
+        static string Tog(string lv) => $"(L:{lv}) ! (>L:{lv})";
+        /// <summary>Polsador que queda enfonsat. Sense ordre: commuta la L-var de l'estat.</summary>
+        static FbOv FbPb(string id, string inE, string? u, string? l, string? pwr, string? push = null, string? cover = null) =>
+            new(id, FbK.Lat, inE, u, l, pwr, cover, push ?? Tog(inE.TrimStart('!')[2..]), null, null, null, false);
+        /// <summary>Polsador del patró IS_AUTO / IS_ON del FBW: enfonsat = var; FAULT = var amb _HAS_FAULT; OFF = !var.</summary>
+        static FbOv FbAuto(string id, string lv, string? pwr, bool fault = true, string? cover = null) =>
+            FbPb(id, "L:" + lv, fault ? "L:" + FaultOf(lv) : null, "!L:" + lv, pwr, null, cover);
+        static string FaultOf(string lv) => lv[..lv.LastIndexOf("_IS_")] + "_HAS_FAULT";
+        /// <summary>Momentani: ordre en prémer i (si n'hi ha) en deixar anar.</summary>
+        static FbOv FbMom(string id, string? down, string? up = null, string? u = null, string? l = null, string? pwr = null, string? cover = null) =>
+            new(id, FbK.Mom, null, u, l, pwr, cover, down, up, null, null, false);
+        /// <summary>Momentani que es manté (FBW_Push_Held): 1 mentre és premut.</summary>
+        static FbOv FbHeld(string id, params string[] lv) =>
+            FbMom(id, string.Join(" ", lv.Select(v => $"1 (>L:{v})")), string.Join(" ", lv.Select(v => $"0 (>L:{v})")));
+        static FbOv FbPos(string id, string v, double[] map, Func<int, double, string>? set = null, bool hold = false) =>
+            new(id, FbK.Pos, v, null, null, null, null, null, null, map, set, hold);
+        static FbOv FbLight(string id, string? u, string? l = null, string? pwr = null) =>
+            new(id, FbK.Light, null, u, l, pwr, null, null, null, null, null, false);
+        static FbOv FbFire(string id, string x, string fire, string? pwr) =>
+            new(id, FbK.Fire, $"L:A32NX_FIRE_BUTTON_{x}", $"L:A32NX_FIRE_TEST_{x}|{fire}", null, pwr, $"L:A32NX_FIRE_GUARD_{x}",
+                Tog($"A32NX_FIRE_BUTTON_{x}"), null, null, null, false);
+        static FbOv FbAgent(string id, string x, int n, string? pwr) =>
+            FbMom(id, $"(L:A32NX_FIRE_BUTTON_{x}, Bool) if{{ 1 (>L:A32NX_FIRE_{x}_AGENT{n}_Discharge) }}", null,
+                  $"L:A32NX_FIRE_TEST_{x}|L:A32NX_FIRE_BUTTON_{x}", $"L:A32NX_FIRE_TEST_{x}|L:A32NX_FIRE_{x}_AGENT{n}_Discharge", pwr);
+        /// <summary>Bomba de combustible de les ales (FBW_Airbus_Fuel_Pump).</summary>
+        static FbOv FbFuelPump(string id, int pump, int line, string pwr) =>
+            FbPb(id, $"A:FUELSYSTEM PUMP SWITCH:{pump}=1", $"A:FUELSYSTEM PUMP SWITCH:{pump}=1&A:FUELSYSTEM LINE FUEL PRESSURE:{line},psi<6",
+                 $"A:FUELSYSTEM PUMP SWITCH:{pump}=0", pwr, $"{pump} (>K:FUELSYSTEM_PUMP_TOGGLE)");
+        /// <summary>Llums de l'MSFS amb plantilla d'Asobo (L:LIGHTING_x és la posició): s'escriu la L-var i l'input event.</summary>
+        static string AsoboLt(string lv, double v) => $"{v:0} (>L:{lv}) {v:0} (>B:{lv}_Set)";
+        /// <summary>Eixugaparabrises (FBW_Airbus_Wiper_Knob): 0 OFF, 1 SLOW (75 %), 2 FAST (100 %).</summary>
+        static string Wiper(int c, int pos) => pos == 0
+            ? $"(A:CIRCUIT SWITCH ON:{c}, Bool) if{{ {c} (>K:ELECTRICAL_CIRCUIT_TOGGLE) }}"
+            : $"(A:CIRCUIT SWITCH ON:{c}, Bool) ! if{{ {c} (>K:ELECTRICAL_CIRCUIT_TOGGLE) }} {(pos == 1 ? 75 : 100)} {c} (>K:2:ELECTRICAL_CIRCUIT_POWER_SETTING_SET)";
+        static FbOv FbWiper(string id, int c) =>
+            new(id, FbK.Pos, null, null, null, null, null, null, null, Same3, (p, _) => Wiper(c, p), false,
+                g => g($"A:CIRCUIT SWITCH ON:{c},Bool") < 0.5 ? 0 : g($"A:CIRCUIT POWER SETTING:{c},percent") > 87 ? 2 : 1,
+                new[] { $"A:CIRCUIT SWITCH ON:{c},Bool", $"A:CIRCUIT POWER SETTING:{c},percent" });
+
+        static readonly FbOv[] FbwOvhd =
+        {
+            // ── ELEC ──
+            FbAuto("ELEC_BAT1", "A32NX_OVHD_ELEC_BAT_1_PB_IS_AUTO", null), FbAuto("ELEC_BAT2", "A32NX_OVHD_ELEC_BAT_2_PB_IS_AUTO", null),
+            FbAuto("ELEC_COMMERCIAL", "A32NX_OVHD_ELEC_COMMERCIAL_PB_IS_ON", PwAc2, fault: false),
+            FbAuto("ELEC_GALLEY", "A32NX_OVHD_ELEC_GALY_AND_CAB_PB_IS_AUTO", PwShed),
+            FbPb("ELEC_GEN1", "A:GENERAL ENG MASTER ALTERNATOR:1", "L:A32NX_OVHD_ELEC_ENG_GEN_1_PB_HAS_FAULT", "!A:GENERAL ENG MASTER ALTERNATOR:1", PwEss, "(>K:TOGGLE_ALTERNATOR1)"),
+            FbPb("ELEC_GEN2", "A:GENERAL ENG MASTER ALTERNATOR:2", "L:A32NX_OVHD_ELEC_ENG_GEN_2_PB_HAS_FAULT", "!A:GENERAL ENG MASTER ALTERNATOR:2", PwEss, "(>K:TOGGLE_ALTERNATOR2)"),
+            FbPb("ELEC_APU_GEN", "A:APU GENERATOR SWITCH:1", "L:A32NX_OVHD_ELEC_APU_GEN_PB_HAS_FAULT", "!A:APU GENERATOR SWITCH:1", PwEss, "1 (>K:APU_GENERATOR_SWITCH_TOGGLE)"),
+            FbAuto("ELEC_AC_ESS_FEED", "A32NX_OVHD_ELEC_AC_ESS_FEED_PB_IS_NORMAL", PwAc2),
+            FbAuto("ELEC_BUS_TIE", "A32NX_OVHD_ELEC_BUS_TIE_PB_IS_AUTO", PwEss, fault: false),
+            // EXT PWR: momentani al FBW; a l'app, enfonsat mentre diu ON (com el Fenix)
+            FbPb("ELEC_EXT_PWR", "L:A32NX_EXT_PWR_AVAIL:1&L:A32NX_OVHD_ELEC_EXT_PWR_PB_IS_ON",
+                 "L:A32NX_EXT_PWR_AVAIL:1&!L:A32NX_OVHD_ELEC_EXT_PWR_PB_IS_ON", "L:A32NX_EXT_PWR_AVAIL:1&L:A32NX_OVHD_ELEC_EXT_PWR_PB_IS_ON",
+                 null, Tog("A32NX_OVHD_ELEC_EXT_PWR_PB_IS_ON")),
+            FbMom("ELEC_IDG1", "1 (>L:A32NX_OVHD_ELEC_IDG_1_PB_IS_RELEASED)", null, "L:A32NX_OVHD_ELEC_IDG_1_PB_HAS_FAULT", null, PwEss),
+            FbMom("ELEC_IDG2", "1 (>L:A32NX_OVHD_ELEC_IDG_2_PB_IS_RELEASED)", null, "L:A32NX_OVHD_ELEC_IDG_2_PB_HAS_FAULT", null, PwEss),
+            // ── EMER ELEC PWR ──
+            FbAuto("EMER_GEN1_LINE", "A32NX_OVHD_EMER_ELEC_GEN_1_LINE_PB_IS_ON", PwShed),
+            FbLight("EMER_RAT_EMER_GEN", "L:A32NX_OVHD_EMER_ELEC_RAT_AND_EMER_GEN_HAS_FAULT", null, PwDcEss),
+            FbHeld("EMER_GEN_TEST", "A32NX_EMERELECPWR_GEN_TEST"),
+            FbHeld("EMER_MAN_ON", "A32NX_OVHD_EMER_ELEC_RAT_AND_EMER_GEN_IS_PRESSED"),
+            // ── ADIRS (mode 0 OFF, 1 NAV, 2 ATT) ──
+            FbAuto("ADIRS_IR1", "A32NX_OVHD_ADIRS_IR_1_PB_IS_ON", PwAc1), FbAuto("ADIRS_IR2", "A32NX_OVHD_ADIRS_IR_2_PB_IS_ON", PwAc2),
+            FbAuto("ADIRS_IR3", "A32NX_OVHD_ADIRS_IR_3_PB_IS_ON", PwAc1),
+            FbAuto("ADIRS_ADR1", "A32NX_OVHD_ADIRS_ADR_1_PB_IS_ON", PwAc1), FbAuto("ADIRS_ADR2", "A32NX_OVHD_ADIRS_ADR_2_PB_IS_ON", PwAc2),
+            FbAuto("ADIRS_ADR3", "A32NX_OVHD_ADIRS_ADR_3_PB_IS_ON", PwAc1),
+            FbPos("ADIRS_IR1_MODE", "L:A32NX_OVHD_ADIRS_IR_1_MODE_SELECTOR_KNOB", Same3),
+            FbPos("ADIRS_IR2_MODE", "L:A32NX_OVHD_ADIRS_IR_2_MODE_SELECTOR_KNOB", Same3),
+            FbPos("ADIRS_IR3_MODE", "L:A32NX_OVHD_ADIRS_IR_3_MODE_SELECTOR_KNOB", Same3),
+            FbLight("ADIRS_ON_BAT", "L:A32NX_OVHD_ADIRS_ON_BAT_IS_ILLUMINATED"),
+            // ── FLT CTL (FAULT només amb el polsador enfonsat) ──
+            FbPb("FLTCTL_ELAC1", "L:A32NX_ELAC_1_PUSHBUTTON_PRESSED", "!L:A32NX_ELAC_1_DIGITAL_OP_VALIDATED&L:A32NX_ELAC_1_PUSHBUTTON_PRESSED", "!L:A32NX_ELAC_1_PUSHBUTTON_PRESSED", PwEss),
+            FbPb("FLTCTL_ELAC2", "L:A32NX_ELAC_2_PUSHBUTTON_PRESSED", "!L:A32NX_ELAC_2_DIGITAL_OP_VALIDATED&L:A32NX_ELAC_2_PUSHBUTTON_PRESSED", "!L:A32NX_ELAC_2_PUSHBUTTON_PRESSED", PwAc2),
+            FbPb("FLTCTL_SEC1", "L:A32NX_SEC_1_PUSHBUTTON_PRESSED", "L:A32NX_SEC_1_FAULT_LIGHT_ON&L:A32NX_SEC_1_PUSHBUTTON_PRESSED", "!L:A32NX_SEC_1_PUSHBUTTON_PRESSED", PwEss),
+            FbPb("FLTCTL_SEC2", "L:A32NX_SEC_2_PUSHBUTTON_PRESSED", "L:A32NX_SEC_2_FAULT_LIGHT_ON&L:A32NX_SEC_2_PUSHBUTTON_PRESSED", "!L:A32NX_SEC_2_PUSHBUTTON_PRESSED", PwAc2),
+            FbPb("FLTCTL_SEC3", "L:A32NX_SEC_3_PUSHBUTTON_PRESSED", "L:A32NX_SEC_3_FAULT_LIGHT_ON&L:A32NX_SEC_3_PUSHBUTTON_PRESSED", "!L:A32NX_SEC_3_PUSHBUTTON_PRESSED", PwAc2),
+            FbPb("FLTCTL_FAC1", "L:A32NX_FAC_1_PUSHBUTTON_PRESSED", "!L:A32NX_FAC_1_HEALTHY&L:A32NX_FAC_1_PUSHBUTTON_PRESSED", "!L:A32NX_FAC_1_PUSHBUTTON_PRESSED", PwEss),
+            FbPb("FLTCTL_FAC2", "L:A32NX_FAC_2_PUSHBUTTON_PRESSED", "!L:A32NX_FAC_2_HEALTHY&L:A32NX_FAC_2_PUSHBUTTON_PRESSED", "!L:A32NX_FAC_2_PUSHBUTTON_PRESSED", PwAc2),
+            // ── EVAC (COMMAND actiu = TOGGLE a 0, animació invertida al FBW) ──
+            FbPb("EVAC_COMMAND", "!L:A32NX_EVAC_COMMAND_TOGGLE", "!L:A32NX_EVAC_COMMAND_TOGGLE", "!L:A32NX_EVAC_COMMAND_TOGGLE", PwEss,
+                 "0 (>L:PUSH_OVHD_EVAC_HORN) (L:A32NX_EVAC_COMMAND_TOGGLE) ! (>L:A32NX_EVAC_COMMAND_TOGGLE)"),
+            FbMom("EVAC_HORN_SHUTOFF", "1 (>L:PUSH_OVHD_EVAC_HORN)"),
+            FbPos("EVAC_CAPT_PURS", "L:A32NX_EVAC_CAPT_TOGGLE", Same2),
+            // ── GPWS ──
+            FbPb("GPWS_TERR", "!L:A32NX_GPWS_TERR_OFF", "L:A32NX_GPWS_TERR_FAULT&!L:A32NX_GPWS_TERR_OFF", "L:A32NX_GPWS_TERR_OFF", PwAc1),
+            FbPb("GPWS_SYS", "!L:A32NX_GPWS_SYS_OFF", "L:A32NX_GPWS_SYS_FAULT&!L:A32NX_GPWS_SYS_OFF", "L:A32NX_GPWS_SYS_OFF", PwAc1),
+            FbPb("GPWS_GS_MODE", "!L:A32NX_GPWS_GS_OFF", null, "L:A32NX_GPWS_GS_OFF", PwAc1),
+            FbPb("GPWS_FLAP_MODE", "!L:A32NX_GPWS_FLAP_OFF", null, "L:A32NX_GPWS_FLAP_OFF", PwAc1),
+            FbPb("GPWS_LDG_FLAP3", "L:A32NX_GPWS_FLAPS3", null, "L:A32NX_GPWS_FLAPS3", PwAc1),
+            // ── RCDR (GND CTL momentani al FBW; CVR ERASE no fa res al FBW) ──
+            FbMom("RCDR_GND_CTL", Tog("A32NX_RCDR_GROUND_CONTROL_ON"), null, null, "L:A32NX_RCDR_GROUND_CONTROL_ON", PwAc1),
+            FbMom("RCDR_CVR_ERASE", null),
+            FbHeld("RCDR_CVR_TEST", "A32NX_RCDR_TEST"),
+            // ── OXYGEN ──
+            FbLight("OXY_PASSENGER", "L:A32NX_OXYGEN_PASSENGER_LIGHT_ON", null, PwShed),
+            FbPb("OXY_CREW_SUPPLY", "!L:PUSH_OVHD_OXYGEN_CREW", null, "L:PUSH_OVHD_OXYGEN_CREW", PwShed),
+            FbMom("OXY_MASK_MAN_ON", "1 (>L:A32NX_OXYGEN_MASKS_DEPLOYED) 1 (>L:A32NX_OXYGEN_PASSENGER_LIGHT_ON)"),
+            // ── CALLS ──
+            FbHeld("CALLS_MECH", "PUSH_OVHD_CALLS_MECH"), FbHeld("CALLS_ALL", "PUSH_OVHD_CALLS_ALL"),
+            FbHeld("CALLS_FWD", "PUSH_OVHD_CALLS_FWD"), FbHeld("CALLS_AFT", "PUSH_OVHD_CALLS_AFT"),
+            FbPb("CALLS_EMER", "L:A32NX_CALLS_EMER_ON", "L:A32NX_CALLS_EMER_ON", "L:A32NX_CALLS_EMER_ON", PwEss, null, "L:A32NX_CALLS_EMER_ON_LOCK"),
+            // ── FIRE ──
+            FbHeld("ENG1_FIRE_TEST", "A32NX_FIRE_TEST_ENG1"), FbHeld("ENG2_FIRE_TEST", "A32NX_FIRE_TEST_ENG2"),
+            FbHeld("APU_FIRE_TEST", "A32NX_FIRE_TEST_APU", "FIRE_TEST_APU"),
+            FbFire("ENG1_FIRE", "ENG1", "A:ENG ON FIRE:1", null), FbFire("ENG2_FIRE", "ENG2", "A:ENG ON FIRE:2", null),
+            FbFire("APU_FIRE", "APU", "A:APU ON FIRE DETECTED", PwEss),
+            FbAgent("ENG1_AGENT1", "ENG1", 1, PwEss), FbAgent("ENG1_AGENT2", "ENG1", 2, PwAc2),
+            FbAgent("ENG2_AGENT1", "ENG2", 1, PwAc2), FbAgent("ENG2_AGENT2", "ENG2", 2, PwEss),
+            FbAgent("APU_AGENT", "APU", 1, PwEss),
+            // ── HYD (Y ELEC PUMP: momentani al FBW, commuta IS_AUTO; ON = !IS_AUTO) ──
+            FbAuto("HYD_ENG1_PUMP", "A32NX_OVHD_HYD_ENG_1_PUMP_PB_IS_AUTO", PwAc1), FbAuto("HYD_ENG2_PUMP", "A32NX_OVHD_HYD_ENG_2_PUMP_PB_IS_AUTO", PwAc2),
+            FbAuto("HYD_PTU", "A32NX_OVHD_HYD_PTU_PB_IS_AUTO", PwAc2),
+            FbAuto("HYD_BLUE_ELEC_PUMP", "A32NX_OVHD_HYD_EPUMPB_PB_IS_AUTO", PwShed, cover: "L:A32NX_OVHD_HYD_EPUMPB_PB_IS_AUTO_LOCK"),
+            FbMom("HYD_YELLOW_ELEC_PUMP", Tog("A32NX_OVHD_HYD_EPUMPY_PB_IS_AUTO"), null, "L:A32NX_OVHD_HYD_EPUMPY_PB_HAS_FAULT", "!L:A32NX_OVHD_HYD_EPUMPY_PB_IS_AUTO", PwAc2),
+            FbHeld("HYD_RAT_MAN_ON", "A32NX_OVHD_HYD_RAT_MAN_ON_IS_PRESSED"),
+            // ── FUEL (bombes 2/5 esquerra, 3/6 dreta; vàlvules 9/10 transferència del central, 3 X FEED) ──
+            FbFuelPump("FUEL_L_TK_PUMP1", 2, 7, PwShed), FbFuelPump("FUEL_L_TK_PUMP2", 5, 9, PwAc2),
+            FbFuelPump("FUEL_R_TK_PUMP1", 3, 8, PwShed), FbFuelPump("FUEL_R_TK_PUMP2", 6, 10, PwAc2),
+            FbPb("FUEL_CTR_TK_L_XFR", "A:FUELSYSTEM VALVE SWITCH:9=1", null, "A:FUELSYSTEM VALVE SWITCH:9=0", PwAc2, "9 (>K:FUELSYSTEM_VALVE_TOGGLE)"),
+            FbPb("FUEL_CTR_TK_R_XFR", "A:FUELSYSTEM VALVE SWITCH:10=1", null, "A:FUELSYSTEM VALVE SWITCH:10=0", PwAc1, "10 (>K:FUELSYSTEM_VALVE_TOGGLE)"),
+            FbPb("FUEL_XFEED", "A:FUELSYSTEM VALVE SWITCH:3,Bool", "A:FUELSYSTEM VALVE OPEN:3,Bool", "A:FUELSYSTEM VALVE SWITCH:3,Bool", PwShed, "3 (>K:FUELSYSTEM_VALVE_TOGGLE)"),
+            FbPb("FUEL_MODE_SEL", "L:A32NX_OVHD_FUEL_MODESEL_MANUAL", null, "L:A32NX_OVHD_FUEL_MODESEL_MANUAL", PwAc1),
+            // ── AIR COND (PACK FLOW 0 LO, 1 NORM, 2 HI; temperatures 0 … 300; X BLEED 0 SHUT, 1 AUTO, 2 OPEN) ──
+            FbPos("AIRCOND_PACK_FLOW", "L:A32NX_KNOB_OVHD_AIRCOND_PACKFLOW_Position", Same3),
+            FbPos("AIRCOND_CKPT_TEMP", "L:A32NX_OVHD_COND_CKPT_SELECTOR_KNOB", Lin(9, 0, 300)),
+            FbPos("AIRCOND_FWD_CABIN_TEMP", "L:A32NX_OVHD_COND_FWD_SELECTOR_KNOB", Lin(9, 0, 300)),
+            FbPos("AIRCOND_AFT_CABIN_TEMP", "L:A32NX_OVHD_COND_AFT_SELECTOR_KNOB", Lin(9, 0, 300)),
+            FbAuto("AIRCOND_HOT_AIR", "A32NX_OVHD_COND_HOT_AIR_PB_IS_ON", PwEss),
+            FbAuto("AIRCOND_PACK1", "A32NX_OVHD_COND_PACK_1_PB_IS_ON", PwShed), FbAuto("AIRCOND_PACK2", "A32NX_OVHD_COND_PACK_2_PB_IS_ON", PwEss),
+            FbAuto("AIRCOND_ENG1_BLEED", "A32NX_OVHD_PNEU_ENG_1_BLEED_PB_IS_AUTO", PwAc1), FbAuto("AIRCOND_ENG2_BLEED", "A32NX_OVHD_PNEU_ENG_2_BLEED_PB_IS_AUTO", PwAc2),
+            FbPb("AIRCOND_APU_BLEED", "L:A32NX_OVHD_PNEU_APU_BLEED_PB_IS_ON", "L:A32NX_OVHD_PNEU_APU_BLEED_PB_HAS_FAULT", "L:A32NX_OVHD_PNEU_APU_BLEED_PB_IS_ON", PwShed),
+            FbPb("AIRCOND_RAM_AIR", "L:A32NX_AIRCOND_RAMAIR_TOGGLE", "L:A32NX_AIRCOND_RAMAIR_FAULT", "L:A32NX_AIRCOND_RAMAIR_TOGGLE", PwShed, null, "L:A32NX_AIRCOND_RAMAIR_TOGGLE_LOCK"),
+            FbPos("AIRCOND_X_BLEED", "L:A32NX_KNOB_OVHD_AIRCOND_XBLEED_Position", Same3),
+            // ── ANTI ICE, PROBE / WINDOW HEAT ──
+            FbPb("ANTI_ICE_WING", "L:A32NX_BUTTON_OVHD_ANTI_ICE_WING_POSITION", "L:A32NX_PNEU_WING_ANTI_ICE_HAS_FAULT", "L:A32NX_PNEU_WING_ANTI_ICE_SYSTEM_SELECTED", PwShed),
+            FbPb("ANTI_ICE_ENG1", "L:A32NX_BUTTON_OVHD_ANTI_ICE_ENG_1_POSITION", null, "L:A32NX_BUTTON_OVHD_ANTI_ICE_ENG_1_POSITION", PwAc1),
+            FbPb("ANTI_ICE_ENG2", "L:A32NX_BUTTON_OVHD_ANTI_ICE_ENG_2_POSITION", null, "L:A32NX_BUTTON_OVHD_ANTI_ICE_ENG_2_POSITION", PwAc2),
+            FbPb("PROBE_WINDOW_HEAT", "L:A32NX_MAN_PITOT_HEAT", null, "L:A32NX_MAN_PITOT_HEAT", PwAc2),
+            // ── CABIN PRESS (MAN V/S 0 UP, 1, 2 DN, amb molla; LDG ELEV 0 … 18: elevació = (valor − 4) × 1000, AUTO a baix) ──
+            FbPos("PRESS_MAN_VS_CTL", "L:A32NX_OVHD_PRESS_MAN_VS_CTL_SWITCH", Same3, hold: true),
+            FbPb("PRESS_MODE_SEL", "!L:A32NX_OVHD_PRESS_MODE_SEL_PB_IS_AUTO", "L:A32NX_OVHD_PRESS_MODE_SEL_PB_HAS_FAULT", "!L:A32NX_OVHD_PRESS_MODE_SEL_PB_IS_AUTO", PwEss),
+            FbPos("PRESS_LDG_ELEV", "L:XMLVAR_KNOB_OVHD_CABINPRESS_LDGELEV", new double[] { 0, 2, 4, 6, 8, 10, 12, 14, 16, 18 },
+                  (_, v) => $"{v:0} (>L:XMLVAR_KNOB_OVHD_CABINPRESS_LDGELEV) {(v - 4) * 1000:0} (>L:A32NX_OVHD_PRESS_LDG_ELEV_KNOB)"),
+            FbPb("PRESS_DITCHING", "L:A32NX_OVHD_PRESS_DITCHING_PB_IS_ON", null, "L:A32NX_OVHD_PRESS_DITCHING_PB_IS_ON", PwEss, null, "L:A32NX_OVHD_PRESS_DITCHING_PB_IS_ON_LOCK"),
+            // ── EXT LT (posició 0 = la de dalt) ──
+            FbPos("EXT_LT_STROBE", "L:LIGHTING_STROBE_0", Same3, (_, v) => AsoboLt("LIGHTING_STROBE_0", v)),   // 0 ON, 1 AUTO, 2 OFF
+            FbPos("EXT_LT_BEACON", "A:LIGHT BEACON,Bool", Up1, (_, v) => $"{v:0} (>K:BEACON_LIGHTS_SET)"),
+            FbPos("EXT_LT_WING", "A:LIGHT WING,Bool", Up1, (_, v) => $"0 {v:0} (>K:2:WING_LIGHTS_SET) 1 {v:0} (>K:2:WING_LIGHTS_SET)"),
+            FbPos("EXT_LT_NAV_LOGO", "L:A32NX_LIGHTS_NAV_LOGO", Up2, (_, v) => $"{v:0} (>B:A32NX_OVH_LIGHTS_NAV_LOGO_SW_Set)"),   // 2, 1, OFF
+            FbPos("EXT_LT_RWY_TURN_OFF", "A:LIGHT TAXI:2,Bool", Up1, (_, v) => $"2 {v:0} (>K:2:TAXI_LIGHTS_SET) 3 {v:0} (>K:2:TAXI_LIGHTS_SET)"),
+            FbPos("EXT_LT_LAND_L", "L:LIGHTING_LANDING_2", Same3, (_, v) => AsoboLt("LIGHTING_LANDING_2", v)),   // 0 ON, 1 OFF, 2 RETRACT
+            FbPos("EXT_LT_LAND_R", "L:LIGHTING_LANDING_3", Same3, (_, v) => AsoboLt("LIGHTING_LANDING_3", v)),
+            FbPos("EXT_LT_NOSE", "L:LIGHTING_LANDING_1", Same3, (_, v) => AsoboLt("LIGHTING_LANDING_1", v)),     // 0 T.O., 1 TAXI, 2 OFF
+            // ── APU (START: momentani al FBW; a l'app, enfonsat mentre diu ON, com el Fenix) ──
+            FbPb("APU_MASTER_SW", "L:A32NX_OVHD_APU_MASTER_SW_PB_IS_ON", "L:A32NX_OVHD_APU_MASTER_SW_PB_HAS_FAULT", "L:A32NX_OVHD_APU_MASTER_SW_PB_IS_ON", PwEss),
+            FbPb("APU_START", "L:A32NX_OVHD_APU_START_PB_IS_ON", "L:A32NX_OVHD_APU_START_PB_IS_AVAILABLE", "L:A32NX_OVHD_APU_START_PB_IS_ON", PwEss,
+                 "(L:A32NX_OVHD_APU_MASTER_SW_PB_IS_ON) if{ 1 (>L:A32NX_OVHD_APU_START_PB_IS_ON) }"),
+            // ── INT LT (ANN LT 0 TEST, 1 BRT, 2 DIM; DOME BRT / DIM / OFF) i SIGNS (0 ON, 1 AUTO, 2 OFF) ──
+            FbPos("INT_LT_OVHD_INTEG", "A:LIGHT POTENTIOMETER:86,percent", Lin(9, 0, 100), (_, v) => $"{v:0} (>K:LIGHT_POTENTIOMETER_86_SET)"),
+            FbPos("INT_LT_ICE_IND_STBY_COMPASS", "L:A32NX_STBY_COMPASS_LIGHT_TOGGLE", Up1),
+            FbPos("INT_LT_DOME", "A:LIGHT POTENTIOMETER:7,percent", new double[] { 100, 20, 0 },
+                  (p, v) => $"{(p == 2 ? 0 : 1)} (>K:2:CABIN_LIGHTS_SET) {v:0} (>K:LIGHT_POTENTIOMETER_7_SET)"),
+            FbPos("INT_LT_ANN_LT", "L:A32NX_OVHD_INTLT_ANN", Same3),
+            FbPos("SIGNS_SEAT_BELTS", "A:CABIN SEATBELTS ALERT SWITCH,Bool", Up1,
+                  (_, v) => $"(A:CABIN SEATBELTS ALERT SWITCH, Bool) {v:0} != if{{ (>K:CABIN_SEATBELTS_ALERT_SWITCH_TOGGLE) }} {v:0} (>L:XMLVAR_SWITCH_OVHD_INTLT_SEATBELT_Position)"),
+            FbPos("SIGNS_NO_PED", "L:XMLVAR_SWITCH_OVHD_INTLT_NOSMOKING_Position", Same3),
+            FbPos("SIGNS_EMER_EXIT_LT", "L:XMLVAR_SWITCH_OVHD_INTLT_EMEREXIT_Position", Same3),
+            FbLight("SIGNS_EMER_EXIT_LT_PB", null, "L:XMLVAR_SWITCH_OVHD_INTLT_EMEREXIT_Position>1.5"),
+            // ── columna dreta: COCKPIT DOOR, CARGO, VENT, ENG, WIPER ──
+            FbPb("COCKPIT_DOOR_VIDEO", "L:A32NX_OVHD_COCKPITDOORVIDEO_TOGGLE", null, "!L:A32NX_OVHD_COCKPITDOORVIDEO_TOGGLE", PwAc1),
+            FbLight("CARGO_SMOKE_FWD", "L:A32NX_FIRE_TEST_CARGO", "L:A32NX_FIRE_TEST_CARGO|L:A32NX_CARGOSMOKE_FWD_DISCHARGED", PwShed),
+            FbLight("CARGO_SMOKE_AFT", "L:A32NX_FIRE_TEST_CARGO", "L:A32NX_FIRE_TEST_CARGO|L:A32NX_CARGOSMOKE_AFT_DISCHARGED", PwShed),
+            FbHeld("CARGO_SMOKE_TEST", "A32NX_FIRE_TEST_CARGO"),
+            FbMom("CARGO_AGENT_FWD", "1 (>L:A32NX_CARGOSMOKE_FWD_DISCHARGED)", cover: "L:A32NX_CARGOSMOKE_DISCH1LOCK_TOGGLE"),
+            FbMom("CARGO_AGENT_AFT", "1 (>L:A32NX_CARGOSMOKE_AFT_DISCHARGED)", cover: "L:A32NX_CARGOSMOKE_DISCH2LOCK_TOGGLE"),
+            FbPb("VENT_BLOWER", "L:A32NX_VENTILATION_BLOWER_TOGGLE", "L:A32NX_VENTILATION_BLOWER_FAULT", "!L:A32NX_VENTILATION_BLOWER_TOGGLE", PwEss),
+            FbPb("VENT_EXTRACT", "L:A32NX_VENTILATION_EXTRACT_TOGGLE", "L:A32NX_VENTILATION_EXTRACT_FAULT", "!L:A32NX_VENTILATION_EXTRACT_TOGGLE", PwEss),
+            FbAuto("VENT_CAB_FANS", "A32NX_OVHD_VENT_CAB_FANS_PB_IS_ON", PwAc1, fault: false),
+            FbPb("ENG_MAN_START1", "L:A32NX_ENGMANSTART1_TOGGLE", null, "L:A32NX_ENGMANSTART1_TOGGLE", PwEss, null, "L:A32NX_ENGMANSTART1_TOGGLE_LOCK"),
+            FbPb("ENG_MAN_START2", "L:A32NX_ENGMANSTART2_TOGGLE", null, "L:A32NX_ENGMANSTART2_TOGGLE", PwEss, null, "L:A32NX_ENGMANSTART2_TOGGLE_LOCK"),
+            FbWiper("WIPER_1", 77), FbWiper("WIPER_2", 80),
+            FbHeld("RAIN_RPLNT_1", "A32NX_RAIN_REPELLENT_LEFT_ON"), FbHeld("RAIN_RPLNT_2", "A32NX_RAIN_REPELLENT_RIGHT_ON"),
+            // (al FBW no fan res: PA, CARGO AFT ISOL VALVE)
+            FbMom("PA_SYS", null), FbMom("CARGO_AFT_ISOL_VALVE_2", null),
+        };
+
+        static readonly Dictionary<string, FbOv> FbwOvhdById = FbwOvhd.ToDictionary(e => e.Id);
+
+        // ── expressions ──
+        /// <summary>Un terme: variable (índex a la lectura), negat, comparació (&lt; &gt; =) i valor.</summary>
+        sealed record FbAtom(string Spec, bool Not, char Op, double Val);
+        static readonly Dictionary<string, FbAtom[][]> _fbExpr = new();
+        static FbAtom[][] FbParse(string e)
+        {
+            if (_fbExpr.TryGetValue(e, out var p)) return p;
+            var ic = System.Globalization.CultureInfo.InvariantCulture;
+            p = e.Split('|').Select(or => or.Split('&').Select(t =>
+            {
+                bool not = t.StartsWith('!'); if (not) t = t[1..];
+                int k = t.IndexOfAny(new[] { '<', '>', '=' });
+                return k < 0 ? new FbAtom(t, not, ' ', 0) : new FbAtom(t[..k], not, t[k], double.Parse(t[(k + 1)..], ic));
+            }).ToArray()).ToArray();
+            return _fbExpr[e] = p;
+        }
+        static IEnumerable<string> FbSpecs(string? e) => e == null ? Enumerable.Empty<string>() : FbParse(e).SelectMany(a => a).Select(a => a.Spec);
+        bool FbEval(string e, double[] v)
+        {
+            foreach (var and in FbParse(e))
+            {
+                bool all = true;
+                foreach (var a in and)
+                {
+                    double x = v[_fbIdx[a.Spec]];
+                    bool b = a.Op switch { '<' => x < a.Val, '>' => x > a.Val, '=' => Math.Abs(x - a.Val) < 0.01, _ => x > 0.5 };
+                    if (b == a.Not) { all = false; break; }
+                }
+                if (all) return true;
+            }
+            return false;
+        }
+
+        // ── lectura ──
+        const int FbwOvhdReads = 320;
+        const uint FbwOvhdDef = 7305, FbwOvhdReq = 7305;
+        [StructLayout(LayoutKind.Sequential, Pack = 1)]
+        struct FbwOvhdStruct { [MarshalAs(UnmanagedType.ByValArray, SizeConst = FbwOvhdReads)] public double[] v; }
+        private double[]? _fbOvhd;
+        private readonly Dictionary<string, int> _fbIdx = new();
+        const string FbAnn = "L:A32NX_OVHD_INTLT_ANN", FbDc2 = "L:A32NX_ELEC_DC_2_BUS_IS_POWERED";
+        const string FbBat1 = "L:A32NX_ELEC_BAT_1_POTENTIAL", FbBat2 = "L:A32NX_ELEC_BAT_2_POTENTIAL";
+
+        private void RegisterFbwOvhd()
+        {
+            if (simconnect == null) return;
+            // polsadors que al FBW no queden enfonsats (momentanis i només llum): a l'app tornen de seguida
+            foreach (var e in FbwOvhd)
+                if (e.K is FbK.Mom or FbK.Light) panelAIR1000.A320OverheadControl.FbwShortPress.Add(e.Id);
+            // tapes que l'app mou només quan el FBW ho confirma (les que tenen variable coneguda)
+            foreach (var e in FbwOvhd) if (e.Cover != null) panelAIR1000.A320OverheadControl.FbwSimGuards.Add(e.Id);
+            var specs = new List<string> { FbAnn, FbDc2, FbBat1, FbBat2 };
+            foreach (var e in FbwOvhd)
+            {
+                if (e.K == FbK.Pos) { if (e.In != null) specs.Add(e.In); }
+                else specs.AddRange(FbSpecs(e.In));
+                specs.AddRange(FbSpecs(e.U)); specs.AddRange(FbSpecs(e.L)); specs.AddRange(FbSpecs(e.Pwr));
+                if (e.Cover != null) specs.Add(e.Cover);
+                if (e.Extra != null) specs.AddRange(e.Extra);
+            }
+            _fbIdx.Clear();
+            var names = new List<string>();
+            foreach (var s in specs) if (!_fbIdx.ContainsKey(s)) { _fbIdx[s] = names.Count; names.Add(s); }
+            if (names.Count > FbwOvhdReads)
+            {
+                try { System.IO.File.AppendAllText("panelAIR_App_crash.txt", $"\r\n[FBW OVHD] massa variables ({names.Count} > {FbwOvhdReads}): overhead sense lectura"); } catch { }
+                _fbIdx.Clear();
+                return;
+            }
+            var def = (DEFINITIONS)FbwOvhdDef;
+            for (int i = 0; i < FbwOvhdReads; i++)
+            {
+                string s = names[Math.Min(i, names.Count - 1)];   // (farciment: la mateixa mida que l'estructura)
+                float eps = s.Contains("POTENTIAL") ? 0.05f : s.Contains("percent") || s.Contains("psi") ? 0.5f : 0f;
+                if (s.StartsWith("L:")) simconnect.AddToDataDefinition(def, s, "Number", SIMCONNECT_DATATYPE.FLOAT64, eps, SimConnect.SIMCONNECT_UNUSED);
+                else
+                {
+                    string n = s[2..], unit = "Number";
+                    int c = n.IndexOf(','); if (c >= 0) { unit = n[(c + 1)..]; n = n[..c]; }
+                    simconnect.AddToDataDefinition(def, n, unit, SIMCONNECT_DATATYPE.FLOAT64, eps, SimConnect.SIMCONNECT_UNUSED);
+                }
+            }
+            simconnect.RegisterDataDefineStruct<FbwOvhdStruct>(def);
+            simconnect.RequestDataOnSimObject((REQUESTS)FbwOvhdReq, def, SimConnect.SIMCONNECT_OBJECT_ID_USER,
+                SIMCONNECT_PERIOD.VISUAL_FRAME, SIMCONNECT_DATA_REQUEST_FLAG.CHANGED, 0, 0, 0);
+        }
+
+        private void OnFbwOvhd(double[] v)
+        {
+            if (_xp != null && _xp.A320Loaded) return;
+            _fbOvhd = v;
+            ApplyFbwOvhd();
+        }
+
+        private void ApplyFbwOvhd()
+        {
+            var ov = _a320Overhead;
+            if (ov == null || _fbOvhd is not double[] v || _fbIdx.Count == 0 || !IsA320FBW() || (_xp != null && _xp.A320Loaded)) return;
+            try { WriteFbwOvhdState(v); } catch { }   // (diagnosi: com a molt un cop per segon)
+            ov.BeginBatch();
+            try { ApplyFbwOvhdCore(ov, v); } finally { ov.EndBatch(); }
+        }
+
+        private void ApplyFbwOvhdCore(panelAIR1000.A320OverheadControl ov, double[] v)
+        {
+            double G(string s) => v[_fbIdx[s]];
+            // prova de llums (ANN LT a TEST amb DC 2): totes les llegendes que el FBW té
+            bool test = Math.Abs(G(FbAnn)) < 0.5 && G(FbDc2) > 0.5;
+            foreach (var e in FbwOvhd)
+            {
+                bool pw = e.Pwr == null || FbEval(e.Pwr, v);
+                float? Lit(string? x) => x == null ? null : ((FbEval(x, v) || test) && pw ? 1f : 0f);
+                float? u = Lit(e.U), l = Lit(e.L);
+                if (u != null || l != null) ov.SetLegend(e.Id, u, l);
+                switch (e.K)
+                {
+                    case FbK.Lat:
+                    case FbK.Fire:
+                        ov.SetPosition(e.Id, FbEval(e.In!, v) ? 1 : 0);
+                        break;
+                    case FbK.Pos:
+                        ov.SetPosition(e.Id, e.Calc != null ? e.Calc(G) : Nearest(e.Map!, G(e.In!)));
+                        break;
+                }
+                if (e.Cover != null) ov.SetPosition(e.Id + "_GUARD", G(e.Cover) > 0.5 ? 1 : 0);
+            }
+            // pantalles BAT 1 / BAT 2 (com el FBW: amb la prova de llums, 88.8)
+            static string Volt(double x) => x < 0.5 ? "" : x.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+            ov.SetDisplay("ELEC_BAT1_V", test ? "88.8" : Volt(G(FbBat1)));
+            ov.SetDisplay("ELEC_BAT2_V", test ? "88.8" : Volt(G(FbBat2)));
+            static int Nearest(double[] map, double x)
+            {
+                int best = 0;
+                for (int i = 1; i < map.Length; i++) if (Math.Abs(map[i] - x) < Math.Abs(map[best] - x)) best = i;
+                return best;
+            }
+        }
+
+        private DateTime _fbOvhdStateT;
+        /// <summary>Foto de l'estat (fbw_ovhd_state.txt, com a molt un cop per segon): cada variable llegida i l'estat de l'app.</summary>
+        private void WriteFbwOvhdState(double[] v)
+        {
+            if ((DateTime.Now - _fbOvhdStateT).TotalSeconds < 1) return;
+            _fbOvhdStateT = DateTime.Now;
+            var ic = System.Globalization.CultureInfo.InvariantCulture;
+            var sb = new System.Text.StringBuilder($"{DateTime.Now:HH:mm:ss}" + Environment.NewLine);
+            foreach (var kv in _fbIdx) sb.Append($"{kv.Key} = {v[kv.Value].ToString("0.###", ic)}" + Environment.NewLine);
+            sb.Append(Environment.NewLine);
+            foreach (var e in FbwOvhd) sb.Append($"{e.Id,-28} {e.K,-5} APP {_a320Overhead?.DbgState(e.Id)}" + Environment.NewLine);
+            try { System.IO.File.WriteAllText("fbw_ovhd_state.txt", sb.ToString()); } catch { }
+            try { if (System.IO.File.Exists("ovhd_render.flag")) { System.IO.File.Delete("ovhd_render.flag"); _a320Overhead?.DbgRender("fbw_ovhd.png"); } } catch { }
+        }
+
+        /// <summary>Ordre de l'overhead nou cap al FBW. Retorna true si l'ha gestionada.</summary>
+        private bool TrySendFbwOvhd(string id, string cmd)
+        {
+            if (id.StartsWith("ACP_")) return true;   // (l'ACP de l'overhead no fa res al FBW)
+            if (id.EndsWith("_GUARD") && (cmd == "OPEN" || cmd == "CLOSE"))
+            {
+                if (!FbwOvhdById.TryGetValue(id[..^6], out var g)) return false;
+                if (g.Cover != null) SendGenericRpn($"{(cmd == "OPEN" ? 1 : 0)} (>{g.Cover})");
+                return true;
+            }
+            if (!FbwOvhdById.TryGetValue(id, out var e)) return false;
+            switch (e.K)
+            {
+                case FbK.Lat:
+                case FbK.Fire:
+                    if (cmd == "PUSH") SendGenericRpn(e.Down!);
+                    break;
+                case FbK.Mom:
+                    if (cmd == "PUSH")
+                    {
+                        if (e.Down != null) SendGenericRpn(e.Down);
+                        if (e.Up is string up) Task.Delay(150).ContinueWith(_ => { try { BeginInvoke(new Action(() => SendGenericRpn(up))); } catch { } });
+                    }
+                    else if (cmd == "DOWN") { if (e.Down != null) SendGenericRpn(e.Down); }
+                    else if (cmd == "UP") { if (e.Up != null) SendGenericRpn(e.Up); }
+                    break;
+                case FbK.Pos:
+                    if (cmd.StartsWith("POS:") && int.TryParse(cmd.AsSpan(4), out int p) && p >= 0 && p < e.Map!.Length)
+                    {
+                        string Rpn(int i) => e.SetPos != null ? e.SetPos(i, e.Map[i]) : $"{e.Map[i].ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)} (>{e.In})";
+                        SendGenericRpn(Rpn(p));
+                        // palanca amb molla (Hold): torna sola a la del mig
+                        if (e.Hold && p != 1)
+                        {
+                            string back = Rpn(1);
+                            Task.Delay(450).ContinueWith(_ => { try { BeginInvoke(new Action(() => SendGenericRpn(back))); } catch { } });
+                        }
+                    }
+                    break;
+            }
+            return true;
+        }
+    }
+}

@@ -6470,7 +6470,7 @@ namespace panelAIR1000
         void FlashTest(float seconds, params string[] ids)
         {
             // (Fenix, Pere 2026-12-06) amb simulador, els llums de la prova són els de l'avió (regla d'or)
-            if (SimDriven && OvhdSim == 0) return;
+            if (SimDriven && OvhdSim is 0 or 1) return;   // (FBW igual, 2026-12-06)
             var until = DateTime.UtcNow.AddSeconds(seconds);
             foreach (var id in ids)
                 if (_byId.TryGetValue(id, out var el) && el is IOhTestable t)
@@ -8209,7 +8209,9 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
         internal static int OvhdSim;
         /// <summary>(Fenix, Pere 2026-12-06) polsadors que a l'avió no queden enclavats: amb simulador tornen de seguida (ho omple el Form1).</summary>
         internal static readonly HashSet<string> FenixShortPress = new();
-        internal bool ShortPress(string id) => OvhdSim == 0 && FenixShortPress.Contains(id);
+        /// <summary>(FBW, Pere 2026-12-06) el mateix per al FBW, i tapes que el FBW confirma (amb variable coneguda; ho omple el Form1).</summary>
+        internal static readonly HashSet<string> FbwShortPress = new(), FbwSimGuards = new();
+        internal bool ShortPress(string id) => (OvhdSim == 0 && FenixShortPress.Contains(id)) || (OvhdSim == 1 && FbwShortPress.Contains(id));
         static bool FbwOv => FenixOvhd && OvhdSim == 1;
         static bool TolOv => FenixOvhd && OvhdSim == 2;
         static bool FenixOnly => FenixOvhd && OvhdSim == 0;
@@ -8363,6 +8365,15 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                     else if (e is OhGuard { Inner: OhRoundButton grb }) grb.OvNew = true;
                     if (e is OhToggle otg && otg.Style != ToggleStyle.LeverLock) otg.Angled = true;
                     if (e is OhGuard og) og.OpenDeg = 110f;   // (Pere 2026-12-05: oberta 110°, no tapa el que té darrere)
+                    if (OvhdSim == 1)
+                    {
+                        // (FBW, Pere 2026-12-06) polsadors rodons que el FBW vol mantinguts (FBW_Push_Held): DOWN / UP; tapes i FIRE
+                        // amb variable coneguda: es mouen quan el FBW ho confirma (regla d'or)
+                        if (e is OhRoundButton { Id: "ENG1_FIRE_TEST" or "ENG2_FIRE_TEST" or "APU_FIRE_TEST" or "CARGO_SMOKE_TEST" or "RCDR_CVR_TEST"
+                                or "CALLS_MECH" or "CALLS_ALL" or "CALLS_FWD" or "CALLS_AFT" or "RAIN_RPLNT_1" or "RAIN_RPLNT_2" } hb) hb.Hold = true;
+                        if (e is OhGuard fg && FbwSimGuards.Contains(fg.Inner.Id)) { fg.SimConfirmed = true; if (fg.Inner is OhFireButton ff) ff.SimConfirmed = true; }
+                        continue;
+                    }
                     if (OvhdSim != 0) continue;
                     // (Fenix, Pere 2026-12-06) BUS TIE i Y ELEC PUMP momentanis; ON blancs; TEST dels FIRE es mantenen premuts
                     if ((e as OhPushButton ?? (e as OhGuard)?.Inner as OhPushButton) is OhPushButton fpb)
