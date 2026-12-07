@@ -306,7 +306,7 @@ if (args.Length > 4 && args[2] == "thr3")
     int Ht = (int)Math.Ceiling(3216f * 0.625f * s);
     using var tb = new Bitmap(W, Ht, PixelFormat.Format32bppPArgb);
     var tcrop = new Rectangle(960, 1240, 1880, 2120);
-    t.GetMethod("DrawContent", bf)!.Invoke(c, new object[] { tb, s, tcrop, CancellationToken.None, null, true });
+    t.GetMethod("DrawContent", bf)!.Invoke(c, new object[] { tb, s, tcrop, CancellationToken.None, null, true, true });
     using (var tg = Graphics.FromImage(tb))
     {
         tg.SetClip(tcrop);
@@ -333,7 +333,7 @@ if (args.Length > 3 && args[2] == "thr2")
     int Ht = (int)Math.Ceiling(3216f * 0.625f * s);
     using var tb = new Bitmap(W, Ht, PixelFormat.Format32bppPArgb);
     var tcrop = new Rectangle(960, 1240, 1880, 2120);
-    t.GetMethod("DrawContent", bf)!.Invoke(c, new object[] { tb, s, tcrop, CancellationToken.None, null, true });
+    t.GetMethod("DrawContent", bf)!.Invoke(c, new object[] { tb, s, tcrop, CancellationToken.None, null, true, true });
     using (var tg = Graphics.FromImage(tb))
     {
         tg.SetClip(tcrop);
@@ -374,7 +374,7 @@ if (args.Length > 3 && args[2] == "thrnew")
     using var tb = new Bitmap(W, Ht, PixelFormat.Format32bppPArgb);
     var tdc = t.GetMethod("DrawContent", bf)!;
     var tcrop = new Rectangle(960, 1240, 1880, 2120);
-    tdc.Invoke(c, new object[] { tb, s, tcrop, CancellationToken.None, null, true });
+    tdc.Invoke(c, new object[] { tb, s, tcrop, CancellationToken.None, null, true, true });
     using (var tg = Graphics.FromImage(tb))
     {
         tg.SetClip(tcrop);
@@ -428,7 +428,7 @@ if (args.Length > 3 && args[2] == "flapsnew")
         // (la pÃ gina hi pinta entremig l'ombra del voltant, i a sobre el subpom i el pom)
         foreach (int L in new[] { 1, 4 })
         {
-            if (L == 1) fdc.Invoke(c, new object[] { fbmp, s, crop, CancellationToken.None, null, true });
+            if (L == 1) fdc.Invoke(c, new object[] { fbmp, s, crop, CancellationToken.None, null, true, true });
             else
             {
                 using (var cg = Graphics.FromImage(fbmp)) cg.Clear(Color.Transparent);
@@ -606,6 +606,19 @@ if (args.Length > 2 && args[2] == "sbarm")
     sb.GetType().GetField("_arm", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(sb, 1f);
 }
 
+// PEDR_GUARDSOPEN=1: totes les tapes obertes i, a sobre, en groc les zones on es toca cada tapa (per revisar-les)
+var openGuards = new List<object>();
+if (Environment.GetEnvironmentVariable("PEDR_GUARDSOPEN") == "1")
+{
+    var gT = t.Assembly.GetType("panelAIR1000.OhGuard")!;
+    foreach (var el in (System.Collections.IEnumerable)t.GetProperty("_els", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(c)!)
+        if (gT.IsInstanceOfType(el))
+        {
+            gT.GetField("Open")!.SetValue(el, true);
+            gT.GetField("_a", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(el, 1f);
+            openGuards.Add(el);
+        }
+}
 using var bmp = new Bitmap(W, H, PixelFormat.Format32bppPArgb);
 var dc = t.GetMethod("DrawContent", BindingFlags.NonPublic | BindingFlags.Instance)!;
 
@@ -644,14 +657,24 @@ if (args.Length > 7 && args[2] == "sbseq")
     for (int i = 0; i <= N; i++)
     {
         posF.SetValue(sb, i / (float)N);
-        dc.Invoke(c, new object[] { bmp, s, crop, CancellationToken.None, null, true });
+        dc.Invoke(c, new object[] { bmp, s, crop, CancellationToken.None, null, true, true });
         using var o = bmp.Clone(crop, PixelFormat.Format24bppRgb);
         o.Save(Path.Combine(args[3], $"{pre}{i:00}.jpg"), jpg, ep);
     }
     Console.WriteLine("seq ok");
     return;
 }
-dc.Invoke(c, new object[] { bmp, s, new Rectangle(0, 0, W, H), CancellationToken.None, null, true });
+dc.Invoke(c, new object[] { bmp, s, new Rectangle(0, 0, W, H), CancellationToken.None, null, true, true });
+if (openGuards.Count > 0)
+{
+    var shx = (float)t.GetProperty("CurShiftX", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(c)!;
+    var shy = (float)t.GetProperty("CurShift", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(c)!;
+    using var gg = Graphics.FromImage(bmp);
+    using var yp = new Pen(Color.Yellow, 2f);
+    foreach (var el in openGuards)
+        foreach (RectangleF r in (IEnumerable<RectangleF>)el.GetType().GetProperty("HitAreas")!.GetValue(el)!)
+            gg.DrawRectangle(yp, (r.X - shx) * s, (r.Y - shy) * s, r.Width * s, r.Height * s);
+}
 // (prova a la URL, sense tocar l'app) racons nomï¿½s foscos: es tapa el relleu amb el fosc
 if (args.Length > 2 && args[2] == "welldark")
 {

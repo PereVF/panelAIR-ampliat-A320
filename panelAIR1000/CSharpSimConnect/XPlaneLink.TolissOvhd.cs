@@ -48,6 +48,8 @@ namespace SimConnect3
         static TlOv TlLight(string id, string? u, string? l = null) => new(id, TlK.Light, null, u, l, null, null, null);
         static double[] Lin(int n, double a, double b) => Enumerable.Range(0, n).Select(i => a + (b - a) * i / (n - 1)).ToArray();
         static double[] TlS3 => new double[] { 0, 1, 2 };
+        /// <summary>Temperatures de cabina 16 … 28 en 9 posicions; el ToLiss només accepta enters (CockpitTemp… són int).</summary>
+        static double[] TlTemp => new double[] { 16, 18, 19, 21, 22, 24, 25, 27, 28 };
         static double[] TlU1 => new double[] { 1, 0 };
         static double[] TlU2 => new double[] { 2, 1, 0 };
         const string Elec = "AirbusFBW/ElecOHPArray", Hyd = "AirbusFBW/HydOHPArray", Fuel = "AirbusFBW/FuelOHPArray", LtSw = "AirbusFBW/OHPLightSwitches";
@@ -86,7 +88,7 @@ namespace SimConnect3
             // ── EVAC ──
             TlPb("EVAC_COMMAND", "AirbusFBW/EmerEvacButton", Lt(31, 11), Lt(31, 10), "ckpt/evacCommand/cover"),
             TlMom("EVAC_HORN_SHUTOFF", "c:AirbusFBW/EvacHornShutoff"),
-            TlPos("EVAC_CAPT_PURS", "AirbusFBW/EmerEvacCaptPursSelSwitch", new double[] { 0, 1 }),
+            TlPos("EVAC_CAPT_PURS", "ckpt/oh/capt/anim", TlU1),   // (la maneta del ToLiss; EmerEvacCaptPursSelSwitch no hi està lligat)
             // ── GPWS (GPWSSwitchArray: 0 SYS, 1 G/S, 2 FLAP MODE, 3 LDG FLAP 3, 4 TERR) ──
             TlPb("GPWS_TERR", "AirbusFBW/GPWSSwitchArray[4]", Lt(34, 27), Lt(34, 26)),
             TlPb("GPWS_SYS", "AirbusFBW/GPWSSwitchArray[0]", Lt(34, 14), Lt(34, 13)),
@@ -98,7 +100,7 @@ namespace SimConnect3
             TlHeld("RCDR_CVR_ERASE", "AirbusFBW/CVRErase", holdMs: 2500),
             TlHeld("RCDR_CVR_TEST", "AirbusFBW/CVRTest", holdMs: 1000),
             // ── OXYGEN ──
-            TlLight("OXY_PASSENGER", null, Lt(35, 0)),
+            TlLight("OXY_PASSENGER", Lt(35, 0)),   // (SYS ON; el ToLiss no té els punts de baix)
             TlPb("OXY_CREW_SUPPLY", "AirbusFBW/CrewOxySwitch", null, Lt(35, 1)),
             TlHeld("OXY_MASK_MAN_ON", "AirbusFBW/PaxOxyReleaseButtonPress", cover: "ckpt/maskMan/cover"),
             // ── CALLS ──
@@ -129,9 +131,9 @@ namespace SimConnect3
             TlPb("FUEL_XFEED", Fuel + "[7]", Lt(28, 15), Lt(28, 14)),
             // ── AIR COND (PACK FLOW 0 LO, 1 NORM, 2 HI; X BLEED 0 SHUT, 1 AUTO, 2 OPEN; temperatures 16 … 28; llums ATA21) ──
             TlPos("AIRCOND_PACK_FLOW", "AirbusFBW/PackFlowSel", TlS3),
-            TlPos("AIRCOND_CKPT_TEMP", "AirbusFBW/CockpitTemp", Lin(9, 16, 28)),
-            TlPos("AIRCOND_FWD_CABIN_TEMP", "AirbusFBW/FwdCabinTemp", Lin(9, 16, 28)),
-            TlPos("AIRCOND_AFT_CABIN_TEMP", "AirbusFBW/AftCabinTemp", Lin(9, 16, 28)),
+            TlPos("AIRCOND_CKPT_TEMP", "AirbusFBW/CockpitTemp", TlTemp),
+            TlPos("AIRCOND_FWD_CABIN_TEMP", "AirbusFBW/FwdCabinTemp", TlTemp),
+            TlPos("AIRCOND_AFT_CABIN_TEMP", "AirbusFBW/AftCabinTemp", TlTemp),
             TlPb("AIRCOND_HOT_AIR", "AirbusFBW/HotAirSwitch", Lt(21, 11), Lt(21, 10)),
             TlPb("AIRCOND_PACK1", "AirbusFBW/Pack1Switch", Lt(21, 7), Lt(21, 6)), TlPb("AIRCOND_PACK2", "AirbusFBW/Pack2Switch", Lt(21, 9), Lt(21, 8)),
             TlPb("AIRCOND_ENG1_BLEED", "AirbusFBW/ENG1BleedSwitch", Lt(21, 1), Lt(21, 0)), TlPb("AIRCOND_ENG2_BLEED", "AirbusFBW/ENG2BleedSwitch", Lt(21, 3), Lt(21, 2)),
@@ -145,7 +147,9 @@ namespace SimConnect3
             // ── CABIN PRESS (MAN V/S 0 UP, 1, 2 DN, amb molla; LDG ELEV −3 AUTO … 14) ──
             // (ManVSSwitch és de només lectura: 1 UP, 0, −1 DN; es mou amb CabVSUp / CabVSDown mantinguts)
             TlPosAct("PRESS_MAN_VS_CTL", "AirbusFBW/ManVSSwitch", new double[] { 1, 0, -1 },
-                new[] { "c+:AirbusFBW/CabVSUp", null, "c+:AirbusFBW/CabVSDown" }, "c-:AirbusFBW/CabVSUp;c-:AirbusFBW/CabVSDown"),
+                // (la palanca del VC, ckpt/oh/manVsCtl/anim, no la mouen les ordres: s'hi escriu a part)
+                new[] { "c+:AirbusFBW/CabVSUp;ckpt/oh/manVsCtl/anim=1", null, "c+:AirbusFBW/CabVSDown;ckpt/oh/manVsCtl/anim=-1" },
+                "c-:AirbusFBW/CabVSUp;c-:AirbusFBW/CabVSDown;ckpt/oh/manVsCtl/anim=0"),
             TlPb("PRESS_MODE_SEL", "AirbusFBW/CabPressMode", Lt(21, 15), Lt(21, 14), invert: true),   // (1 = MAN: polsador fora)
             TlPos("PRESS_LDG_ELEV", "AirbusFBW/LandElev", new double[] { -3, -2, 0, 2, 4, 6, 8, 10, 12, 14 }),
             TlPb("PRESS_DITCHING", "AirbusFBW/DitchSwitch", null, Lt(21, 13), "ckpt/ditching/cover"),
@@ -177,7 +181,7 @@ namespace SimConnect3
             TlPos("CARGO_TEMP_1", "AirbusFBW/FwdCargoTemp", Lin(9, 5, 26)),
             TlPos("CARGO_TEMP_2", "AirbusFBW/AftCargoTemp", Lin(9, 5, 26)),
             TlHeld("CARGO_SMOKE_TEST", "AirbusFBW/FireTestCargo"),   // (el TEST del ToLiss triga uns 3 s a encendre SMOKE / DISCH)
-            TlLight("CARGO_SMOKE_FWD", Lt(26, 23), Lt(26, 24)), TlLight("CARGO_SMOKE_AFT", Lt(26, 25), Lt(26, 26)),
+            TlLight("CARGO_SMOKE_FWD", Lt(26, 24), Lt(26, 23)), TlLight("CARGO_SMOKE_AFT", Lt(26, 26), Lt(26, 25)),   // (SMOKE 24 / 26, DISCH 23 / 25: Pere 2026-12-07)
             TlHeld("CARGO_AGENT_FWD", "AirbusFBW/CargoFireProt/FwdAgentPush", cover: "ckpt/ditchFwd/cover"),
             TlHeld("CARGO_AGENT_AFT", "AirbusFBW/CargoFireProt/AftAgentPush", cover: "ckpt/ditchAft/cover"),
             TlPb("VENT_BLOWER", "AirbusFBW/BlowerSwitch", Lt(21, 20), Lt(21, 19), invert: true),     // (1 = OVRD)

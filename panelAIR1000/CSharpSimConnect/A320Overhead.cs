@@ -2151,7 +2151,20 @@ namespace panelAIR1000
         /// (Pere 2026-12-06) tapa oberta: es toca només on es veu la tapa aixecada (la mida que fa oberta, amb la pestanya),
         /// no tota l'alçada de sobre: abans se sobreposava amb el polsador del damunt
         /// </summary>
+        /// <summary>
+        /// (Pere 2026-12-07, ToLiss) tapa oberta: la zona per tancar-la fa 3 vegades l'alçada, creixent només cap amunt
+        /// (mai cap avall, per no tocar el polsador de sota). Les de frontissa a l'esquerra no canvien.
+        /// </summary>
+        public bool TallClose;
         RectangleF OpenRect
+        {
+            get
+            {
+                var r = OpenRect1;
+                return TallClose && !HingeLeft ? RectangleF.FromLTRB(r.Left, r.Top - 2f * r.Height, r.Right, r.Bottom) : r;
+            }
+        }
+        RectangleF OpenRect1
         {
             get
             {
@@ -2209,6 +2222,20 @@ namespace panelAIR1000
         }
         public override bool Animating => Math.Abs(_a - (Open ? 1 : 0)) > 0.001f;
         public override void Tick(float dt) => _a = Approach(_a, Open ? 1 : 0, dt * 3.4f);
+
+        /// <summary>
+        /// (Pere 2026-12-07) polsador que es manté amb el dit (Hold) dins la tapa oberta: el dit arriba al de dins
+        /// (si no, no s'enfonsava ni enviava DOWN / UP)
+        /// </summary>
+        bool _innerPress;
+        public override void PressStart(PointF p)
+        {
+            if (!(Hidden || _a > 0.5f) || !Inner.HitTest(p)) return;
+            if (!Hidden && OpenDeg < 90f && OpenRect.Contains(p)) return;   // (allà es toca la tapa)
+            _innerPress = true; Inner.PressStart(p);
+            if (Inner.Animating) Owner.NotifyChanged(Inner);   // (s'anima el de dins: la tapa no és la que s'enfonsa)
+        }
+        public override void PressEnd() { if (!_innerPress) return; _innerPress = false; Inner.PressEnd(); }
 
         public override void Tap(PointF p)
         {
@@ -6142,7 +6169,9 @@ namespace panelAIR1000
             if (Parent is A320OverheadControl main && !_isMcduMod)
             {
                 // (el pedestal tapa els botons de mòduls de l'esquerra: només en deixa a la vista els de capes)
-                foreach (var gr in main.BtnGroups) if (!_isPed || gr == main.LayersGroupRect) rg.Exclude(Rectangle.Inflate(gr, 12, 12));
+                foreach (var gr in main.BtnGroups)
+                    if ((!_isPed || gr == main.LayersGroupRect) && !(gr == main.ModulesGroupRect && main.ModulesHidden))   // (amagats: sense forat)
+                        rg.Exclude(Rectangle.Inflate(gr, 12, 12));
             }
             var old = Region;
             Region = rg;
@@ -6175,9 +6204,16 @@ namespace panelAIR1000
         }
 
         /// <summary>(panell principal) La capa s'ha mogut: es repinten només les franges de l'ombra (vella i nova).</summary>
+        /// <summary>
+        /// (Pere 2026-12-07) botons de mòduls (PARK BRK, COM1 … ECAM CP) amagats: l'overhead és obert i desplegat més enllà del
+        /// primer tram (la línia de tall, on només es veuen EXT LT, APU, INT LT, WIPER…)
+        /// </summary>
+        bool ModulesHidden => _ov != null && _ov.Visible && !_ov._closing && _ov._scrollY < _ov.MaxScroll - 2;
+        bool _modulesWereHidden;
         void OnOverlayMoved()
         {
             if (_ov == null) return;
+            if (ModulesHidden != _modulesWereHidden) { _modulesWereHidden = ModulesHidden; InvalidateButtons(); }
             HolesChanged?.Invoke();
             var nw = _ov.Visible ? _ov.BottomEdges() : null;
             if (_shadowEdges != null) using (var r = ShadowRegion(_shadowEdges, ShadowDepth)) Invalidate(r);
@@ -7545,6 +7581,9 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             Color edge = CalibrationMode ? Color.FromArgb(220, 255, 140, 0) : Color.FromArgb(150, 255, 255, 255);
 
             // ── grup de mòduls (TH, MCDU): marc continu, botons arrodonits; actiu = fons blau-gris clar ──
+            // (Pere 2026-12-07) amb l'overhead a la vista no es mostren (ni es poden tocar)
+            if (!ModulesHidden)
+            {
             var mg = ModulesGroupRect;
             using (var gp = Oh.RoundRect(mg, bs * 0.30f))
             {
@@ -7575,6 +7614,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             Module(PbRect, "PARK\nBRK", _pbShown, _btnPressed == 13, 0.24f);
             Module(Com1Rect, "COM1", _rmp1Shown, _btnPressed == 14, 0.22f);   // (lletra com la de MCDU)
             Module(Com2Rect, "COM2", _rmp2Shown, _btnPressed == 15, 0.22f);
+            }
 
             // ── grup de capes (OVHD, PED) amb el seu zoom − / +: marc discontinu, botons quadrats ──
             // (Pere: el grup de capes, a la dreta, ja no porta marc discontinu ni fons fosc)
@@ -7615,7 +7655,9 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
 
         /// <summary>Zona del botó del dit: el botó i tot el que té a l'esquerra i a sobre, fins a la cantonada de la pantalla.</summary>
         Rectangle AreasHit => Rectangle.FromLTRB(0, 0, AreasRect.Right + 8, AreasRect.Bottom + 4);
-        int ZoomButtonAt(Point p) => _isOverlay ? 0 : AreasHit.Contains(p) ? 4 : AuxRect.Contains(p) ? 8 : PageRect.Contains(p) ? 3 : ThRect.Contains(p) ? 5 : FlapRect.Contains(p) ? 9 : SbRect.Contains(p) ? 10 : EngRect.Contains(p) ? 11 : EcpRect.Contains(p) ? 12 : PbRect.Contains(p) ? 13 : Com1Rect.Contains(p) ? 14 : Com2Rect.Contains(p) ? 15 : PedHit.Contains(p) ? 6 : McduRect.Contains(p) ? 7 : !AnyOverlayOpen ? 0 : PlusRect.Contains(p) ? 1 : MinusRect.Contains(p) ? 2 : 0;
+        int ZoomButtonAt(Point p) => _isOverlay ? 0 : AreasHit.Contains(p) ? 4 : AuxRect.Contains(p) ? 8 : PageRect.Contains(p) ? 3
+            : ModulesHidden && ModulesGroupRect.Contains(p) ? 0   // (Pere 2026-12-07: amb l'overhead més enllà del primer tram, els botons de mòduls no hi són)
+            : ThRect.Contains(p) ? 5 : FlapRect.Contains(p) ? 9 : SbRect.Contains(p) ? 10 : EngRect.Contains(p) ? 11 : EcpRect.Contains(p) ? 12 : PbRect.Contains(p) ? 13 : Com1Rect.Contains(p) ? 14 : Com2Rect.Contains(p) ? 15 : PedHit.Contains(p) ? 6 : McduRect.Contains(p) ? 7 : !AnyOverlayOpen ? 0 : PlusRect.Contains(p) ? 1 : MinusRect.Contains(p) ? 2 : 0;
 
         void ToggleShowAreas()
         {
@@ -8217,6 +8259,17 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
         OhGuard Guarded(OhElement inner, Color col, int centerAlpha) => Add(new OhGuard(inner, col, centerAlpha));
         OhGuard RedGuard(string id, float cx, float top, string up, string lo, float w = 44, float h = 44, bool mom = false) =>
             Guarded(MakePB(id, cx, top, up, lo, w, h, mom), Oh.GuardRed, 235);
+        /// <summary>
+        /// (Pere 2026-12-07, ToLiss com el Fenix) tapa vermella amb polsador rodó dins un allotjament negre rectangular,
+        /// en lloc de polsador quadrat
+        /// </summary>
+        OhGuard RedRoundGuard(string id, float cx, float top, float w, float h)
+        {
+            var box = new RectangleF(cx - w / 2f, top, w, h);
+            var gd = Guarded(new OhRoundButton(id, cx, top + h / 2f, Math.Min(13f, w / 2f - 5f)) { DarkKey = true, Ring = true, Housing = box }, Oh.GuardRed, 235);
+            gd.Cover = box;
+            return gd;
+        }
         /// <summary>Tapa grisa. Fenix (Pere 2026-12-05): totes les transparents porten creu (reixa); solid = opaca, sense creu
         /// (EMER GEN TEST).</summary>
         OhGuard GrayGuard(string id, float cx, float top, string up, string lo, float w = 44, float h = 44, bool mom = false, bool solid = false)
@@ -8416,8 +8469,11 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                     {
                         // (ToLiss, 2026-12-06) el mateix que el FBW amb les llistes del ToLiss (XPlaneLink.TolissOvhd.cs)
                         if (e is OhRoundButton trb && TolHold.Contains(trb.Id)) trb.Hold = true;
+                        if (e is OhGuard { Inner: OhRoundButton tgr } && TolHold.Contains(tgr.Id)) tgr.Hold = true;   // (també els de dins d'una tapa)
                         if (e is OhGuard tg && TolSimGuards.Contains(tg.Inner.Id)) { tg.SimConfirmed = true; if (tg.Inner is OhFireButton tf) tf.SimConfirmed = true; }
                         if (e is OhPushButton tpb && TolLightOnly.Contains(tpb.Id)) { tpb.MakeMomentary(); tpb.NoTap = true; }
+                        if (e is OhToggle { Id: "PRESS_MAN_VS_CTL" } tvs) tvs.SpringHold = true;   // (HOLD:n / RELEASE: CabVSUp / CabVSDown mantinguts)
+                        if (e is OhGuard tcg) tcg.TallClose = true;   // (Pere 2026-12-07: zona per tancar la tapa 3 vegades més alta, només cap amunt)
                         continue;
                     }
                     if (OvhdSim != 0) continue;
@@ -8544,6 +8600,12 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                 var egt = Guarded(new OhRoundButton("EMER_GEN_TEST", 76, 696, 13f) { DarkKey = true, Ring = true, Housing = new RectangleF(76 - 21, 674, 42, 44) }, FenixGuard, 225);
                 egt.Cover = new RectangleF(76 - 21, 674, 42, 44);
             }
+            else if (TolOv)
+            {
+                // (Pere 2026-12-07) ToLiss com el Fenix: tapa fosca amb polsador rodó a dins
+                var tegt = Guarded(new OhRoundButton("EMER_GEN_TEST", 76, 696, 13f) { DarkKey = true, Ring = true, Housing = new RectangleF(76 - 21, 674, 42, 44) }, FenixGuard, 225);
+                tegt.Cover = new RectangleF(76 - 21, 674, 42, 44);
+            }
             else GrayGuard("EMER_GEN_TEST", 76, 674, "••", "••", 42, 44, true, solid: true);
             L("GEN 1 LINE", 135, 677, 5.5f);
             PB("EMER_GEN1_LINE", 135, 686, "SMOKE", "OFF", 42);
@@ -8556,6 +8618,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                 var mo = Guarded(new OhRoundButton("EMER_MAN_ON", 248, 699, 13f) { DarkKey = true, Ring = true, Housing = new RectangleF(248 - 21, 676, 42, 46) }, Oh.GuardRed, 235);
                 mo.Cover = new RectangleF(248 - 21, 676, 42, 46);
             }
+            else if (TolOv) RedRoundGuard("EMER_MAN_ON", 248, 676, 42, 46);
             else RedGuard("EMER_MAN_ON", 248, 676, "••", "••", 42, 46, true);
             VT("AUTO", 285, 702, 5.5f);
 
@@ -8594,11 +8657,12 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             else
             {
                 L("MASK MAN ON", 133, 922, 5.5f);
-                RedGuard("OXY_MASK_MAN_ON", 133, 931, "••", "••", 42, 46, true);
+                if (TolOv) RedRoundGuard("OXY_MASK_MAN_ON", 133, 931, 42, 46);
+                else RedGuard("OXY_MASK_MAN_ON", 133, 931, "••", "••", 42, 46, true);
                 VT("AUTO", 167, 956, 5.5f);
             }
             L("PASSENGER", 199, 926, 6f);
-            PB("OXY_PASSENGER", 199, 938, "SYS ON", "••", 42);
+            PB("OXY_PASSENGER", 199, 938, "SYS ON", TolOv ? "" : "••", 42);   // (ToLiss: sense els punts de baix, Pere 2026-12-07)
             L("CREW", 262, 926, 6f); L("SUPPLY", 262, 935, 6f);
             PB("OXY_CREW_SUPPLY", 262, 946, "••", "OFF", 42);
 
@@ -9950,6 +10014,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                 var rat = Guarded(new OhRoundButton("HYD_RAT_MAN_ON", 537, 373.5f, 13f) { DarkKey = true, Ring = true, Latched = true, Housing = new RectangleF(537 - 21, 350.5f, 42, 46) }, Oh.GuardRed, 235);
                 rat.Cover = new RectangleF(537 - 21, 350.5f, 42, 46);
             }
+            else if (TolOv) RedRoundGuard("HYD_RAT_MAN_ON", 537, 350.5f, 38, 60);
             else RedGuard("HYD_RAT_MAN_ON", 537, 350.5f, "••", "••", 38, 60, true);
             GBr(601.5f, 656.5f, 354); L("ELEC PUMP", 629, 358.5f);
             GrayGuard("HYD_BLUE_ELEC_PUMP", 629, 368, "FAULT", "OFF", 42, 46);
@@ -10254,8 +10319,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             WLn(953, 826, 1220, 826);
             FenixTitle("CARGO SMOKE", 1086, 836);
             L("DISCH", 992, 841, 6.5f); L("DISCH", 1180, 841, 6.5f);
-            RedGuard("CARGO_AGENT_FWD", 992, 852, "••", "••", 36, 50, true);
-            RedGuard("CARGO_AGENT_AFT", 1180, 852, "••", "••", 36, 50, true);
+            RedRoundGuard("CARGO_AGENT_FWD", 992, 852, 36, 50); RedRoundGuard("CARGO_AGENT_AFT", 1180, 852, 36, 50);   // (Pere 2026-12-07)
             L("FWD", 1036, 858, 6.5f); L("AFT", 1136, 858, 6.5f);
             PB("CARGO_SMOKE_FWD", 1036, 865, "SMOKE", "DISCH", 36, 36);
             PB("CARGO_SMOKE_AFT", 1136, 865, "SMOKE", "DISCH", 36, 36);
