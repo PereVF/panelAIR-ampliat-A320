@@ -9892,6 +9892,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
         {
             L("ADIRS", 167, 128.5f, 11f);
             _silk.Add(new OhDarkWindow(new RectangleF(141, 143, 52, 25)));
+            Add(new OhLitText("ADIRS_ON_BAT", new RectangleF(146, 148, 42, 16), "ON BAT", Oh.Amber));   // (Pere 2026-12-07: el ToLiss l'encén, ATA34 [12])
             float[] irx = { 82, 166, 250 };
             string[] ir = { "IR1", "IR3", "IR2" }, adr = { "ADR1", "ADR3", "ADR2" };
             float[] modeAng = { -55, 0, 55 };
@@ -9948,13 +9949,15 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                 var tb = Round(p + "_FIRE_TEST", testX, 243, 10);
                 tb.DotKey = true;
                 tb.OnChange = _ => FlashTest(2.5f, p + "_FIRE", p + "_AGENT1", p + "_AGENT2");
+                // (sense simulador) SQUIB en estirar, DISCH en disparar; amb simulador, SQUIB / DISCH són els de l'avió (regla d'or, Pere 2026-12-07)
                 fire.OnChange = _ =>
                 {
+                    if (SimDriven) return;
                     SetLegend(p + "_AGENT1", fire.In ? 1f : 0f, null);
                     SetLegend(p + "_AGENT2", fire.In ? 1f : 0f, null);
                 };
-                ag1.OnChange = _ => { if (ag1.UpperLevel > 0.5f) SetLegend(ag1.Id, null, 1f); };
-                ag2.OnChange = _ => { if (ag2.UpperLevel > 0.5f) SetLegend(ag2.Id, null, 1f); };
+                ag1.OnChange = _ => { if (!SimDriven && ag1.UpperLevel > 0.5f) SetLegend(ag1.Id, null, 1f); };
+                ag2.OnChange = _ => { if (!SimDriven && ag2.UpperLevel > 0.5f) SetLegend(ag2.Id, null, 1f); };
             }
             Side("ENG1", 449.5f, "ENG 1", 363, 534.5f, 447.5f, 361);
             Side("ENG2", 808, "ENG 2", 723.5f, 894.5f, 810, 897);
@@ -9969,8 +9972,8 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             var at = Round("APU_FIRE_TEST", 675.5f, 263, 10);
             at.DotKey = true;
             at.OnChange = _ => FlashTest(2.5f, "APU_FIRE", "APU_AGENT");
-            apuFire.OnChange = _ => { SetLegend("APU_AGENT", apuFire.In ? 1f : 0f, null); };
-            apuAg.OnChange = _ => { if (apuAg.UpperLevel > 0.5f) SetLegend("APU_AGENT", null, 1f); };
+            apuFire.OnChange = _ => { if (!SimDriven) SetLegend("APU_AGENT", apuFire.In ? 1f : 0f, null); };
+            apuAg.OnChange = _ => { if (!SimDriven && apuAg.UpperLevel > 0.5f) SetLegend("APU_AGENT", null, 1f); };
             foreach (float x in new[] { 364.5f, 535.5f, 715, 894.5f }) FenixScrew(x, 160.5f);
             foreach (float x in new[] { 360.5f, 534, 723.5f, 897.5f }) FenixScrew(x, 274);
             WLn(334.5f, 281, 352, 281); WLn(367.5f, 281, 526, 281); WLn(541.5f, 281, 558, 281);

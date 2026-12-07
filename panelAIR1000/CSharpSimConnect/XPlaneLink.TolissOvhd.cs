@@ -76,6 +76,7 @@ namespace SimConnect3
             // ── ADIRS (IR 0 … 2, ADR 0 … 2; mode 0 OFF, 1 NAV, 2 ATT; llums ATA34) ──
             TlPb("ADIRS_IR1", "AirbusFBW/IRSwitchArray[0]", Lt(34, 7), Lt(34, 6)), TlPb("ADIRS_IR2", "AirbusFBW/IRSwitchArray[1]", Lt(34, 9), Lt(34, 8)),
             TlPb("ADIRS_IR3", "AirbusFBW/IRSwitchArray[2]", Lt(34, 11), Lt(34, 10)),
+            TlLight("ADIRS_ON_BAT", Lt(34, 12)),
             TlPb("ADIRS_ADR1", "AirbusFBW/ADRSwitchArray[0]", Lt(34, 1), Lt(34, 0)), TlPb("ADIRS_ADR2", "AirbusFBW/ADRSwitchArray[1]", Lt(34, 3), Lt(34, 2)),
             TlPb("ADIRS_ADR3", "AirbusFBW/ADRSwitchArray[2]", Lt(34, 5), Lt(34, 4)),
             TlPos("ADIRS_IR1_MODE", "AirbusFBW/ADIRUSwitchArray[0]", TlS3), TlPos("ADIRS_IR2_MODE", "AirbusFBW/ADIRUSwitchArray[1]", TlS3),
@@ -122,7 +123,7 @@ namespace SimConnect3
             TlPb("HYD_BLUE_ELEC_PUMP", Hyd + "[2]", Lt(29, 5), Lt(29, 4), "ckpt/elecPump/cover"),
             TlPb("HYD_YELLOW_ELEC_PUMP", Hyd + "[3]", Lt(29, 7), Lt(29, 6)),
             TlPb("HYD_PTU", Hyd + "[4]", Lt(29, 9), Lt(29, 8)),
-            TlMom("HYD_RAT_MAN_ON", "c:toliss_airbus/hydcommands/PressRATReleaseButton", cover: "ckpt/ratMan/cover"),
+            TlHeld("HYD_RAT_MAN_ON", "toliss_airbus/hydcommands/PressRATReleaseButton", cover: "ckpt/ratMan/cover", holdMs: 1000),   // (el ToLiss el vol mantingut; un toc no fa res)
             // ── FUEL (FuelOHPArray: 0 L1, 1 L2, 2 CTR L, 3 CTR R, 4 R1, 5 R2, 6 MODE SEL (1 AUTO), 7 X FEED; llums ATA28) ──
             TlPb("FUEL_L_TK_PUMP1", Fuel + "[0]", Lt(28, 1), Lt(28, 0)), TlPb("FUEL_L_TK_PUMP2", Fuel + "[1]", Lt(28, 3), Lt(28, 2)),
             TlPb("FUEL_CTR_TK_L_XFR", Fuel + "[2]", Lt(28, 5), Lt(28, 4)), TlPb("FUEL_CTR_TK_R_XFR", Fuel + "[3]", Lt(28, 7), Lt(28, 6)),
@@ -190,7 +191,9 @@ namespace SimConnect3
             // ── ENG (MAN START, DUAL COOLING; llums ATA70) ──
             TlPb("ENG_MAN_START1", "AirbusFBW/ManStartSwitchArray[0]", null, Lt(70, 0), "ckpt/engManStart1/cover"),
             TlPb("ENG_MAN_START2", "AirbusFBW/ManStartSwitchArray[1]", null, Lt(70, 1), "ckpt/engManStart2/cover"),
-            new("ENG_DUAL_COOLING", TlK.Lat, "AirbusFBW/DualCoolingSwitch", null, Lt(70, 20), null, null, null),   // (només lectura, sense ordre al ToLiss)
+            // (Pere 2026-12-07) DualCoolingSwitch és de només lectura i no segueix el polsador; el de debò és DualCoolingSwitchPosition
+            // (1 = ON, provat al ToLiss: 0 → ON apagat, 1 → ON encès; llum ATA70 [30])
+            TlPb("ENG_DUAL_COOLING", "AirbusFBW/DualCoolingSwitchPosition", null, Lt(70, 30)),
             // ── WIPER ──
             TlPos("WIPER_1", "AirbusFBW/LeftWiperSwitch", TlS3), TlPos("WIPER_2", "AirbusFBW/RightWiperSwitch", TlS3),
         };
@@ -256,7 +259,9 @@ namespace SimConnect3
         static IEnumerable<string> TlAllActions(TlOv e) =>
             TlActions(e.Down).Concat(TlActions(e.Up)).Concat((e.Acts ?? Array.Empty<string?>()).SelectMany(TlActions));
         /// <summary>Datarefs que es llegeixen (noms base, sense índex).</summary>
-        static IEnumerable<string> TolReads() => TlAllSpecs().Select(TlBase).Distinct();
+        static IEnumerable<string> TolReads() => TlAllSpecs().Select(TlBase).Append(TlBatVolts).Distinct();
+        /// <summary>Voltatge de BAT 1 / BAT 2 (pantalles ELEC_BAT1_V / ELEC_BAT2_V; amb ANN LT TEST, 88.8).</summary>
+        const string TlBatVolts = "AirbusFBW/BatVolts";
         /// <summary>Datarefs que només s'escriuen (els de les accions).</summary>
         static IEnumerable<string> TolWrites() =>
             TolOvhd.SelectMany(TlAllActions).Where(a => !TlIsCmd(a)).Select(a => TlBase(a[..a.IndexOf('=')])).Distinct();
@@ -326,6 +331,21 @@ namespace SimConnect3
                 }
                 catch (Exception ex) { TolErr(e.Id, ex); }
             }
+            // pantalles de voltatge de les bateries (com el FBW i el Fenix: buides sense corrent, 88.8 amb la prova de llums)
+            try
+            {
+                bool annTest = _values.TryGetValue("AirbusFBW/AnnunMode", out var am) && am > 1.5;
+                for (int b = 0; b < 2; b++)
+                {
+                    if (!_values.TryGetValue($"{TlBatVolts}[{b}]", out var bv)) continue;
+                    string id = b == 0 ? "ELEC_BAT1_V" : "ELEC_BAT2_V";
+                    string t = annTest ? "88.8" : bv < 0.5 ? "" : bv.ToString("0.0", CultureInfo.InvariantCulture);
+                    if (_lastDisp.TryGetValue(id, out var old) && old == t) continue;
+                    _lastDisp[id] = t;
+                    Post(() => DisplayChanged?.Invoke(id, t));
+                }
+            }
+            catch (Exception ex) { TolErr("ELEC_BAT_V", ex); }
             TolLogFlush();
             static int Nearest(double[] map, double x)
             {

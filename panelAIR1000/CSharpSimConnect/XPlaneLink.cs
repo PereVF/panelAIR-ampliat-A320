@@ -149,6 +149,11 @@ namespace SimConnect3
             [("PED_ACP2_CALL_VHF3", "PUSH")] = "AirbusFBW/ACP2/VHF3Press", [("PED_ACP2_CALL_HF1", "PUSH")] = "AirbusFBW/ACP2/HF1Press",
             [("PED_ACP2_CALL_HF2", "PUSH")] = "AirbusFBW/ACP2/HF2Press", [("PED_ACP2_CALL_INT", "PUSH")] = "AirbusFBW/ACP2/INTPress",
             [("PED_ACP2_CALL_CAB", "PUSH")] = "AirbusFBW/ACP2/CABPress", [("PED_ACP2_PA", "PUSH")] = "AirbusFBW/ACP2/PAPress",
+            // ACP3 de l'overhead (ids ACP_*; Pere 2026-12-07)
+            [("ACP_CALL_VHF1", "PUSH")] = "AirbusFBW/ACP3/VHF1Press", [("ACP_CALL_VHF2", "PUSH")] = "AirbusFBW/ACP3/VHF2Press",
+            [("ACP_CALL_VHF3", "PUSH")] = "AirbusFBW/ACP3/VHF3Press", [("ACP_CALL_HF1", "PUSH")] = "AirbusFBW/ACP3/HF1Press",
+            [("ACP_CALL_HF2", "PUSH")] = "AirbusFBW/ACP3/HF2Press", [("ACP_CALL_INT", "PUSH")] = "AirbusFBW/ACP3/INTPress",
+            [("ACP_CALL_CAB", "PUSH")] = "AirbusFBW/ACP3/CABPress", [("ACP_PA", "PUSH")] = "AirbusFBW/ACP3/PAPress",
         };
         static readonly Dictionary<(string id, string cmd), (string dataref, double value)> WriteMap = new()
         {
@@ -304,6 +309,7 @@ namespace SimConnect3
             // 0 RAD (l'app la dibuixa tombada avall). Posicions de l'app: 0 INT, 1 mig (no n'hi ha: no s'envia), 2 RAD
             ("PED_ACP1_INT_RAD", "ckpt/oh/1/intrad/anim", new[] { 1, NoPos, 0 }),
             ("PED_ACP2_INT_RAD", "ckpt/oh/2/intrad/anim", new[] { 1, NoPos, 0 }),
+            ("ACP_INT_RAD", "ckpt/oh/3/intrad/anim", new[] { 1, NoPos, 0 }),   // (ACP3 de l'overhead)
             // GCS del radar (knobs.obj: 0 … 1 = 55°): 1 AUTO (repòs), 0 OFF
             ("PED_WX_GCS", "ckpt/ped/radar/gcs/anim", null),
         };
@@ -452,7 +458,7 @@ namespace SimConnect3
             yield return XpdrStrDr;
             yield return RudTrimDr;
             foreach (var n in XpdrDiag) yield return n;
-            for (int u = 0; u < 2; u++)
+            for (int u = 0; u < 3; u++)   // (ACP3: overhead)
             {
                 yield return AcpPushDr(u);
                 yield return $"AirbusFBW/ACP{u + 1}Switch"; yield return $"AirbusFBW/ACP{u + 1}Lights";
@@ -805,7 +811,13 @@ namespace SimConnect3
             "AirbusFBW/RMP1Lights", "AirbusFBW/RMP2Lights",
             "AirbusFBW/RMP1/ActiveWindowString", "AirbusFBW/RMP1/StandbyWindowString",
             "AirbusFBW/RMP2/ActiveWindowString", "AirbusFBW/RMP2/StandbyWindowString",
+            // RMP3 de l'overhead (ids RMP_*; Pere 2026-12-07)
+            "AirbusFBW/RMP3Switch", "ckpt/radio/3/radioNavCover", "AirbusFBW/RMP3Lights",
+            "AirbusFBW/RMP3/ActiveWindowString", "AirbusFBW/RMP3/StandbyWindowString",
         };
+        /// <summary>Prefix dels ids de l'app per a cada RMP / ACP: 1 i 2 al pedestal, 3 a l'overhead (RMP_*, ACP_*).</summary>
+        static string RmpP(int u) => u == 3 ? "RMP_" : $"PED_RMP{u}_";
+        static string AcpP(int u) => u == 3 ? "ACP_" : $"PED_ACP{u}_";
         /// <summary>Llums en intensitat (RMP, ACP): per sobre d'això, encès (apagat = 0; encès, de 0,1 a 1 segons la brillantor).</summary>
         const double LitMin = 0.02;
         static readonly string[] RmpLightKeys = { "", "VHF1", "VHF2", "VHF3", "HF1", "HF2", "AM", "VOR", "ILS", "MLS", "ADF", "BFO", "SEL", "NAV" };
@@ -813,13 +825,14 @@ namespace SimConnect3
         static Dictionary<string, string> BuildRmpCmdMap()
         {
             var m = new Dictionary<string, string>();
-            for (int u = 1; u <= 2; u++)
+            for (int u = 1; u <= 3; u++)
             {
-                string p = $"PED_RMP{u}_", s = u == 1 ? "Capt" : "Co";
+                // (RMP3: VHF1RMP3 … AMRMP3 i RMP3Swap, noms diferents dels de l'RMP1 / 2)
+                string p = RmpP(u), s = u == 1 ? "Capt" : u == 2 ? "Co" : "RMP3";
                 foreach (var k in new[] { "VHF1", "VHF2", "VHF3", "HF1", "HF2", "AM" }) m[p + k + "|PUSH"] = $"AirbusFBW/{k}{s}";
                 m[p + "NAV|PUSH"] = $"AirbusFBW/RMP{u}/BackupNavPress";
                 foreach (var k in new[] { "VOR", "ILS", "ADF", "BFO" }) m[p + k + "|PUSH"] = $"AirbusFBW/RMP{u}/BackupNav{k}Press";
-                m[p + "XFER|PUSH"] = $"AirbusFBW/RMPSwap{s}";
+                m[p + "XFER|PUSH"] = u == 3 ? "AirbusFBW/RMP3Swap" : $"AirbusFBW/RMPSwap{s}";
                 m[p + "TUNING_KNOB|INC"] = $"AirbusFBW/RMP{u}FreqUpLrg"; m[p + "TUNING_KNOB|DEC"] = $"AirbusFBW/RMP{u}FreqDownLrg";
                 m[p + "TUNING_KNOB|INC_FINE"] = $"AirbusFBW/RMP{u}FreqUpSml"; m[p + "TUNING_KNOB|DEC_FINE"] = $"AirbusFBW/RMP{u}FreqDownSml";
             }
@@ -833,9 +846,9 @@ namespace SimConnect3
         bool HandleRmp(string name, JsonElement v)
         {
             if (!name.StartsWith("AirbusFBW/RMP")) return false;
-            int u = name.Length > 13 && (name[13] == '1' || name[13] == '2') ? name[13] - '0' : 0;
+            int u = name.Length > 13 && name[13] is '1' or '2' or '3' ? name[13] - '0' : 0;
             if (u == 0) return false;
-            string p = $"PED_RMP{u}_";
+            string p = RmpP(u);
             if (name.EndsWith("WindowString"))
             {
                 if (v.ValueKind != JsonValueKind.String) return true;
@@ -867,9 +880,9 @@ namespace SimConnect3
 
         void PublishRmp()
         {
-            for (int u = 1; u <= 2; u++)
+            for (int u = 1; u <= 3; u++)
             {
-                string p = $"PED_RMP{u}_";
+                string p = RmpP(u);
                 foreach (var (dr, id, val) in new[] { ($"AirbusFBW/RMP{u}Switch", p + "ON_OFF", 0), ($"ckpt/radio/{u}/radioNavCover", p + "NAV_GUARD", 1) })
                 {
                     if (!_values.TryGetValue(dr, out var x)) continue;
@@ -884,9 +897,9 @@ namespace SimConnect3
         /// <summary>Ordre de l'RMP cap al ToLiss. Retorna true si l'ha gestionada.</summary>
         bool SendRmp(string id, string cmd)
         {
-            int u = id.Length > 7 ? id[7] - '0' : 0;
-            if (u != 1 && u != 2) return false;
-            string p = $"PED_RMP{u}_";
+            int u = id.StartsWith("RMP_") ? 3 : id.Length > 7 ? id[7] - '0' : 0;
+            if (u is < 1 or > 3) return false;
+            string p = RmpP(u);
             void SetDr(string dr, double val)
             {
                 if (_drIds.TryGetValue(dr, out var did))
@@ -1113,7 +1126,7 @@ namespace SimConnect3
             if (!A320Loaded || _ws == null) return;
             if (TrySendTol(id, cmd)) return;   // overhead nou (XPlaneLink.TolissOvhd.cs)
             // RMP abans que res (el bloc general de "POS:n" acaba sempre amb return i l'interruptor ON/OFF no hi arribava)
-            if (id.StartsWith("PED_RMP") && SendRmp(id, cmd)) return;
+            if ((id.StartsWith("PED_RMP") || id.StartsWith("RMP_")) && SendRmp(id, cmd)) return;
             if (SendAcp(id, cmd)) return;
             // RUD TRIM: mentre és a L / R es manté l'ordre activa (com el pom de la VC, que la segueix); al mig, es deixa anar,
             // però com a mínim RudTapMs després de prémer (un toc = 0,1°)
@@ -1336,7 +1349,7 @@ namespace SimConnect3
                 }
                 // llum de les tecles de transmissió: ACP{n}Lights[i] = 1 a la tecla triada (vist al registre: 0 VHF1, 1 VHF2,
                 // 2 VHF3, 3 HF1, 4 HF2, 5 INT, 6 CAB; la PA encara no se sap)
-                for (int u = 0; u < 2; u++)
+                for (int u = 0; u < 3; u++)
                     if (name == $"AirbusFBW/ACP{u + 1}Lights" && v.ValueKind == JsonValueKind.Array)
                     {
                         // (18: la PA, s'encén amb PAPress i el ToLiss la dibuixa damunt del RESET; VOICE, RESET i PA són inoperatives al ToLiss i a l'app no es mostren, Pere 2026-12-04)
@@ -1344,7 +1357,7 @@ namespace SimConnect3
                         foreach (var (i, key) in keys)
                         {
                             if (i >= v.GetArrayLength() || v[i].ValueKind != JsonValueKind.Number) continue;
-                            string lid = $"PED_ACP{u + 1}_{key}"; bool on = v[i].GetDouble() > LitMin;   // (intensitat: com a l'RMP)
+                            string lid = AcpP(u + 1) + key; bool on = v[i].GetDouble() > LitMin;   // (intensitat: com a l'RMP)
                             bool same;
                             lock (_values) { same = _lastLights.TryGetValue(lid, out var was) && was == on; if (!same) _lastLights[lid] = on; }
                             if (!same) Post(() => LightChanged?.Invoke(lid, on));
@@ -1358,14 +1371,14 @@ namespace SimConnect3
                 lock (_values) { same = _lastPos.TryGetValue(pid, out var was) && was == val; if (!same) _lastPos[pid] = val; }
                 if (!same) Post(() => PositionChanged?.Invoke(pid, val));
             }
-            for (int u = 0; u < 2; u++)
+            for (int u = 0; u < 3; u++)
             {
                 if (name == AcpPushDr(u))
                 {
                     if (v.ValueKind != JsonValueKind.Array) return true;
                     foreach (var (app, _, ix) in AcpKnobs)
                         if (v.GetArrayLength() > ix && v[ix].ValueKind == JsonValueKind.Number)
-                            Pub($"PED_ACP{u + 1}_VOL_{app}", v[ix].GetDouble() > 0.5 ? 1 : 0);
+                            Pub($"{AcpP(u + 1)}VOL_{app}", v[ix].GetDouble() > 0.5 ? 1 : 0);
                     return true;
                 }
                 foreach (var (app, tl, _) in AcpKnobs)
@@ -1373,7 +1386,7 @@ namespace SimConnect3
                     {
                         if (v.ValueKind == JsonValueKind.Array) { if (v.GetArrayLength() == 0) return true; v = v[0]; }
                         if (v.ValueKind == JsonValueKind.Number)
-                            Pub($"PED_ACP{u + 1}_VOL_{app}#VOL", (int)Math.Round(Math.Clamp(v.GetDouble() / AcpVolMax, 0, 1) * panelAIR1000.OhAcpVol.Steps));
+                            Pub($"{AcpP(u + 1)}VOL_{app}#VOL", (int)Math.Round(Math.Clamp(v.GetDouble() / AcpVolMax, 0, 1) * panelAIR1000.OhAcpVol.Steps));
                         return true;
                     }
             }
@@ -1383,9 +1396,14 @@ namespace SimConnect3
         /// <summary>Ordre d'un rotatiu de l'ACP cap al ToLiss ("ON" / "OFF", "VOL:n"). true si l'ha gestionada.</summary>
         bool SendAcp(string id, string cmd)
         {
-            if (!id.StartsWith("PED_ACP") || id.Length < 13 || !id[8..].StartsWith("_VOL_")) return false;
-            int u = id[7] == '1' ? 0 : 1;
-            string app = id[13..];
+            int u; string app;
+            if (id.StartsWith("ACP_VOL_")) { u = 2; app = id[8..]; }   // (ACP3 de l'overhead)
+            else
+            {
+                if (!id.StartsWith("PED_ACP") || id.Length < 13 || !id[8..].StartsWith("_VOL_")) return false;
+                u = id[7] == '1' ? 0 : 1;
+                app = id[13..];
+            }
             foreach (var (a, tl, ix) in AcpKnobs)
                 if (a == app)
                 {
