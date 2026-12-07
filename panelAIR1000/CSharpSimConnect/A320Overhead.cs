@@ -8298,9 +8298,14 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
         internal static readonly HashSet<string> FbwShortPress = new(), FbwSimGuards = new();
         /// <summary>(ToLiss, 2026-12-06) el mateix per al ToLiss, tapes que el ToLiss confirma, botons rodons mantinguts i polsadors només llum (ho omple XPlaneLink).</summary>
         internal static readonly HashSet<string> TolShortPress = new(), TolSimGuards = new(), TolHold = new(), TolLightOnly = new();
-        internal bool ShortPress(string id) => (OvhdSim == 0 && FenixShortPress.Contains(id)) || (OvhdSim == 1 && FbwShortPress.Contains(id)) || (OvhdSim == 2 && TolShortPress.Contains(id));
+        /// <summary>(FlightFactor A320, 2026-12-07) el mateix per al FF (ho omple XPlaneLink.Ff.cs).</summary>
+        internal static readonly HashSet<string> FfShortPress = new(), FfSimGuards = new(), FfHold = new(), FfLightOnly = new();
+        internal bool ShortPress(string id) => (OvhdSim == 0 && FenixShortPress.Contains(id)) || (OvhdSim == 1 && FbwShortPress.Contains(id)) || (OvhdSim == 2 && TolShortPress.Contains(id))
+                                               || (OvhdSim == 3 && FfShortPress.Contains(id));
         static bool FbwOv => FenixOvhd && OvhdSim == 1;
-        static bool TolOv => FenixOvhd && OvhdSim == 2;
+        /// <summary>Overhead del ToLiss (2) i del FlightFactor (3, el mateix que el del ToLiss sense FWD ISOL VALVE, pom FWD ni DUAL COOLING).</summary>
+        static bool TolOv => FenixOvhd && (OvhdSim == 2 || OvhdSim == 3);
+        static bool FfOv => FenixOvhd && OvhdSim == 3;
         static bool FenixOnly => FenixOvhd && OvhdSim == 0;
         /// <summary>(Proposta Fenix) motor IAE: el mòdul ENG porta també N1 MODE 1 i 2 (captura del Pere, 2026-12-05).</summary>
         internal static bool OvhdIae;
@@ -8367,7 +8372,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
         /// </summary>
         public static bool SetOvhdVariant(int sim, bool iae, bool pwg)
         {
-            sim = Math.Clamp(sim, 0, 2);
+            sim = Math.Clamp(sim, 0, 3);
             if (FenixOvhd && OvhdSim == sim && OvhdIae == iae && OvhdPwg == pwg) return false;
             FenixOvhd = true; OvhdSim = sim; OvhdIae = iae; OvhdPwg = pwg;
             return true;
@@ -8465,13 +8470,14 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                         { sgn.MakeMomentary(); sgn.NoTap = true; }
                         continue;
                     }
-                    if (OvhdSim == 2)
+                    if (OvhdSim is 2 or 3)
                     {
-                        // (ToLiss, 2026-12-06) el mateix que el FBW amb les llistes del ToLiss (XPlaneLink.TolissOvhd.cs)
-                        if (e is OhRoundButton trb && TolHold.Contains(trb.Id)) trb.Hold = true;
-                        if (e is OhGuard { Inner: OhRoundButton tgr } && TolHold.Contains(tgr.Id)) tgr.Hold = true;   // (també els de dins d'una tapa)
-                        if (e is OhGuard tg && TolSimGuards.Contains(tg.Inner.Id)) { tg.SimConfirmed = true; if (tg.Inner is OhFireButton tf) tf.SimConfirmed = true; }
-                        if (e is OhPushButton tpb && TolLightOnly.Contains(tpb.Id)) { tpb.MakeMomentary(); tpb.NoTap = true; }
+                        // (ToLiss, 2026-12-06) el mateix que el FBW amb les llistes del ToLiss (XPlaneLink.TolissOvhd.cs); FF (3) amb les seves
+                        var hold = OvhdSim == 3 ? FfHold : TolHold; var sgd = OvhdSim == 3 ? FfSimGuards : TolSimGuards; var lo = OvhdSim == 3 ? FfLightOnly : TolLightOnly;
+                        if (e is OhRoundButton trb && hold.Contains(trb.Id)) trb.Hold = true;
+                        if (e is OhGuard { Inner: OhRoundButton tgr } && hold.Contains(tgr.Id)) tgr.Hold = true;   // (també els de dins d'una tapa)
+                        if (e is OhGuard tg && sgd.Contains(tg.Inner.Id)) { tg.SimConfirmed = true; if (tg.Inner is OhFireButton tf) tf.SimConfirmed = true; }
+                        if (e is OhPushButton tpb && lo.Contains(tpb.Id)) { tpb.MakeMomentary(); tpb.NoTap = true; }
                         if (e is OhToggle { Id: "PRESS_MAN_VS_CTL" } tvs) tvs.SpringHold = true;   // (HOLD:n / RELEASE: CabVSUp / CabVSDown mantinguts)
                         if (e is OhGuard tcg) tcg.TallClose = true;   // (Pere 2026-12-07: zona per tancar la tapa 3 vegades més alta, només cap amunt)
                         continue;
@@ -10305,11 +10311,14 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                                   new PointF[] { new(952.9f, 656), new(1219.1f, 656), new(1219.1f, 1078), new(952.9f, 1228) }, true, 1.5f, 2.5f));
             // CARGO (sense títol)
             WLn(1075, 676, 1075, 826);
-            L("FWD ISOL VALVE", 1005, 680, 5.5f);
-            PB("CARGO_FWD_ISOL_VALVE", 1005, 687, "FAULT", "OFF");
-            L("FWD", 1005, 748, 6.5f);
-            TempKnob("CARGO_TEMP_1", 1005, 781);
-            L("COLD", 977, 811, 5.5f); L("HOT", 1035, 811, 5.5f);
+            if (!FfOv)   // (Pere 2026-12-07: el FF no té FWD ISOL VALVE ni el pom FWD)
+            {
+                L("FWD ISOL VALVE", 1005, 680, 5.5f);
+                PB("CARGO_FWD_ISOL_VALVE", 1005, 687, "FAULT", "OFF");
+                L("FWD", 1005, 748, 6.5f);
+                TempKnob("CARGO_TEMP_1", 1005, 781);
+                L("COLD", 977, 811, 5.5f); L("HOT", 1035, 811, 5.5f);
+            }
             L("HOT AIR", 1112, 680, 5.5f);
             PB("CARGO_HOT_AIR", 1112, 687, "FAULT", "OFF");
             L("AFT ISOL VALVE", 1180, 680, 5f);

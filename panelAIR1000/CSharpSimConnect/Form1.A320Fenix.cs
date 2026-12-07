@@ -38,13 +38,14 @@ namespace SimConnect3
             if (textBox21 == null) return;
             bool tl = _xp != null && _xp.A320Loaded, xp = _xp != null && _xp.XpRunning;
             string st; Color col; string ac;
-            if (tl) { st = "X-Plane 12"; col = Color.DodgerBlue; ac = "ToLiss A320neo"; }
+            if (tl) { st = "X-Plane 12"; col = Color.DodgerBlue; ac = _xp!.IsFf ? "FlightFactor A320" : "ToLiss A320neo"; }
             else if (_msfsConnected) { st = _msfsStatus; col = Color.DodgerBlue; ac = _currentAircraftTitle.Length > 0 ? _currentAircraftTitle : "—"; }
             else if (xp) { st = "X-Plane 12"; col = Color.DodgerBlue; ac = "—"; }
             else { st = "waiting"; col = Color.Orange; ac = "—"; }
             if (textBox21.Text != st) textBox21.Text = st;
             if (textBox21.ForeColor != col) textBox21.ForeColor = col;
-            string v = tl ? "ToLiss A320neo · " + (_xpPwg ? "P&W" : "CFM LEAP")
+            string v = tl && _xp!.IsFf ? "FlightFactor A320 · CFM"
+                     : tl ? "ToLiss A320neo · " + (_xpPwg ? "P&W" : "CFM LEAP")
                      : _msfsConnected && IsA320Fenix() ? "Fenix A320 · " + (_currentAircraftTitle.IndexOf("IAE", StringComparison.OrdinalIgnoreCase) >= 0 ? "IAE" : "CFM")
                      : _msfsConnected && IsA320FBW() ? "FBW A32NX · CFM LEAP" : "—";
             if (v != "—") ac = v;   // (amb un A320, el tipus i el motor en lloc del títol)
@@ -63,7 +64,8 @@ namespace SimConnect3
         {
             RefreshFsConn();
             int sim; bool iae = false, pwg = false;
-            if (_xp != null && _xp.A320Loaded) { sim = 2; pwg = _xpPwg; }
+            if (_xp != null && _xp.A320Loaded && _xp.IsFf) sim = 3;   // (FlightFactor: com el ToLiss, sense DUAL COOLING ni FWD ISOL VALVE)
+            else if (_xp != null && _xp.A320Loaded) { sim = 2; pwg = _xpPwg; }
             else if (IsA320Fenix()) { sim = 0; iae = _currentAircraftTitle.IndexOf("IAE", StringComparison.OrdinalIgnoreCase) >= 0; }
             else if (IsA320FBW()) sim = 1;
             else if (panelAIR1000.A320OverheadControl.FenixOvhd) return;

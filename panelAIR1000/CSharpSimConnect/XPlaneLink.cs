@@ -501,6 +501,7 @@ namespace SimConnect3
         {
             if (_cts != null) return;
             InitTolissOvhd();   // (llistes de l'overhead nou del ToLiss, abans que es faci l'overhead)
+            InitFfOvhd();       // (i les del FlightFactor)
             _ui = SynchronizationContext.Current;
             _cts = new CancellationTokenSource();
             var ct = _cts.Token;
@@ -524,8 +525,8 @@ namespace SimConnect3
                 {
                     var probe = await LookupId("datarefs", ToLissProbe, ct);
                     SetRunning(true);   // (X-Plane respon, hi hagi o no un ToLiss)
-                    if (probe is long)
-                        await SessionAsync(ct);
+                    if (probe is long) { IsFf = false; await SessionAsync(ct); }
+                    else if (await LookupId("datarefs", FfProbe, ct) is long) { IsFf = true; await FfSessionAsync(ct); }   // (FlightFactor A320, XPlaneLink.Ff.cs)
                 }
                 catch { SetRunning(false); /* X-Plane no respon o s'ha tancat: es torna a provar */ }
                 SetLoaded(false);
@@ -593,12 +594,12 @@ namespace SimConnect3
         }
 
         /// <summary>Acaba quan el ToLiss deixa d'estar carregat (comprovació cada 5 s).</summary>
-        async Task WatchAircraftAsync(CancellationToken ct)
+        async Task WatchAircraftAsync(CancellationToken ct, string probe = ToLissProbe)
         {
             while (!ct.IsCancellationRequested)
             {
                 try { await Task.Delay(5000, ct); } catch { return; }
-                try { if (await LookupId("datarefs", ToLissProbe, ct) is not long) return; }
+                try { if (await LookupId("datarefs", probe, ct) is not long) return; }
                 catch (OperationCanceledException) { return; }
                 catch { return; }
             }
@@ -1124,6 +1125,7 @@ namespace SimConnect3
         public void SendCommand(string id, string cmd)
         {
             if (!A320Loaded || _ws == null) return;
+            if (IsFf) { SendFf(id, cmd); return; }   // FlightFactor A320 (XPlaneLink.Ff.cs)
             if (TrySendTol(id, cmd)) return;   // overhead nou (XPlaneLink.TolissOvhd.cs)
             // RMP abans que res (el bloc general de "POS:n" acaba sempre amb return i l'interruptor ON/OFF no hi arribava)
             if ((id.StartsWith("PED_RMP") || id.StartsWith("RMP_")) && SendRmp(id, cmd)) return;
@@ -1451,6 +1453,7 @@ namespace SimConnect3
         public void SendCommandAndWait(string id, string cmd, int ms = 1000)
         {
             if (!A320Loaded || _ws == null) return;
+            if (IsFf) { SendFf(id, cmd); return; }
             if (!CommandMap.TryGetValue((id, cmd), out var c) || !_cmdIds.TryGetValue(c, out var cid)) return;
             try { SendAsync(new { req_id = NextReq(), type = "command_set_is_active", @params = new { commands = new[] { new { id = cid, is_active = true, duration = 0.0 } } } }).Wait(ms); }
             catch { }

@@ -5402,7 +5402,8 @@ namespace SimConnect3
             // tapa de l'EMER CANC: només el ToLiss en té
             _xp.A320Changed += on => _a320Overhead?.SetKeyHidden("PED_ECP_EMERCANC_GUARD", !on);
             // rotatius de volum de l'ACP: al ToLiss van de 47 a 32 minuts (FBW / Fenix: de 37 a 22)
-            _xp.A320Changed += on => { if (on) _a320Overhead?.SetAcpKnobRange(-78f, 192f); else _a320Overhead?.SetAcpKnobRange(-135f, 135f); panelAIR1000.OhAcpIntRad.TwoPos = on; panelAIR1000.OhAcpKey.InopVoiceResetPa = on; _a320Overhead?.SetAtcToliss(on); };
+            // (FlightFactor: ACP i XPDR / TCAS com el FBW / Fenix; només el ToLiss té els seus)
+            _xp.A320Changed += on => { bool tl = on && !_xp.IsFf; if (tl) _a320Overhead?.SetAcpKnobRange(-78f, 192f); else _a320Overhead?.SetAcpKnobRange(-135f, 135f); panelAIR1000.OhAcpIntRad.TwoPos = tl; panelAIR1000.OhAcpKey.InopVoiceResetPa = tl; _a320Overhead?.SetAtcToliss(tl); };
             _xp.A320Changed += on => { if (on) { _a320Overhead?.SetKeyHidden("PED_RMP1_LOAD", true); _a320Overhead?.SetKeyHidden("PED_RMP2_LOAD", true); foreach (var rp in new[] { "PED_RMP1", "PED_RMP2" }) { _a320Overhead?.SetKeyLabel(rp + "_ADF", "ADF"); _a320Overhead?.SetKeyLabel(rp + "_BFO", "BFO"); _a320Overhead?.SetKeyLabel(rp + "_ILS", "ILS"); _a320Overhead?.SetKeyLabel(rp + "_MLS", "MLS"); } } };   // (ILS / MLS: rètols del ToLiss, Pere 2026-12-04)
             _xp.BrakesChanged += (a, l, r) => { _xpBrakes = (a, l, r); _a320Overhead?.SetBrakeGauge(a, l, r); };
             // pantalles de les MCDU del pedestal (text dels datarefs del ToLiss)
@@ -6090,6 +6091,21 @@ namespace SimConnect3
             (2, "ToLiss Upper ECAM", "XP_POPUP_EWD"),
             (3, "ToLiss Lower ECAM", "XP_POPUP_SD"),
         };
+        /// <summary>
+        /// FlightFactor A320: pop-out d'X-Plane de cada pantalla (clic a la pantalla del cockpit → finestra; botó de
+        /// pop-out → finestra de Windows; el FF ho recorda a data/panels.dat). Títols comprovats. Sense ordre per obrir-les.
+        /// (El mètode output.cfg del FF fa finestres negres amb X-Plane 12 / Vulkan.)
+        /// </summary>
+        private static readonly (int glass, string? title, string cmd)[] FfScreens =
+        {
+            (0, "display unit 1", ""),
+            (1, "display unit 2", ""),
+            (2, "display unit 3", ""),
+            (3, "display unit 4", ""),
+        };
+        private const string FfIsisTitle = "isis";
+        /// <summary>Lloc de la pantalla de l'ISIS dins la finestra "isis" del FF (que porta el marc): fraccions mesurades.</summary>
+        private const double FfIsisL = 0.1564, FfIsisT = 0.1564, FfIsisW = 0.710, FfIsisH = 0.697, FfIsisOver = 0.03;
         private readonly bool[] _xpScreenAsked = new bool[4];
         /// <summary>Finestra pop-out de l'ISIS del ToLiss (comprovat) i quant creix per cada costat (fracció del forat).</summary>
         private const string XpIsisTitle = "ToLiss ISI";
@@ -6134,23 +6150,40 @@ namespace SimConnect3
             PlaceMsfsScreens();   // MSFS + FlyByWire (no fa res si no és el cas)
             if (_xp == null || !_xp.A320Loaded || !_a320Active || _a320Overhead == null || !_a320Overhead.Visible) { _xpSettle.Title = null; return; }
             if (DateTime.UtcNow < _fxPauseUntil) return;   // s'està prement / animant la palanca del tren
+            bool ff = _xp.IsFf;   // FlightFactor: altres títols, l'ISIS amb el marc i cap ordre per obrir les pantalles
+            var screens = ff ? FfScreens : XpScreens;
+            string isisTitle = ff ? FfIsisTitle : XpIsisTitle;
             var xpWins = new Dictionary<string, IntPtr>();
-            foreach (var (_, title, _) in XpScreens) if (title != null) xpWins[title] = XPlaneWindows.Find(title);
-            xpWins[XpIsisTitle] = XPlaneWindows.Find(XpIsisTitle);
-            if (SettleSkip(_xpSettle, xpWins.Values, "ToLiss")) return;
+            foreach (var (_, title, _) in screens) if (title != null) xpWins[title] = XPlaneWindows.Find(title);
+            xpWins[isisTitle] = XPlaneWindows.Find(isisTitle);
+            if (SettleSkip(_xpSettle, xpWins.Values, ff ? "FF" : "ToLiss")) return;
             // ISIS (opcional, no compta a l'avís): al forat 4, una mica més gran que el forat perquè el marc gris de la
             // finestra quedi amagat darrere del bisell de l'app
             try
             {
-                if (xpWins[XpIsisTitle] is var ih && ih != IntPtr.Zero && SimWindowRect(4) is Rectangle ir)
+                if (xpWins[isisTitle] is var ih && ih != IntPtr.Zero && _a320Overhead?.GlassScreenRect(4) is Rectangle hr)
                 {
-                    ir.Inflate((int)Math.Round(ir.Width * XpIsisInflate), (int)Math.Round(ir.Height * XpIsisInflate));
+                    Rectangle ir;
+                    if (ff)
+                    {
+                        // la pantalla de l'ISIS del FF (dins el seu marc) cobreix el forat i en sobresurt una mica
+                        double sw = hr.Width * (1 + 2 * FfIsisOver), sh = hr.Height * (1 + 2 * FfIsisOver);
+                        double ww = sw / FfIsisW, wh = sh / FfIsisH;
+                        double sx = hr.X - hr.Width * FfIsisOver, sy = hr.Y - hr.Height * FfIsisOver;
+                        ir = new Rectangle((int)Math.Round(sx - FfIsisL * ww), (int)Math.Round(sy - FfIsisT * wh),
+                                           (int)Math.Round(ww), (int)Math.Round(wh));
+                    }
+                    else
+                    {
+                        ir = PopoutRect(hr, 0);
+                        ir.Inflate((int)Math.Round(ir.Width * XpIsisInflate), (int)Math.Round(ir.Height * XpIsisInflate));
+                    }
                     XPlaneWindows.Place(ih, ir, this.Handle);
                 }
             }
             catch { }
             int missing = 0;
-            foreach (var (glass, title, cmd) in XpScreens)
+            foreach (var (glass, title, cmd) in screens)
             {
                 if (title == null) continue;
                 try
@@ -6159,6 +6192,8 @@ namespace SimConnect3
                     if (h == IntPtr.Zero)
                     {
                         missing++;
+                        // FF: no hi ha cap ordre per obrir-les; l'avís (3 s) explica com fer-ne el pop-out
+                        if (ff) { if (_xpAskedAt == DateTime.MinValue) _xpAskedAt = DateTime.UtcNow; continue; }
                         // la demana un sol cop per sessió del ToLiss (l'ordre obre / tanca: no es repeteix)
                         if (!_xpScreenAsked[glass])
                         {
@@ -6168,11 +6203,12 @@ namespace SimConnect3
                         continue;
                     }
                     _xpScreenAsked[glass] = true;
-                    if (SimWindowRect(glass) is Rectangle wr) XPlaneWindows.Place(h, wr, this.Handle);
+                    // FF: la imatge arriba fins a la vora (sense marge com el ToLiss): finestra = forat exacte
+                    if ((ff ? _a320Overhead?.GlassScreenRect(glass) : SimWindowRect(glass)) is Rectangle wr) XPlaneWindows.Place(h, wr, this.Handle);
                 }
                 catch { }
             }
-            UpdatePopoutMessage(missing, XpScreens.Length, _xpAskedAt, ref _xpPopoutMsgShown, XpPopoutText);
+            UpdatePopoutMessage(missing, screens.Length, _xpAskedAt, ref _xpPopoutMsgShown, ff ? FfPopoutText : XpPopoutText);
             SettleUpdate(_xpSettle, xpWins.Values, missing == 0);
         }
 
@@ -6245,6 +6281,7 @@ namespace SimConnect3
         /// <summary>Ordre de les pantalles al missatge de pop-out (igual als 3 avions), una per línia.</summary>
         private const string PopoutOrderList = "\n1. **PFD**\n2. **MFD**\n3. **Upper ECAM**\n4. **Lower ECAM**\n5. **STBY**\n";
         private const string XpPopoutText = "In X-Plane, click this icon on each ToLiss display, one at a time, in this order:" + PopoutOrderList + "panelAIR will place them in the panel.";
+        private const string FfPopoutText = "In X-Plane, click each FlightFactor display in the cockpit and then this icon on its window, one at a time, in this order:" + PopoutOrderList + "panelAIR will place them in the panel. The A320 remembers them.";
         private const string MsfsPopoutText = "In Microsoft Flight Simulator, hold down the **ALT** key on the right side of your keyboard and click the A320 displays one at a time, in this order:" + PopoutOrderList + "panelAIR will place them in the panel.";
 
         private void PlaceMsfsScreens()
@@ -6369,7 +6406,7 @@ namespace SimConnect3
 
         private void ShowPopoutMessage(string text)
         {
-            bool xplane = text == XpPopoutText;   // la icona de pop-out només té sentit a X-Plane
+            bool xplane = text == XpPopoutText || text == FfPopoutText;   // la icona de pop-out només té sentit a X-Plane
             var form = new Form
             {
                 AutoScaleMode = AutoScaleMode.None,
@@ -6449,7 +6486,7 @@ namespace SimConnect3
                     var h = XPlaneWindows.Find(title, MsfsProcesses);
                     if (h != IntPtr.Zero) XPlaneWindows.Close(h);
                 }
-            if (_xp == null || !_xp.A320Loaded) return;
+            if (_xp == null || !_xp.A320Loaded || _xp.IsFf) return;   // (FF: sense ordre per tancar-les; queden on són)
             foreach (var (_, title, cmd) in XpScreens)
                 if (title != null && XPlaneWindows.Find(title) != IntPtr.Zero) _xp.SendCommandAndWait(cmd, "PUSH");
         }
@@ -6608,10 +6645,11 @@ namespace SimConnect3
                     {
                         _a320Overhead.SimDriven = true;
                         _a320Overhead.SetKeyHidden("PED_ECP_EMERCANC_GUARD", false);   // (tapa de l'EMER CANC: només ToLiss)
-                        _a320Overhead.SetAcpKnobRange(-78f, 192f);                     // (rotatius de l'ACP del ToLiss)
-                        panelAIR1000.OhAcpIntRad.TwoPos = true;                                     // (INT / RAD del ToLiss: 2 posicions)
-                        panelAIR1000.OhAcpKey.InopVoiceResetPa = true;                 // (VOICE, RESET, PA: inoperatives al ToLiss)
-                        _a320Overhead.SetAtcToliss(true);                              // (XPDR / TCAS del ToLiss)
+                        bool xtl = !_xp.IsFf;                                          // (FlightFactor: com el FBW / Fenix)
+                        _a320Overhead.SetAcpKnobRange(xtl ? -78f : -135f, xtl ? 192f : 135f);   // (rotatius de l'ACP del ToLiss)
+                        panelAIR1000.OhAcpIntRad.TwoPos = xtl;                         // (INT / RAD del ToLiss: 2 posicions)
+                        panelAIR1000.OhAcpKey.InopVoiceResetPa = xtl;                  // (VOICE, RESET, PA: inoperatives al ToLiss)
+                        _a320Overhead.SetAtcToliss(xtl);                               // (XPDR / TCAS del ToLiss)
                         foreach (var kv in _xpLights) _a320Overhead.SetLight(kv.Key, kv.Value);
                         foreach (var kv in _xpPos) _a320Overhead.SetPosition(kv.Key, kv.Value);
                         if (_xpThr is var (tl, tr)) _a320Overhead.SetThrottle(tl, tr);

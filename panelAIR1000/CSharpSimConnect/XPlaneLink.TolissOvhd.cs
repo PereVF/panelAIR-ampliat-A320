@@ -312,25 +312,7 @@ namespace SimConnect3
         /// <summary>Llegendes, polsadors, selectors i tapes (dins el lock de _values).</summary>
         void PublishTol()
         {
-            foreach (var e in TolOvhd)
-            {
-                try
-                {
-                    if (e.U != null) PubLegend(e.Id, true, TlEval(e.U));
-                    if (e.L != null) PubLegend(e.Id, false, TlEval(e.L));
-                    switch (e.K)
-                    {
-                        case TlK.Lat:
-                            if (TlSpecs(e.In).All(_values.ContainsKey)) PubPos(e.Id, TlEval(e.In!) ? 1 : 0);
-                            break;
-                        case TlK.Pos:
-                            if (_values.TryGetValue(e.Dr!, out var pv)) PubPos(e.Id, Nearest(e.Map!, pv));
-                            break;
-                    }
-                    if (e.Cover != null && _values.TryGetValue(e.Cover, out var cv)) PubPos(e.Id + "_GUARD", cv > 0.5 ? 1 : 0);
-                }
-                catch (Exception ex) { TolErr(e.Id, ex); }
-            }
+            PublishTl(TolOvhd, false);
             // pantalles de voltatge de les bateries (com el FBW i el Fenix: buides sense corrent, 88.8 amb la prova de llums)
             try
             {
@@ -347,6 +329,34 @@ namespace SimConnect3
             }
             catch (Exception ex) { TolErr("ELEC_BAT_V", ex); }
             TolLogFlush();
+        }
+
+        /// <summary>
+        /// Llegendes, polsadors, selectors i tapes d'una taula (ToLiss o FF). annTest: amb la prova de llums no es mouen els
+        /// polsadors que treuen l'estat d'un llum (FF: ADR, Y ELEC PUMP...).
+        /// </summary>
+        void PublishTl(TlOv[] table, bool annTest)
+        {
+            foreach (var e in table)
+            {
+                try
+                {
+                    if (e.U != null) PubLegend(e.Id, true, TlEval(e.U));
+                    if (e.L != null) PubLegend(e.Id, false, TlEval(e.L));
+                    switch (e.K)
+                    {
+                        case TlK.Lat:
+                            if (annTest && e.In!.Contains("/Intensity")) break;
+                            if (TlSpecs(e.In).All(_values.ContainsKey)) PubPos(e.Id, TlEval(e.In!) ? 1 : 0);
+                            break;
+                        case TlK.Pos:
+                            if (_values.TryGetValue(e.Dr!, out var pv)) PubPos(e.Id, Nearest(e.Map!, pv));
+                            break;
+                    }
+                    if (e.Cover != null && _values.TryGetValue(e.Cover, out var cv)) PubPos(e.Id + "_GUARD", cv > 0.5 ? 1 : 0);
+                }
+                catch (Exception ex) { TolErr(e.Id, ex); }
+            }
             static int Nearest(double[] map, double x)
             {
                 int best = 0;
@@ -375,23 +385,31 @@ namespace SimConnect3
 
         // ── ordres ──
         /// <summary>Ordre de l'overhead nou cap al ToLiss. true si l'element és de l'overhead del ToLiss.</summary>
-        bool TrySendTol(string id, string cmd)
+        bool TrySendTol(string id, string cmd) => TrySendTl(TolById, id, cmd, true);
+
+        /// <summary>Ordre cap a un element d'una taula (ToLiss o FF). true si l'element és de la taula.</summary>
+        bool TrySendTl(Dictionary<string, TlOv> byId, string id, string cmd, bool log)
         {
             try
             {
                 if (id.EndsWith("_GUARD") && (cmd == "OPEN" || cmd == "CLOSE"))
                 {
-                    if (!TolById.TryGetValue(id[..^6], out var g)) return false;
-                    TolLogStart(id, cmd);
+                    if (!byId.TryGetValue(id[..^6], out var g)) return false;
+                    if (log) TolLogStart(id, cmd);
                     if (g.Cover != null) TlRun($"{g.Cover}={(cmd == "OPEN" ? 1 : 0)}");
                     return true;
                 }
-                if (!TolById.TryGetValue(id, out var e)) return false;
-                TolLogStart(id, cmd);
+                if (!byId.TryGetValue(id, out var e)) return false;
+                if (log) TolLogStart(id, cmd);
                 switch (e.K)
                 {
                     case TlK.Lat:
-                        if (cmd == "PUSH") TlRun(e.Down);
+                        if (cmd == "PUSH")
+                        {
+                            TlRun(e.Down);
+                            // (FF: polsadors que es premen mantenint el command; el ToLiss no en té cap amb Up)
+                            if (e.Up is string lup) Task.Delay(e.HoldMs).ContinueWith(_ => Post(() => TlRun(lup)));
+                        }
                         break;
                     case TlK.Mom:
                         if (cmd == "PUSH")
@@ -433,7 +451,8 @@ namespace SimConnect3
                     string kind = a[..k], c = a[(k + 1)..];
                     if (!_cmdIds.TryGetValue(c, out var cid)) continue;
                     // c: un toc; c+: / c-: es manté activa fins que es deixa anar
-                    object cmdObj = kind == "c" ? new { id = cid, is_active = true, duration = 0.0 } : new { id = cid, is_active = kind == "c+" };
+                    // (FF: el toc ha de durar una mica, sinó alguns commands, p.ex. les tecles de la MCDU, no responen)
+                    object cmdObj = kind == "c" ? new { id = cid, is_active = true, duration = IsFf ? FfTapS : 0.0 } : new { id = cid, is_active = kind == "c+" };
                     _ = SendAsync(new { req_id = NextReq(), type = "command_set_is_active", @params = new { commands = new[] { cmdObj } } });
                     continue;
                 }
