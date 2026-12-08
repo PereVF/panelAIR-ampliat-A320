@@ -1160,6 +1160,8 @@ namespace panelAIR1000
     {
         readonly RectangleF _r;
         public McduScreen? Screen;
+        /// <summary>(A320neo v2) Imatge de la pop-out de la MCDU (amagada darrere l'app): es dibuixa en lloc del text.</summary>
+        public Bitmap? Image;
         public OhMcduText(string id, RectangleF glass) { Id = id; _r = glass; Bounds = glass; }
         public override bool HitTest(PointF p) => false;
         public override RectangleF DirtyBounds => Bounds;
@@ -1195,6 +1197,19 @@ namespace panelAIR1000
 
         public override void Draw(Graphics g)
         {
+            if (Image is Bitmap img)
+            {
+                try
+                {
+                    var st0 = g.Save();
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                    g.DrawImage(img, _r);
+                    g.Restore(st0);
+                }
+                catch { }
+                return;
+            }
             var s = Screen;
             if (s == null) return;
             // graella: la mateixa que posa les tecles laterals (marge vertical McduTextInsetY, 14 files iguals); marge

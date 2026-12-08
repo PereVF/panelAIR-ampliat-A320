@@ -121,6 +121,7 @@ namespace SimConnect3
             ("MIP_MASTER_WARN", "PUSH", Set("S_MIP_MASTER_WARNING_CAPT", 1), Set("S_MIP_MASTER_WARNING_CAPT", 0)),
             ("MIP_MASTER_CAUT", "PUSH", Set("S_MIP_MASTER_CAUTION_CAPT", 1), Set("S_MIP_MASTER_CAUTION_CAPT", 0)),
             ("MIP_CHRONO", "PUSH", Set("S_MIP_CHRONO_CAPT", 1), Set("S_MIP_CHRONO_CAPT", 0)),
+            ("MIP_AUTO_LAND", "PUSH", Set("S_MIP_AUTOLAND_CAPT", 1), Set("S_MIP_AUTOLAND_CAPT", 0)),
             // TERR ON ND: comptador (comprovat al Fenix; amb 1/0 no feia res)
             ("MIP_TERR_ON_ND_1", "PUSH", Inc("S_MIP_GPWS_TERRAIN_ON_ND_CAPT"), Even("S_MIP_GPWS_TERRAIN_ON_ND_CAPT")),
             ("MIP_TERR_ON_ND_2", "PUSH", Inc("S_MIP_GPWS_TERRAIN_ON_ND_FO"), Even("S_MIP_GPWS_TERRAIN_ON_ND_FO")),
@@ -241,6 +242,7 @@ namespace SimConnect3
             ("MIP_EFIS_ARPT", "I_FCU_EFIS1_ARPT"),
             ("MIP_MASTER_WARN", "I_MIP_MASTER_WARNING_CAPT"), ("MIP_MASTER_CAUT", "I_MIP_MASTER_CAUTION_CAPT"),
             ("MIP_TERR_ON_ND_1", "I_MIP_GPWS_TERRAIN_ON_ND_CAPT_L"), ("MIP_TERR_ON_ND_2", "I_MIP_GPWS_TERRAIN_ON_ND_FO_L"),
+            ("MIP_AUTO_LAND", "I_MIP_AUTOLAND_CAPT"),
             // tecles de l'ECAM amb llum (EMER CANC no en té: al FBW, que simula l'ECP, no té llum ni amb el test; I_ECAM_EMER_CANCEL del Fenix és la il·luminació del pedestal)
             ("PED_ECP_ENG", "I_ECAM_ENGINE"), ("PED_ECP_BLEED", "I_ECAM_BLEED"),
             ("PED_ECP_PRESS", "I_ECAM_CAB_PRESS"), ("PED_ECP_ELEC", "I_ECAM_ELEC"), ("PED_ECP_HYD", "I_ECAM_HYD"),
@@ -262,7 +264,7 @@ namespace SimConnect3
         };
 
         // pantalla+QNH+palanques, llums, selectors, llegendes, rellotge i data
-        const int FenixReadCount = 20 + 32 + 29 + 20 + 4 + 4 + 1 + 2 + 5 + 1 + 1 + 4 + 2;   // (+ RUD TRIM: 4 L-vars del Fenix) (+ GRAVITY GEAR: maneta i voltes)   // (lluminositats: ECAM i FLOOD / INTEG LT)   // (+ codi del transponedor)   // … + flaps + lluminositat de l'ECAM + GCS
+        const int FenixReadCount = 20 + 33 + 29 + 20 + 4 + 4 + 1 + 2 + 5 + 1 + 1 + 4 + 2;   // (+ RUD TRIM: 4 L-vars del Fenix) (+ GRAVITY GEAR: maneta i voltes)   // (lluminositats: ECAM i FLOOD / INTEG LT)   // (+ codi del transponedor)   // … + flaps + lluminositat de l'ECAM + GCS
         /// <summary>
         /// FLAPS del Fenix (PROVISIONAL, per confirmar amb Pere): es llegeixen dues L-vars candidates i cada canvi
         /// s'apunta al registre (finestra de lectura en directe); la que es mogui és la bona. S'aplica S_FC_FLAPS (0 … 4).
@@ -966,6 +968,9 @@ namespace SimConnect3
                     bool tentative = _fxTentative.Contains(h);
                     bool placed = _fxSlots.TryGetValue(h, out int cur);
                     if (placed && !tentative && !verify) continue;
+                    // (A320neo v2) una MCDU reconeguda va encaixada a la MCDU del pedestal (IniPlaceMcdus): petita, ja no es
+                    // pot tornar a reconèixer, i no s'ha de fer gran
+                    if (placed && IsA320Ini() && (cur == FxMcduSlot || cur == FxMcdu2Slot)) continue;
                     // finestra acabada de treure: les primeres captures encara poden ser la cabina o el cel de darrere (amb
                     // "cel" i "terra" semblaria l'ISIS i aniria a parar al forat de l'STBY): s'espera 2 s abans de mirar-la
                     if (!placed && _fxSeen.TryGetValue(h, out var seen) && (now - seen.t).TotalSeconds < 2) continue;
@@ -1043,11 +1048,14 @@ namespace SimConnect3
                     if (SimWindowRect(kv.Value, MsfsExtraHeight) is not System.Drawing.Rectangle wr) continue;
                     // ISIS: la finestra un 12,9% més gran que el forat, centrada (el seu marc negre queda amagat darrere l'app)
                     if (kv.Value == 4) wr.Inflate((int)Math.Round(wr.Width * 0.0645), (int)Math.Round(wr.Height * 0.0645));
+                    // (A320neo v2) ja col·locada: l'ordre amb les MCDU el porta IniPlaceMcdus (Place la posaria sempre just
+                    // darrere de l'app i es barallaria amb la MCDU: pampallugues)
+                    if (IsA320Ini() && XPlaneWindows.IsAt(kv.Key, wr)) continue;
                     XPlaneWindows.Place(kv.Key, wr, this.Handle);
                 }
                 catch { }
             // (l'avís només compta les 4 pantalles principals; l'ISIS és opcional)
-            UpdatePopoutMessage(4 - _fxSlots.Values.Count(s => s < 4), 4, _msfsSince, ref _fxPopoutMsgShown, FenixPopoutText);
+            UpdatePopoutMessage(4 - _fxSlots.Values.Count(s => s < 4), 4, _msfsSince, ref _fxPopoutMsgShown, IsA320Ini() ? IniPopoutText : FenixPopoutText);
         }
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h, out FxRect r);
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
@@ -1075,6 +1083,8 @@ namespace SimConnect3
         private readonly HashSet<IntPtr> _fxTentative = new();
         private long _fxSeq;
         private const string FenixPopoutText = "In Microsoft Flight Simulator, hold down the **ALT** key on the right side of your keyboard and click the A320 displays one at a time, in this order:" + PopoutOrderList + "panelAIR will place them in the panel.";
+        // (A320neo v2) també les MCDU: l'app no en dibuixa la pantalla, en fa servir la pop-out encaixada a la MCDU
+        private const string IniPopoutText = "In Microsoft Flight Simulator, hold down the **ALT** key on the right side of your keyboard and click the A320 displays one at a time, in this order:" + PopoutOrderList + "6. **Left MCDU**\n7. **Right MCDU** (only if you use it)\npanelAIR will place them in the panel.";
 
         /// <summary>
         /// Quina pantalla del Fenix és (0 PFD, 1 ND, 2 ECAM superior, 3 ECAM inferior, 4 ISIS, 5 MCDU; -1 si no se sap, p.ex. negra):
@@ -1264,10 +1274,11 @@ namespace SimConnect3
         private void CloseFenixScreens()
         {
             // les pop-out de les MCDU no són de l'app: es deixen obertes (i també les que encara no s'han reconegut, que
-            // poden ser MCDU)
+            // poden ser MCDU). Al A320neo v2 sí que són de l'app (encaixades a la MCDU): es tanquen com les altres
+            bool ini = IsA320Ini();
             foreach (var h in FenixWindows())
             {
-                if (!_fxSlots.TryGetValue(h, out int slot) || slot == FxMcduSlot || slot == FxMcdu2Slot) continue;
+                if (!_fxSlots.TryGetValue(h, out int slot) || (!ini && (slot == FxMcduSlot || slot == FxMcdu2Slot))) continue;
                 XPlaneWindows.Close(h);
             }
         }

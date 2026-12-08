@@ -3787,6 +3787,33 @@ namespace panelAIR1000
     /// Pantalla del rellotge del panell principal (CHR, UTC o ET): dígits de 7 segments color LCD crema amb ":",
     /// sense segments apagats. SmallTail: els últims n dígits més petits (els segons de l'UTC). Text buit = apagada.
     /// </summary>
+    /// <summary>Rètol temporal (p.ex. a sobre del rellotge): es mostra amb ShowNote i desapareix sol.</summary>
+    internal sealed class OhNote : OhElement
+    {
+        public string Text = "";
+        public float Left;
+        public OhNote(string id, RectangleF r) { Id = id; Bounds = r; Z = 1000; }
+        public override bool HitTest(PointF p) => false;
+        public override IEnumerable<RectangleF> HitAreas { get { yield break; } }
+        public override bool Animating => Left > 0;
+        public override void Tick(float dt) => Left = Math.Max(0, Left - dt);
+        public override void Draw(Graphics g)
+        {
+            if (Left <= 0 || Text.Length == 0) return;
+            // una línia per cada "\n", la lletra tan gran com hi càpiga
+            var lines = Text.Split('\n');
+            float h = Bounds.Height, lh = h / lines.Length;
+            float longest = lines.Max(l => Oh.TextW(l, 1f));
+            float size = Math.Min(lh * 0.78f, Bounds.Width * 0.92f / Math.Max(1, longest));
+            float w = Math.Min(Bounds.Width, longest * size + lh * 0.6f);
+            var r = new RectangleF(Bounds.X + (Bounds.Width - w) / 2, Bounds.Y, w, h);
+            using (var b = new SolidBrush(Color.FromArgb(240, 18, 20, 24))) g.FillRectangle(b, r);
+            using (var p = new Pen(Color.FromArgb(255, 190, 60), Math.Max(0.8f, lh * 0.06f))) g.DrawRectangle(p, r.X, r.Y, r.Width, r.Height);
+            for (int i = 0; i < lines.Length; i++)
+                Oh.Text(g, lines[i], r.X + r.Width / 2, r.Y + lh * (i + 0.5f), size, Color.FromArgb(255, 210, 120));
+        }
+    }
+
     internal sealed class OhClockDisplay : OhElement
     {
         public string Text = "";
@@ -5558,6 +5585,16 @@ namespace panelAIR1000
                     rg.Exclude(Rectangle.FromLTRB(
                         (int)Math.Floor(_offX + m.Box.Left * s), (int)Math.Floor(_offY - _scrollY + (m.Box.Top - sh) * s),
                         (int)Math.Ceiling(_offX + m.Box.Right * s), (int)Math.Ceiling(_offY - _scrollY + (m.Box.Bottom - sh) * s)));
+            // (A320neo v2) MCDU amb pop-out: forat al vidre de la MCDU del pedestal, o del mòdul MCDU del panell principal
+            // (menys el que tapi l'overhead)
+            if (_pedMcduPopoutMask != 0)
+                for (int side = 0; side < 2; side++)
+                    if ((_pedMcduPopoutMask & (1 << side)) != 0 && McduPopoutClientRect(side) is Rectangle mr)
+                    {
+                        using var mrg = new Region(mr);
+                        if (_ov != null && _ov.Visible && _ov.Region != null) mrg.Exclude(_ov.Region);
+                        rg.Union(mrg);
+                    }
             return rg;
         }
 
@@ -5569,7 +5606,8 @@ namespace panelAIR1000
         Rectangle? PedMcduClientRect(int side)
         {
             var p = _ped;
-            if (_isOverlay || p == null || !p.Visible || p._closing || p._opening || p._anim.Enabled || !p.IsHandleCreated || p._s <= 0) return null;
+            // (no es mira p._anim: també corre en prémer una tecla, i el forat faria pampallugues; el desplaçament avisa amb OverlayMoved)
+            if (_isOverlay || p == null || !p.Visible || p._closing || p._opening || !p.IsHandleCreated || p._s <= 0) return null;
             var gl = PedMcdu1Glass;
             if (side == 1) gl.Offset(PedMcdu2Dx * PedK, 0);
             float s = p._s, sh = p.CurShift;
@@ -5581,6 +5619,29 @@ namespace panelAIR1000
 
         /// <summary>Vidre d'una MCDU del pedestal (0 esquerra, 1 dreta) en coordenades de pantalla de Windows (null: no és a la vista).</summary>
         public Rectangle? PedMcduScreenRect(int side = 0) => PedMcduClientRect(side) is Rectangle rc ? _ped!.RectangleToScreen(rc) : null;
+
+        /// <summary>
+        /// (A320neo v2) On va la pop-out d'una MCDU (0 esquerra, 1 dreta), en coordenades de client d'aquest control: el vidre
+        /// de la MCDU del pedestal si és a la vista; si no, l'esquerra va al vidre del mòdul MCDU del panell principal si és obert.
+        /// </summary>
+        Rectangle? McduPopoutClientRect(int side)
+        {
+            if (PedMcduClientRect(side) is Rectangle r) return r;
+            if (side != 0 || _isOverlay || !McduModOpen) return null;
+            var m = _mcduMod!;
+            if (!m.IsHandleCreated || m.Width <= 0) return null;
+            float s = m._s > 0 ? m._s : m.Width / McduUnitLW;
+            var gl = PedMcdu1Glass;
+            gl.Offset(McduModDx * PedK, 0);   // (al mòdul, la MCDU és desplaçada per quedar centrada: McduModFrame)
+            var rc = Rectangle.FromLTRB(
+                (int)Math.Round(m._offX + (gl.Left - m.CurShiftX) * s), (int)Math.Round(m._offY - m._scrollY + (gl.Top - m.CurShift) * s),
+                (int)Math.Round(m._offX + (gl.Right - m.CurShiftX) * s), (int)Math.Round(m._offY - m._scrollY + (gl.Bottom - m.CurShift) * s));
+            rc.Offset(m.Location);
+            rc.Intersect(m.Bounds);
+            return rc.Width > 0 && rc.Height > 0 ? rc : null;
+        }
+        /// <summary>Com McduPopoutClientRect, en coordenades de pantalla de Windows (null: aquesta MCDU no és a la vista).</summary>
+        public Rectangle? McduPopoutScreenRect(int side) => McduPopoutClientRect(side) is Rectangle rc ? RectangleToScreen(rc) : null;
 
         /// <summary>Vidre d'una pantalla (0 PFD, 1 ND, 2 ECAM superior, 3 ECAM inferior) en coordenades de pantalla de Windows.</summary>
         public Rectangle? GlassScreenRect(int index)
@@ -5682,7 +5743,7 @@ namespace panelAIR1000
         {
             var o = main ? this : ped ? _ped : _ov; if (o == null) return;
             int am = o._annMode; if (test) o._annMode = 0;
-            foreach (var el in o._els) for (int i = 0; i < 200 && el.Animating; i++) el.Tick(0.05f);
+            foreach (var el in o._els) if (el is not OhNote) for (int i = 0; i < 200 && el.Animating; i++) el.Tick(0.05f);
             int w = (int)Math.Ceiling(LW * s), h = (int)Math.Ceiling(o.CurLH * s);
             using var bmp = new Bitmap(w, h, PixelFormat.Format32bppPArgb);
             o.DrawContent(bmp, s, new Rectangle(0, 0, w, h), CancellationToken.None, staticLayer: false);
@@ -5725,6 +5786,15 @@ namespace panelAIR1000
 
         /// <summary>Pantalles del rellotge del panell principal ("" = apagada).</summary>
         /// <param name="utcBlink">parell de xifres de la pantalla UTC que fa pampallugues (mode SET del Fenix; -1 = cap)</param>
+        /// <summary>Mostra un rètol temporal (OhNote) durant uns segons.</summary>
+        public void ShowNote(string id, string text, float secs = 5f)
+        {
+            if (!_byId.TryGetValue(id, out var e) || e is not OhNote n) return;
+            n.Text = text; n.Left = secs;
+            Redraw(n.DirtyBounds);
+            _animating.Add(n); StartAnim();
+        }
+
         public void SetClock(string chr, string utc, string et, int utcBlink = -1)
         {
             foreach (var (id, t) in new[] { ("MIP_CLK_CHR_DISP", chr), ("MIP_CLK_UTC_DISP", utc), ("MIP_CLK_ET_DISP", et) })
@@ -5837,15 +5907,41 @@ namespace panelAIR1000
         }
 
         /// <summary>
-        /// Les finestres pop-out de les MCDU (Fenix) es veuen per un forat a la pantalla de cada MCDU del pedestal. Amb el
-        /// ToLiss no: la pantalla la dibuixa l'app (text dels datarefs). Per defecte, sense forat.
+        /// (A320neo v2) Imatge de la pop-out d'una MCDU (1 capità, 2 primer oficial), o null per tornar al text. La mateixa
+        /// imatge la fan servir el panell, el pedestal i el mòdul; la nova substitueix l'anterior, que s'allibera aquí.
         /// </summary>
-        public bool PedMcduPopouts
+        public void SetMcduImage(int unit, Bitmap? img)
         {
-            get => _pedMcduPopouts;
-            set { if (_pedMcduPopouts == value) return; _pedMcduPopouts = value; HolesChanged?.Invoke(); }
+            if (unit is not (1 or 2)) { img?.Dispose(); return; }
+            var old = _mcduImg[unit - 1];
+            if (ReferenceEquals(old, img)) return;
+            _mcduImg[unit - 1] = img;
+            ApplyMcduImage(unit, img);
+            _ped?.ApplyMcduImage(unit, img);
+            if (unit == 1) _mcduMod?.ApplyMcduImage(unit, img);
+            old?.Dispose();
         }
-        bool _pedMcduPopouts;
+        readonly Bitmap?[] _mcduImg = new Bitmap?[2];
+        void ApplyMcduImage(int unit, Bitmap? img)
+        {
+            if (!_byId.TryGetValue("PED_MCDU" + unit + "_SCREEN", out var e) || e is not OhMcduText t) return;
+            t.Image = img;
+            Redraw(t.DirtyBounds);
+        }
+        /// <summary>(A320neo v2) Alguna pantalla de MCDU de l'app és a la vista (pedestal o mòdul MCDU obert).</summary>
+        public bool McduOnScreen => _ped is { Visible: true } || McduModOpen;
+
+        /// <summary>
+        /// MCDU que es veuen per una finestra pop-out (bit 0 esquerra, bit 1 dreta): forat a la pantalla d'aquesta MCDU del
+        /// pedestal mentre el pedestal és a la vista. Només l'A320neo v2 (no publica el text de la MCDU); als altres avions
+        /// la pantalla la dibuixa l'app. Per defecte, cap.
+        /// </summary>
+        public int PedMcduPopoutMask
+        {
+            get => _pedMcduPopoutMask;
+            set { if (_pedMcduPopoutMask == value) return; _pedMcduPopoutMask = value; HolesChanged?.Invoke(); }
+        }
+        int _pedMcduPopoutMask;
 
         /// <summary>Pantalla del FCU llegida del simulador.</summary>
         public void SetFcu(FcuState s)
@@ -5954,6 +6050,7 @@ namespace panelAIR1000
             _mcduMod.Command += (id, c) => { if (id == "PED_MCDU1_BLANK1") ToggleMcduZoom(); else Command?.Invoke(id, c); };
             Controls.Add(_mcduMod);
             if (_mcduCache[0] is McduScreen ms) _mcduMod.SetMcdu(1, ms);
+            if (_mcduImg[0] != null) _mcduMod.ApplyMcduImage(1, _mcduImg[0]);
         }
 
         /// <summary>
@@ -6022,6 +6119,7 @@ namespace panelAIR1000
             Controls.Add(_ped);
             // pantalles de les MCDU que ja han arribat del simulador abans de crear el pedestal
             for (int u = 0; u < 2; u++) if (_mcduCache[u] is McduScreen ms) _ped.SetMcdu(u + 1, ms);
+            for (int u = 0; u < 2; u++) if (_mcduImg[u] != null) _ped.ApplyMcduImage(u + 1, _mcduImg[u]);
             _ped.SetAtcToliss(_pedAtcTl);   // (XPDR / TCAS del ToLiss, abans de posar-hi els valors guardats)
             // pantalles, llums i posicions que han arribat del simulador abans de crear el pedestal (p.ex. l'RMP)
             foreach (var kv in _pedDisp) _ped.SetDisplay(kv.Key, kv.Value);
@@ -9633,6 +9731,8 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                 _silk.Add(new OhDarkWindow(R(l + 8, 649 + 2 * dh, r - 8, 673 + 3 * dh)));
                 Lbl("HR", cx - 26, 688); Lw("ET", cx, 688); Lbl("MIN", cx + 26, 688);
             }
+            // rètol temporal just a sobre del panell del rellotge (sense tapar-lo): p.ex. "Compta l'app" del v2
+            Add(new OhNote("MIP_CLK_NOTE", R(1684, 458, 1910, 527)));   // (alçada: lletra entre mig de les dues provades)
             Lb("RST", 1714 + cdx, 546); Lb("CHR", 1846 + cdx, 546);
             Round("MIP_CLK_RST", (1714 + cdx) * k, 580 * k, 6f);
             Round("MIP_CLK_CHR", (1846 + cdx) * k, 580 * k, 6f);

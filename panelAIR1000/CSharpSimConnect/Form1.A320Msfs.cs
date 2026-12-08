@@ -111,6 +111,8 @@ namespace SimConnect3
             ("MIP_MASTER_WARN", "A32NX_MASTER_WARNING"), ("MIP_MASTER_CAUT", "A32NX_MASTER_CAUTION"),
             // TERR ON ND (capità / primer oficial): la mateixa LVAR és el llum i l'ordre (es canvia)
             ("MIP_TERR_ON_ND_1", "A32NX_EFIS_TERR_L_ACTIVE"), ("MIP_TERR_ON_ND_2", "A32NX_EFIS_TERR_R_ACTIVE"),
+            // AUTO LAND (A32NX_Interior_FCU.xml: el FBW la fa parpellejar ell mateix, 1 s, encesa de 0.4 a 1; prémer no fa res)
+            ("MIP_AUTO_LAND", "A32NX_AUTOPILOT_AUTOLAND_WARNING"),
             // tecles de l'ECAM amb llum
             ("PED_ECP_ENG", "A32NX_ECP_LIGHT_ENG"),
             ("PED_ECP_BLEED", "A32NX_ECP_LIGHT_BLEED"), ("PED_ECP_PRESS", "A32NX_ECP_LIGHT_PRESS"),
@@ -178,7 +180,7 @@ namespace SimConnect3
         };
 
         // lectura: pantalla + llums + selectors + variables de simulació, tot en un sol bloc de nombres
-        const int MsfsA320ReadCount = 49 + 31 + 23 + 20;
+        const int MsfsA320ReadCount = 49 + 32 + 23 + 20;
 
         /// <summary>Paraula ARINC 429 del FBW (LVAR = SSM × 2^32 + bits del float32) → (SSM, valor).</summary>
         static (int ssm, float val) FbwArinc(double raw)
@@ -997,6 +999,28 @@ namespace SimConnect3
             ApplyMsfsA320State();
         }
 
+        /// <summary>
+        /// AUTO LAND del FlyByWire: la LVAR queda fixa i el FBW fa parpellejar el llum (1 s, encès de 0.4 a 1);
+        /// l'app fa el mateix amb un rellotge propi. Amb el Fenix / v2 / X-Plane no fa res (el llum ja el donen ells).
+        /// </summary>
+        private System.Windows.Forms.Timer? _msAutolandTimer;
+        private (object? ov, bool on)? _msAutolandLast;
+        private void MsfsAutolandBlink()
+        {
+            if (_msAutolandTimer != null) return;
+            _msAutolandTimer = new System.Windows.Forms.Timer { Interval = 100 };
+            _msAutolandTimer.Tick += (_, _) =>
+            {
+                var ov = _a320Overhead;
+                if (ov == null || !_msA320Data || !IsA320FBW() || (_xp != null && _xp.A320Loaded)) { _msAutolandLast = null; return; }
+                bool on = _msLights.TryGetValue("MIP_AUTO_LAND", out var w) && w && DateTime.UtcNow.TimeOfDay.TotalSeconds % 1 > 0.4;
+                if (_msAutolandLast is { } l && l.ov == ov && l.on == on) return;
+                _msAutolandLast = (ov, on);
+                ov.SetLight("MIP_AUTO_LAND", on);
+            };
+            _msAutolandTimer.Start();
+        }
+
         /// <summary>Aplica al panell l'últim estat llegit del FlyByWire.</summary>
         private void ApplyMsfsA320State()
         {
@@ -1011,7 +1035,8 @@ namespace SimConnect3
             if (_msGrav is int mg && IsA320FBW()) ov.SetPosition("PED_GRAVITY_CRANK", mg);
             if (_msFcu != null) ov.SetFcu(_msFcu);
             if (_msAltStep is bool st) ov.SetKnobRing("MIP_FCU_ALT", st);
-            foreach (var kv in _msLights) ov.SetLight(kv.Key, kv.Value);
+            foreach (var kv in _msLights) if (kv.Key != "MIP_AUTO_LAND") ov.SetLight(kv.Key, kv.Value);
+            MsfsAutolandBlink();
             foreach (var kv in _msPos) ov.SetPosition(kv.Key, kv.Value);
             // palanques de gas: només amb el FlyByWire (amb el Fenix aquestes LVARs no existeixen i valdrien 0)
             if (_msThr is var (tl, tr) && IsA320FBW()) ov.SetThrottle(tl, tr);

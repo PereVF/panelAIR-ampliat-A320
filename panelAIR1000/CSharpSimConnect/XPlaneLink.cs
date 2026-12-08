@@ -250,6 +250,7 @@ namespace SimConnect3
             ("MIP_MASTER_CAUT", "AirbusFBW/MasterCaut", 0.5),
             ("MIP_TERR_ON_ND_1", "AirbusFBW/TerrainSelectedND1", 0.5),
             ("MIP_TERR_ON_ND_2", "AirbusFBW/TerrainSelectedND2", 0.5),
+            ("MIP_AUTO_LAND", "AirbusFBW/APWarning", 0.5),   // (llum AUTO LAND; el ToLiss no té ordre per prémer-lo)
             // tecles de l'ECAM: un dataref per pàgina (plugin del ToLiss) i CLRillum per a les dues CLR
             ("PED_ECP_ENG", "AirbusFBW/SDENG", 0.5), ("PED_ECP_BLEED", "AirbusFBW/SDBLEED", 0.5),
             ("PED_ECP_PRESS", "AirbusFBW/SDPRESS", 0.5), ("PED_ECP_ELEC", "AirbusFBW/SDELEC", 0.5),
@@ -1637,6 +1638,30 @@ namespace SimConnect3
         /// Treu el marc a la finestra i la posa exactament a <paramref name="screen"/>, just darrere de <paramref name="behind"/>.
         /// Només toca la finestra si no hi és ja (es pot cridar sovint).
         /// </summary>
+        /// <summary>
+        /// (A320neo v2) Si la finestra ha quedat per sobre de <paramref name="behind"/> (p.ex. l'usuari ha clicat el simulador i
+        /// aquest ha pujat les seves pop-out), la torna a posar just darrere, sense moure-la ni canviar-ne la mida.
+        /// </summary>
+        /// <param name="under">finestres que han de quedar per sota d'aquesta (p.ex. les altres pop-out, sota la MCDU)</param>
+        public static void KeepBehind(IntPtr h, IntPtr behind, ICollection<IntPtr>? under = null)
+        {
+            if (h == IntPtr.Zero || behind == IntPtr.Zero || !Responds(h)) return;
+            // es puja per l'ordre de Windows des de la finestra: si es troba l'app (sense passar per cap de les que han de
+            // quedar per sota), la finestra ja és on toca
+            int n = 0;
+            for (var w = GetWindow(h, GW_HWNDPREV); w != IntPtr.Zero && n < 4000; w = GetWindow(w, GW_HWNDPREV), n++)
+            {
+                if (w == behind) return;
+                if (under != null && under.Contains(w)) break;
+            }
+            SetWindowPos(h, behind, 0, 0, 0, 0, 0x0001 | 0x0002 | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);   // NOSIZE | NOMOVE
+        }
+
+        /// <summary>La finestra ja és exactament a <paramref name="screen"/> (coordenades de pantalla).</summary>
+        public static bool IsAt(IntPtr h, System.Drawing.Rectangle screen) =>
+            (GetWindowLongPtr(h, GWL_STYLE).ToInt64() & WS_FRAME) == 0 &&   // (amb marc no: Place l'ha de tornar a treure)
+            GetWindowRect(h, out var r) && r.L == screen.Left && r.T == screen.Top && r.R == screen.Right && r.B == screen.Bottom;
+
         public static void Place(IntPtr h, System.Drawing.Rectangle screen, IntPtr behind)
         {
             if (!Responds(h)) return;   // simulador penjat: no es toca (l'app no s'hi ha de quedar esperant)

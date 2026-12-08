@@ -5520,6 +5520,7 @@ namespace SimConnect3
         }
 
         private int _genericRpnSeq = 0;
+        private readonly Dictionary<(uint, uint), int> _scExcCount = new();   // avisos de SimConnect ja escrits (codi, índex)
 
         // Missatger genèric RPN — envia qualsevol text RPN al WASM (SFS_Link) via Client Data Area,
         // perquè l'executi directe amb execute_calculator_code. Buffer de 1024 bytes; truncar per sobre
@@ -6286,6 +6287,7 @@ namespace SimConnect3
 
         private void PlaceMsfsScreens()
         {
+            if (!IsA320Ini() && _a320Overhead != null) _a320Overhead.PedMcduPopoutMask = 0;   // (forat de la MCDU: només el v2)
             bool active = simconnect != null && IsA320Msfs() && _a320Active && (_xp == null || !_xp.A320Loaded)
                           && _a320Overhead != null && _a320Overhead.Visible;
             if (!active) { _msfsSince = DateTime.MinValue; _fbwSettle.Title = null; return; }
@@ -6295,7 +6297,7 @@ namespace SimConnect3
             bool inFlight = _cameraState >= 2 && _cameraState <= 10;
             if (!inFlight) _msfsSince = DateTime.MinValue;
             else if (_msfsSince == DateTime.MinValue) _msfsSince = DateTime.UtcNow;
-            if (IsA320Fenix() || IsA320Ini()) { PlaceFenixScreens(); return; }   // Fenix i A320neo v2: finestres sense títol propi (Form1.A320Fenix.cs)
+            if (IsA320Fenix() || IsA320Ini()) { PlaceFenixScreens(); IniPlaceMcdus(); return; }   // Fenix i A320neo v2: finestres sense títol propi (Form1.A320Fenix.cs); MCDU del v2 al pedestal
             if (DateTime.UtcNow < _fxPauseUntil) return;   // s'està prement / animant la palanca del tren
             int missing = 0;
             var found = XPlaneWindows.FindEach(MsfsScreens.Select(s => s.title).Concat(FbwIsisTitles), MsfsProcesses);   // una sola passada
@@ -6638,7 +6640,7 @@ namespace SimConnect3
                     // palanca del tren: mentre es prem i s'anima, el Fenix no fa la revisió de pantalles (frenaria l'animació)
                     _a320Overhead.ElementPressed += id => { if (id == "MIP_GEAR_LEVER") _fxPauseUntil = DateTime.UtcNow.AddSeconds(3); };
                     _a320Overhead.Command += (id, c) => { if (id == "MIP_GEAR_LEVER") _fxPauseUntil = DateTime.UtcNow.AddSeconds(3); };
-                    _a320Overhead.HolesChanged += () => { if (_a320Active) ApplyA320Region(); };
+                    _a320Overhead.HolesChanged += () => { if (_a320Active) { ApplyA320Region(); if (IsA320Ini() && _a320Overhead.PedMcduPopoutMask != 0) IniPlaceMcdus(); } };
                     if (_xp != null && _xp.A320Loaded && _xpBaro is var (xp, xm, xv, xhg))
                         _a320Overhead.SetBaro(xp, xm, xv, xhg);
                     if (_xp != null && _xp.A320Loaded && _xpFcu != null) _a320Overhead.SetFcu(_xpFcu);
@@ -7090,13 +7092,23 @@ namespace SimConnect3
             try
             {
                 simconnect = new SimConnect("MSFS2020 SimConnect WinForms", this.Handle, WM_USER_SIMCONNECT, null, 0);
+                StartOpenWatchdog();
 
                 simconnect.OnRecvOpen += new SimConnect.RecvOpenEventHandler(Simconnect_OnRecvOpen);
                 simconnect.OnRecvQuit += new SimConnect.RecvQuitEventHandler(Simconnect_OnRecvQuit);
                 simconnect.OnRecvSimobjectData += new SimConnect.RecvSimobjectDataEventHandler(Simconnect_OnRecvSimobjectData);
+                // (2026-12-08) el mateix avís es repetia milers de vegades (p.ex. 6 per segon per les lectures LINE CONNECTION
+                // del C172 / Caravan / DA62, que l'MSFS 2020 no reconeix): el fitxer arribava a 116 MB. Ara cada tipus
+                // d'avís (codi + índex) s'escriu com a molt 20 vegades per connexió, i després una sola línia que ho diu.
+                _scExcCount.Clear();
                 simconnect.OnRecvException += (s, d) =>
                 {
-                    try { System.IO.File.AppendAllText("panelAIR_App_crash.txt", $"\r\n[SIMCONNECT EXCEPTION] {d.dwException}  (SendID={d.dwSendID} Index={d.dwIndex})"); } catch { }
+                    var k = (d.dwException, d.dwIndex);
+                    int n = _scExcCount[k] = _scExcCount.GetValueOrDefault(k) + 1;
+                    if (n > 21) return;
+                    string line = n <= 20 ? $"\r\n[SIMCONNECT EXCEPTION] {d.dwException}  (SendID={d.dwSendID} Index={d.dwIndex})"
+                                          : $"\r\n[SIMCONNECT EXCEPTION] {d.dwException}  (Index={d.dwIndex}) es repeteix: no s'escriu més fins a la propera connexió";
+                    try { System.IO.File.AppendAllText("panelAIR_App_crash.txt", line); } catch { }
                 };
 
                 //rotAIR exclisive mode GC*****************************************************************************************************************
@@ -9303,6 +9315,7 @@ namespace SimConnect3
         private void Simconnect_OnRecvOpen(SimConnect sender, SIMCONNECT_RECV_OPEN data)
         {
             Console.WriteLine("SimConnect connection established");
+            _scOpened = true;
 
             _isMsfs2024 = data.dwApplicationVersionMajor >= 12;
             SetFsMsfs(_isMsfs2024 ? "MSFS 2024" : "MSFS 2020");
@@ -14016,6 +14029,34 @@ namespace SimConnect3
         }
 
         
+
+        // (Pere 2026-12-08: a vegades, en reiniciar l'app, no detectava l'avió i es quedava al G1000) La connexió es crea
+        // bé però l'MSFS no envia mai l'OPEN (p.ex. encara no ha alliberat la connexió de l'app tancada just abans): l'app
+        // es quedava esperant per sempre (sense lectures, sense avió). Ara, si l'OPEN no arriba en 15 s, es torna a connectar.
+        private bool _scOpened;
+        private DateTime _scConnectAt;
+        private System.Windows.Forms.Timer? _scOpenWatchdog;
+        private void StartOpenWatchdog()
+        {
+            _scOpened = false;
+            _scConnectAt = DateTime.UtcNow;
+            if (_scOpenWatchdog == null)
+            {
+                _scOpenWatchdog = new System.Windows.Forms.Timer { Interval = 2000 };
+                _scOpenWatchdog.Tick += (_, _) =>
+                {
+                    if (simconnect == null || _scOpened) { _scOpenWatchdog!.Stop(); return; }
+                    if ((DateTime.UtcNow - _scConnectAt).TotalSeconds < 15) return;
+                    _scOpenWatchdog!.Stop();
+                    try { System.IO.File.AppendAllText("panelAIR_App_crash.txt", $"\r\n[SimConnect {DateTime.Now:HH:mm:ss}] sense OPEN de l'MSFS en 15 s: es torna a connectar"); } catch { }
+                    try { DisconnectFromSimConnect(); } catch { simconnect = null; }
+                    SetFsWaiting();
+                    simReconnectPending = true;
+                    if (!simReconnectTimer.Enabled) simReconnectTimer.Start();
+                };
+            }
+            _scOpenWatchdog.Start();
+        }
 
         private void DisconnectFromSimConnect()
         {

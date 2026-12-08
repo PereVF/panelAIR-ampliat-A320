@@ -263,6 +263,7 @@ namespace SimConnect3
             ("MIP_MASTER_WARN", "L:INI_MASTER_WARNING_CAPT_TOP|L:INI_MASTER_WARNING_CAPT_BOTTOM"),
             ("MIP_MASTER_CAUT", "L:INI_MASTER_CAUTION_FO_TOP|L:INI_MASTER_CAUTION_FO_BOTTOM"),   // (la cabina 3D del v2 fa servir les del FO)
             ("MIP_TERR_ON_ND_1", "L:INI_TERR_ON_CAPT"), ("MIP_TERR_ON_ND_2", "L:INI_TERR_ON_FO"),
+            ("MIP_AUTO_LAND", "L:INI_AUTOLAND_LIGHT"),
             ("PED_ECP_ENG", "L:INI_ECAM_ACTIVE_PAGE=1&!L:ECAM_CURRENT_STATUS=0"), ("PED_ECP_HYD", "L:INI_ECAM_ACTIVE_PAGE=2&!L:ECAM_CURRENT_STATUS=0"),
             ("PED_ECP_ELEC", "L:INI_ECAM_ACTIVE_PAGE=3&!L:ECAM_CURRENT_STATUS=0"), ("PED_ECP_BLEED", "L:INI_ECAM_ACTIVE_PAGE=4&!L:ECAM_CURRENT_STATUS=0"),
             ("PED_ECP_COND", "L:INI_ECAM_ACTIVE_PAGE=5&!L:ECAM_CURRENT_STATUS=0"), ("PED_ECP_PRESS", "L:INI_ECAM_ACTIVE_PAGE=6&!L:ECAM_CURRENT_STATUS=0"),
@@ -306,6 +307,7 @@ namespace SimConnect3
             // glareshield i panell principal
             ("MIP_MASTER_WARN", "PUSH", I1("INI_MASTER_WARNING_COMMAND"), null), ("MIP_MASTER_CAUT", "PUSH", I1("INI_MASTER_CAUTION_COMMAND"), null),
             ("MIP_CHRONO", "PUSH", I1("INI_CPT_CHRONO_BUTTON"), null),
+            ("MIP_AUTO_LAND", "PUSH", Tog("INI_AUTOLAND_LIGHT_TEST"), null),     // (com la cabina 3D del v2: el v2 fa pampallugues)
             ("MIP_TERR_ON_ND_1", "PUSH", Tog("INI_TERR_ON_CAPT"), null), ("MIP_TERR_ON_ND_2", "PUSH", Tog("INI_TERR_ON_FO"), null),
             ("MIP_CLK_CHR", "PUSH", I1("INI_CHR_START_COMMAND"), null), ("MIP_CLK_RST", "PUSH", I1("INI_CHR_RESET_COMMAND"), null),
             ("MIP_CLK_DATE", "DOWN", "1 (>L:INI_CLOCK_DATE_BUTTON)", null), ("MIP_CLK_DATE", "UP", "0 (>L:INI_CLOCK_DATE_BUTTON)", null),
@@ -360,7 +362,7 @@ namespace SimConnect3
         // ── lectures (tres: overhead, panell principal / pedestal, i les que canvien de pressa) ──
         sealed class IniRead { public readonly Dictionary<string, int> Idx = new(); public string[] Names = Array.Empty<string>(); public double[]? V; }
         private readonly IniRead _iniOv = new(), _iniMain = new(), _iniFast = new();
-        const int IniOvReads = 240, IniMainReads = 160, IniFastReads = 8;
+        const int IniOvReads = 240, IniMainReads = 160, IniFastReads = 20;
         const uint IniOvDef = 7410, IniOvReq = 7410, IniMainDef = 7411, IniMainReq = 7411, IniFastDef = 7412, IniFastReq = 7412;
         [StructLayout(LayoutKind.Sequential, Pack = 1)]
         struct IniOvStruct { [MarshalAs(UnmanagedType.ByValArray, SizeConst = IniOvReads)] public double[] v; }
@@ -385,6 +387,10 @@ namespace SimConnect3
         {
             "A:ELEVATOR TRIM POSITION,degrees", "A:ELEVATOR TRIM PCT,percent", "A:RUDDER TRIM,degrees",
             "L:INI_BRAKE_PRESSURE_ACCU_PRESS", "L:INI_BRAKE_PRESSURE_LEFT", "L:INI_BRAKE_PRESSURE_RIGHT", "A:ZULU TIME,seconds", "L:INI_ANNLT_SWITCH",
+            "A:ZULU MONTH OF YEAR,Number", "A:ZULU DAY OF MONTH,Number", "A:ZULU YEAR,Number", "L:INI_CLOCK_DATE_BUTTON",   // (8-11: DATE)
+            "L:INI_CHR_START_COMMAND", "L:INI_CHR_RESET_COMMAND", "L:INI_ET_RUNNING", "L:INI_CLOCK_RUN_STATE", "A:ABSOLUTE TIME,seconds",   // (12-16: CHR i ET)
+            "L:XMLVAR_Throttle1Position", "L:XMLVAR_Throttle2Position",   // (17-18: palanques de gas; 0 REV FULL, 1 ralentí, 2 CL, 3 FLX MCT, 4 TO GA)
+            "L:INI_TRIM_WHEEL_INDICATOR",   // (19: indicador del trim de profunditat del v2, 0..100; 50 = 0°, 100 = 13,5° UP)
         };
 
         static IEnumerable<string> IniSpecsOf(IEnumerable<FbOv> t)
@@ -436,7 +442,7 @@ namespace SimConnect3
             for (int i = 0; i < size; i++)
             {
                 string s = names[Math.Min(i, names.Count - 1)];   // (farciment: la mateixa mida que l'estructura)
-                float eps = s.Contains("TRIM") ? 0.01f : s.Contains("BRAKE_PRESSURE") ? 0.02f : s.Contains("ZULU") ? 1f
+                float eps = s.Contains("TRIM") ? 0.01f : s.Contains("BRAKE_PRESSURE") ? 0.02f : s.Contains("ZULU") ? 1f : s.Contains("ABSOLUTE") ? 0.5f
                           : s.Contains("percent") ? 0.5f : 0f;
                 if (s.StartsWith("L:")) simconnect.AddToDataDefinition(def, s, "Number", SIMCONNECT_DATATYPE.FLOAT64, eps, SimConnect.SIMCONNECT_UNUSED);
                 else
@@ -451,21 +457,40 @@ namespace SimConnect3
                 SIMCONNECT_PERIOD.VISUAL_FRAME, SIMCONNECT_DATA_REQUEST_FLAG.CHANGED, 0, 0, 0);
         }
 
-        // La primera lectura d'una petició amb CHANGED de vegades no arriba (després sí, quan canvia res): mentre una lectura
-        // no té dades, cada 2 s se'n demana una còpia sola (ONCE, petició +10) amb la mateixa definició.
+        // Les lectures amb CHANGED de vegades no envien un canvi (la primera lectura, o un selector que va i torna, p.ex.
+        // RUN / STP / RST del rellotge: la lectura es quedava a 2 amb el v2 a 1 i el rotatiu de l'app quedava encallat).
+        // Per això, cada segon se'n demana una còpia sola (ONCE, petició +10) amb la mateixa definició, i també 0,3 s i
+        // 1 s després de cada ordre (IniRefreshSoon).
         private System.Windows.Forms.Timer? _iniKickT;
         private void StartIniKick()
         {
             if (_iniKickT != null) return;
-            _iniKickT = new System.Windows.Forms.Timer { Interval = 2000 };
-            _iniKickT.Tick += (_, _) =>
-            {
-                if (simconnect == null || !IsA320Ini()) return;
-                foreach (var (r, id) in new[] { (_iniOv, IniOvDef), (_iniMain, IniMainDef), (_iniFast, IniFastDef) })
-                    if (r.Names.Length > 0 && r.V == null)
-                        try { simconnect.RequestDataOnSimObject((REQUESTS)(id + 10), (DEFINITIONS)id, SimConnect.SIMCONNECT_OBJECT_ID_USER, SIMCONNECT_PERIOD.ONCE, SIMCONNECT_DATA_REQUEST_FLAG.DEFAULT, 0, 0, 0); } catch { }
-            };
+            _iniKickT = new System.Windows.Forms.Timer { Interval = 1000 };
+            _iniKickT.Tick += (_, _) => IniRefresh();
             _iniKickT.Start();
+            // en clicar el simulador (l'app perd el focus) aquest puja les seves pop-out: es tornen a posar darrere de l'app
+            this.Deactivate += (_, _) =>
+            {
+                if (!IsA320Ini()) return;
+                foreach (int ms in new[] { 150, 500, 1200 })
+                    Task.Delay(ms).ContinueWith(_ => { try { BeginInvoke(new Action(() => { if (IsA320Ini() && _a320Active) IniPlaceMcdus(); })); } catch { } });
+            };
+        }
+        private void IniRefresh()
+        {
+            if (simconnect == null || !IsA320Ini()) return;
+            foreach (var (r, id) in new[] { (_iniOv, IniOvDef), (_iniMain, IniMainDef), (_iniFast, IniFastDef) })
+                if (r.Names.Length > 0)
+                    try { simconnect.RequestDataOnSimObject((REQUESTS)(id + 10), (DEFINITIONS)id, SimConnect.SIMCONNECT_OBJECT_ID_USER, SIMCONNECT_PERIOD.ONCE, SIMCONNECT_DATA_REQUEST_FLAG.DEFAULT, 0, 0, 0); } catch { }
+        }
+        private DateTime _iniRefreshSoonAt;
+        private void IniRefreshSoon()
+        {
+            // (com a molt un cop cada 250 ms: p.ex. la roda del trim envia moltes ordres seguides)
+            if ((DateTime.UtcNow - _iniRefreshSoonAt).TotalMilliseconds < 250) return;
+            _iniRefreshSoonAt = DateTime.UtcNow;
+            foreach (int ms in new[] { 300, 1000 })
+                Task.Delay(ms).ContinueWith(_ => { try { BeginInvoke(new Action(IniRefresh)); } catch { } });
         }
 
         /// <summary>Lectura del v2 (req 7410 / 7411 / 7412; +10 les còpies ONCE). Es guarda sempre; s'aplica només amb el v2 carregat.</summary>
@@ -591,10 +616,10 @@ namespace SimConnect3
             double vs = G("L:INI_vvi_dial"), fpa = G("L:INI_FPA_DIAL");
             ov.SetFcu(new panelAIR1000.FcuState(pw,
                 spd, mach, G("L:INI_FCU_SPD_DASHED") > 0.5, managed,
-                trk ? G("L:INI_TRK_DIAL") : G("L:INI_HEADING_DIAL"), G("L:INI_FCU_HDG_DASHED") > 0.5, G("L:INI_FCU_HDG_DOT") > 0.5, trk,
+                Math.Floor((trk ? G("L:INI_TRK_DIAL") : G("L:INI_HEADING_DIAL")) + 1e-6), G("L:INI_FCU_HDG_DASHED") > 0.5, G("L:INI_FCU_HDG_DOT") > 0.5, trk,
                 G("L:INI_Altitude_Dial"), G("L:INI_FCU_ALT_DOT") > 0.5,
                 vs, fpa, G("L:INI_FCU_VS_DASHED") > 0.5,
-                FbwStyle: true, Test: test));
+                Test: test));   // (el v2 mostra "-----" també en mode FPA)
             ov.SetKnobRing("MIP_FCU_ALT", G("L:INI_ALTITUDE_STATE") > 0.5);
             // QNH: XMLVAR_Baro1_Mode 0 QNH, 1 QFE, 2 / 3 STD → app 1 QNH, 2 QFE, 0 STD (3 = prova de llums)
             int bm = (int)Math.Round(G("L:XMLVAR_Baro1_Mode"));
@@ -616,19 +641,70 @@ namespace SimConnect3
         }
 
         /// <summary>Trim de profunditat i del timó, indicador de frens i rellotge (lectura ràpida).</summary>
-        private double _iniTrimNow = double.NaN, _iniTrimPct = double.NaN;
+        private double _iniTrimNow = double.NaN;
+        /// <summary>Graus del trim del v2 per grau del de l'MSFS (ELEVATOR TRIM POSITION).</summary>
+        private const double IniTrimK = 2.5;
         private void ApplyIniFast()
         {
             var ov = _a320Overhead;
             if (ov == null || _iniFast.V is not double[] v || !IsA320Ini() || (_xp != null && _xp.A320Loaded)) return;
-            _iniTrimNow = v[0]; _iniTrimPct = v[1];
-            ov.SetTrim((float)v[0]);
+            // (Pere 2026-12-08) el trim que es veu al v2 és el del seu indicador (L:INI_TRIM_WHEEL_INDICATOR), que segueix
+            // a la velocitat del motor de trim el de l'MSFS multiplicat per 2,5 (comprovat: MSFS 5,4° = 13,5° UP, MSFS -1,6°
+            // = 4 DN). Escala de l'indicador (comprovada als 3 punts): 0 = 4 DN, 50 = 0°, 100 = 13,5° UP.
+            double ind = v[19];
+            double trim = double.IsNaN(ind) ? v[0] * IniTrimK : ind >= 50 ? (ind - 50) / 50 * 13.5 : (ind - 50) / 50 * 4.0;
+            _iniTrimNow = v[0] * IniTrimK;   // (ordres: el valor ordenat, que l'MSFS posa a l'instant)
+            ov.SetTrim((float)trim);
             bool pw = _iniMain.V is double[] mv && IniEval(_iniMain, mv, IniPw);
             bool test = pw && Math.Abs(v[7]) < 0.5;
             ov.SetDisplay("PED_RUD_TRIM_DISP", !pw ? "" : test ? "888.8" : RudText(v[2]));
             ov.SetBrakeGauge((float)v[3], (float)v[4], (float)v[5]);
             int s = (int)Math.Floor(Math.Max(0, v[6])) % 86400;
-            ov.SetClock("", pw ? $"{s / 3600:00}:{s / 60 % 60:00}:{s % 60:00}" : "", "");
+            // la data es veu mentre DATE està premut
+            string utc = v[11] > 0.5 ? $"{(int)v[8]:00}:{(int)v[9]:00}:{(int)v[10] % 100:00}" : $"{s / 3600:00}:{s / 60 % 60:00}:{s % 60:00}";
+            var (chr, et) = IniClockCount(v[16], v[12] > 0.5, v[13] > 0.5, v[14] > 0.5, (int)Math.Round(v[15]));
+            ov.SetClock(pw ? chr : "", pw ? utc : "", pw ? et : "");
+            ov.SetThrottle(IniLeverPos(v[17]), IniLeverPos(v[18]));
+        }
+
+        /// <summary>
+        /// Posició de la palanca del v2 (XMLVAR_ThrottleNPosition: 0 REV FULL, 1 ralentí, 2 CL, 3 FLX MCT, 4 TO GA, contínua
+        /// entre detents) a l'escala de l'app (-1 REV FULL, 0 ralentí, 0.58 CL, 0.8 FLX MCT, 1 TO GA).
+        /// </summary>
+        static float IniLeverPos(double p)
+        {
+            if (double.IsNaN(p)) return 0;
+            p = Math.Clamp(p, 0, 4);
+            double r = p <= 1 ? p - 1 : p <= 2 ? (p - 1) * 0.58 : p <= 3 ? 0.58 + (p - 2) * 0.22 : 0.8 + (p - 3) * 0.2;
+            return (float)r;
+        }
+
+        /// <summary>
+        /// (Pere 2026-12-08) CHR i ET: el v2 no publica els temps, així que els compta l'app amb el temps del simulador.
+        /// CHR: cada prem de CHR engega / atura (també els de la cabina virtual: L:INI_CHR_START_COMMAND queda a 1 uns
+        /// 200 ms), RST el posa en blanc. ET: corre mentre L:INI_ET_RUNNING del v2 és 1, RST (selector a 2) el posa en blanc.
+        /// Cada cop que en comença a comptar un, rètol de 5 s a sobre del rellotge.
+        /// </summary>
+        private double _iniChrAcc, _iniChrFrom = double.NaN, _iniEtAcc, _iniEtFrom = double.NaN;
+        private bool _iniChrShown, _iniEtShown, _iniChrBtn, _iniRstBtn;
+        private (string chr, string et) IniClockCount(double t, bool chrBtn, bool rstBtn, bool etRun, int runState)
+        {
+            bool note = false;
+            if (chrBtn && !_iniChrBtn)
+            {
+                if (!double.IsNaN(_iniChrFrom)) { _iniChrAcc += t - _iniChrFrom; _iniChrFrom = double.NaN; }
+                else { _iniChrFrom = t; _iniChrShown = note = true; }
+            }
+            if (rstBtn && !_iniRstBtn) { _iniChrAcc = 0; _iniChrFrom = double.NaN; _iniChrShown = false; }
+            _iniChrBtn = chrBtn; _iniRstBtn = rstBtn;
+            if (runState == 2) { _iniEtAcc = 0; _iniEtFrom = double.NaN; _iniEtShown = false; }
+            else if (etRun && double.IsNaN(_iniEtFrom)) { _iniEtFrom = t; _iniEtShown = note = true; }
+            else if (!etRun && !double.IsNaN(_iniEtFrom)) { _iniEtAcc += t - _iniEtFrom; _iniEtFrom = double.NaN; }
+            if (note) _a320Overhead?.ShowNote("MIP_CLK_NOTE", "Estimated timer\nmay differ from\naircraft clock");
+            int cs = (int)Math.Max(0, _iniChrAcc + (double.IsNaN(_iniChrFrom) ? 0 : t - _iniChrFrom));
+            int es = (int)Math.Max(0, _iniEtAcc + (double.IsNaN(_iniEtFrom) ? 0 : t - _iniEtFrom));
+            return (_iniChrShown ? $"{Math.Min(99, cs / 60):00}:{cs % 60:00}" : "",
+                    _iniEtShown ? $"{Math.Min(99, es / 3600):00}:{es / 60 % 60:00}" : "");
         }
 
         // ── ordres ──
@@ -659,7 +735,8 @@ namespace SimConnect3
         private void TrySendIni(string id, string cmd)
         {
             if (simconnect == null) return;
-            try { System.IO.File.AppendAllText("ini_cmd_log.txt", $"{DateTime.Now:HH:mm:ss.f} {id} {cmd}\r\n"); } catch { }   // (diagnosi)
+            IniRefreshSoon();
+            if (!cmd.StartsWith("DELTA:")) try { System.IO.File.AppendAllText("ini_cmd_log.txt", $"{DateTime.Now:HH:mm:ss.f} {id} {cmd}\r\n"); } catch { }   // (diagnosi; sense la roda del trim)
             foreach (var c in IniCmds)
                 if (c.id == id && c.cmd == cmd)
                 {
@@ -670,7 +747,11 @@ namespace SimConnect3
             // MCDU
             if (id.StartsWith("PED_MCDU") && id.Length > 10 && id[9] == '_' && cmd == "PUSH")
             {
-                if (IniMcduKeys.TryGetValue(id[10..], out var k)) IniSend($"1 (>L:INI_MCDU{id[8]}_{k})");
+                if (IniMcduKeys.TryGetValue(id[10..], out var k))
+                {
+                    IniMcduProbe(id[8] - '0');   // (quina pop-out canvia: és la d'aquesta MCDU)
+                    IniSend($"1 (>L:INI_MCDU{id[8]}_{k})");
+                }
                 return;
             }
             // ATC: tecles del codi i CLR
@@ -700,8 +781,179 @@ namespace SimConnect3
                 return;
             }
             if (id == "PED_TRIM") { IniTrimCmd(cmd); return; }
+            if (id == "MIP_THROTTLE") { IniThrottleCmd(cmd); return; }
             if (id == "PED_RUD_TRIM" && cmd.StartsWith("POS:") && int.TryParse(cmd.AsSpan(4), out int rp)) { IniRudTrim(rp); return; }
             TrySendIniTable(id, cmd);
+            // RUN del rellotge (ET): sovint el v2 torna el selector a STP tot sol el primer cop (també a la cabina virtual:
+            // calia girar-lo dues vegades). Si al cap de 0,7 s no és a RUN, l'app ho torna a demanar una vegada.
+            if (id == "MIP_CLK_RUN" && cmd == "POS:0")
+                Task.Delay(700).ContinueWith(_ => { try { BeginInvoke(new Action(() =>
+                {
+                    if (IsA320Ini() && _iniFast.V is double[] fv && fv.Length > 15 && Math.Round(fv[15]) != 0) TrySendIniTable(id, cmd);
+                })); } catch { } });
+        }
+
+        /// <summary>
+        /// (Pere 2026-12-08) MCDU del v2: el v2 no publica el text de la MCDU. La pop-out de cada MCDU (la reconeix
+        /// PlaceFenixScreens) queda amagada darrere de l'app, a dalt a l'esquerra (on no hi ha cap forat) i per sota de les
+        /// altres pop-out; l'app en copia la imatge (StartIniMcduCapture) i la dibuixa a la seva pantalla de MCDU (pedestal i
+        /// mòdul MCDU). Sense forats: res no es baralla amb les altres finestres. (Abans: forat a la MCDU, amb pampallugues.)
+        /// </summary>
+        private void IniPlaceMcdus()
+        {
+            var ov = _a320Overhead;
+            if (ov == null) return;
+            ov.PedMcduPopoutMask = 0;   // (cap forat de MCDU)
+            if (!IsA320Ini()) { _iniMcduWin[0] = _iniMcduWin[1] = IntPtr.Zero; return; }
+            var mcdus = new HashSet<IntPtr>();
+            var win = new IntPtr[2];
+            foreach (var kv in _fxSlots)
+            {
+                int side = kv.Value == FxMcduSlot ? 0 : kv.Value == FxMcdu2Slot ? 1 : -1;
+                if (side < 0) continue;
+                mcdus.Add(kv.Key);
+                win[side] = kv.Key;
+            }
+            _iniMcduWin[0] = win[0]; _iniMcduWin[1] = win[1];
+            // totes les pop-out del v2 sempre darrere de l'app (en clicar el simulador, aquest les puja per sobre) i les
+            // altres per sobre de les MCDU (una MCDU no s'ha de veure mai pel forat d'una altra pantalla)
+            foreach (var kv in _fxSlots)
+                if (!mcdus.Contains(kv.Key)) try { XPlaneWindows.KeepBehind(kv.Key, this.Handle, mcdus); } catch { }
+            // lloc amagat: a dalt a l'esquerra de l'app (franja fosca de sobre del glareshield), l'una al costat de l'altra;
+            // alçada un 30% de la de l'app (a 4K, 600 px) perquè la imatge es llegeixi bé
+            var o = this.PointToScreen(System.Drawing.Point.Empty);
+            int h = Math.Max(200, Math.Min(600, (int)(this.ClientSize.Height * 0.30)));
+            int w = (int)Math.Round(h * IniMcduAspect);
+            for (int side = 0; side < 2; side++)
+            {
+                if (win[side] == IntPtr.Zero) continue;
+                var r = new System.Drawing.Rectangle(o.X + side * (w + 10), o.Y, w, h);
+                try
+                {
+                    if (!XPlaneWindows.IsAt(win[side], r)) XPlaneWindows.Place(win[side], r, this.Handle);
+                    // (Place la posa just darrere de l'app: les altres hi tornen a passar per sobre a la volta següent)
+                }
+                catch { }
+            }
+            StartIniMcduCapture();
+        }
+        /// <summary>Proporció amplada / alçada del vidre de la MCDU (PedMcdu1Glass: 340 × 295).</summary>
+        private const double IniMcduAspect = 340.0 / 295.0;
+        /// <summary>Finestres pop-out de les MCDU del v2 (0 esquerra, 1 dreta); les llegeix el fil de còpia.</summary>
+        private readonly IntPtr[] _iniMcduWin = new IntPtr[2];
+        private bool _iniMcduCapRunning;
+
+        /// <summary>
+        /// Fil de còpia de les MCDU del v2: cada 120 ms, si alguna pantalla de MCDU de l'app és a la vista, copia la imatge
+        /// de cada pop-out i, si ha canviat, la passa a l'app. Sense pop-out, la pantalla torna a quedar buida.
+        /// </summary>
+        private void StartIniMcduCapture()
+        {
+            if (_iniMcduCapRunning) return;
+            _iniMcduCapRunning = true;
+            var th = new System.Threading.Thread(() =>
+            {
+                var last = new ulong[2];
+                while (!IsDisposed)
+                {
+                    try
+                    {
+                        bool onScreen = _a320Overhead?.McduOnScreen == true;
+                        for (int side = 0; side < 2; side++)
+                        {
+                            IntPtr h = _iniMcduWin[side];
+                            System.Drawing.Bitmap? bmp = null;
+                            ulong hash = 0;
+                            if (h != IntPtr.Zero && onScreen)
+                            {
+                                bmp = XPlaneWindows.Capture(h);
+                                if (bmp == null) continue;   // (simulador ocupat: es torna a provar)
+                                hash = ImageHash(bmp);
+                                lock (_iniWinHash) _iniWinHash[h] = hash;
+                            }
+                            if (h != IntPtr.Zero && !onScreen) continue;   // (no es veu: es deixa la darrera imatge)
+                            if (hash == last[side]) { bmp?.Dispose(); continue; }
+                            last[side] = hash;
+                            int unit = side + 1;
+                            var b = bmp;
+                            try { BeginInvoke(new Action(() => { if (_a320Overhead != null) _a320Overhead.SetMcduImage(unit, b); else b?.Dispose(); })); }
+                            catch { b?.Dispose(); }
+                        }
+                        IniMcduProbeCheck();
+                    }
+                    catch { }
+                    System.Threading.Thread.Sleep(120);
+                }
+            }) { IsBackground = true, Name = "IniMcduCapture", Priority = System.Threading.ThreadPriority.BelowNormal };
+            th.Start();
+        }
+
+        // ── quina pop-out és de cada MCDU (Pere 2026-12-08: les MCDU sortien invertides) ──
+        // Les dues pop-out es diuen igual ("WASMINSTRUMENT"): no se sap quina és la del capità. En prémer una tecla d'una MCDU
+        // a l'app, la pop-out que canvia (i només ella) és la d'aquella MCDU; si estava assignada a l'altra, dues tecles
+        // seguides que ho diuen (per no equivocar-se amb una pàgina que es refresca sola) intercanvien les dues.
+        private readonly Dictionary<IntPtr, ulong> _iniWinHash = new();
+        private volatile Tuple<int, DateTime, Dictionary<IntPtr, ulong>>? _iniProbe;
+        private int _iniSwapVotes;
+        private void IniMcduProbe(int unit)
+        {
+            if (unit is not (1 or 2)) return;
+            Dictionary<IntPtr, ulong> snap;
+            lock (_iniWinHash) snap = new Dictionary<IntPtr, ulong>(_iniWinHash);
+            _iniProbe = Tuple.Create(unit, DateTime.UtcNow, snap);
+        }
+        /// <summary>(fil de còpia) Mira si, després d'una tecla, ha canviat una sola pop-out de MCDU.</summary>
+        private void IniMcduProbeCheck()
+        {
+            var pr = _iniProbe;
+            if (pr == null) return;
+            double t = (DateTime.UtcNow - pr.Item2).TotalSeconds;
+            if (t < 0.25) return;
+            var changed = new List<IntPtr>();
+            lock (_iniWinHash)
+                foreach (var h in _iniMcduWin)
+                    if (h != IntPtr.Zero && pr.Item3.TryGetValue(h, out var before) && _iniWinHash.TryGetValue(h, out var now) && now != before)
+                        changed.Add(h);
+            if (changed.Count == 1)
+            {
+                _iniProbe = null;
+                var win = changed[0]; int unit = pr.Item1;
+                try { BeginInvoke(new Action(() => IniAssignMcdu(win, unit))); } catch { }
+            }
+            else if (changed.Count > 1 || t > 1.5) _iniProbe = null;   // (totes dues o cap: no diu res)
+        }
+        /// <summary>La pop-out <paramref name="win"/> és la de la MCDU <paramref name="unit"/> (1 capità, 2 primer oficial).</summary>
+        private void IniAssignMcdu(IntPtr win, int unit)
+        {
+            if (!IsA320Ini() || !_fxSlots.TryGetValue(win, out int cur)) return;
+            int want = unit == 1 ? FxMcduSlot : FxMcdu2Slot;
+            if (cur != FxMcduSlot && cur != FxMcdu2Slot) return;
+            if (cur == want) { _iniSwapVotes = 0; return; }
+            if (++_iniSwapVotes < 2) return;
+            _iniSwapVotes = 0;
+            IntPtr other = IntPtr.Zero;
+            foreach (var kv in _fxSlots) if (kv.Value == want && kv.Key != win) other = kv.Key;
+            if (other != IntPtr.Zero) _fxSlots[other] = cur;
+            _fxSlots[win] = want;
+            try { System.IO.File.AppendAllText("panelAIR_App_crash.txt", $"\r\n[A320 v2 {DateTime.Now:HH:mm:ss}] MCDU {unit}: pop-out canviada de costat"); } catch { }
+            IniPlaceMcdus();
+        }
+
+        /// <summary>Empremta del contingut d'una imatge (per no tornar a dibuixar la MCDU si no ha canviat).</summary>
+        private static ulong ImageHash(System.Drawing.Bitmap b)
+        {
+            var d = b.LockBits(new System.Drawing.Rectangle(0, 0, b.Width, b.Height), System.Drawing.Imaging.ImageLockMode.ReadOnly,
+                System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            try
+            {
+                int n = Math.Abs(d.Stride) * d.Height / 8;
+                var buf = new long[n];
+                Marshal.Copy(d.Scan0, buf, 0, n);
+                ulong hh = 1469598103934665603UL ^ (ulong)(b.Width * 31 + b.Height);
+                foreach (long v in buf) hh = (hh ^ (ulong)v) * 1099511628211UL;
+                return hh == 0 ? 1 : hh;
+            }
+            finally { b.UnlockBits(d); }
         }
 
         private void IniRmp(string id, string cmd)
@@ -717,10 +969,51 @@ namespace SimConnect3
             else if (key == "XFER" && cmd == "PUSH") IniSend(u == 1 ? "(>K:COM_STBY_RADIO_SWAP)" : "(>K:COM2_RADIO_SWAP)");
         }
 
+        // ── palanques de gas des de l'app ("BOTH:v", "LEFT:v", "RIGHT:v"; v a l'escala de l'app: -1 REV FULL … 1 TO GA) ──
+        // (Pere 2026-12-08, comprovat amb els motors parats) K:THROTTLEn_AXIS_SET_EX1 posa la palanca del v2 a l'instant:
+        // -8192 ralentí (i tot el que hi ha per sota: l'eix no fa reversa), 0 CL, 8192 FLX MCT, 16384 TO GA, gairebé lineal
+        // entremig. La reversa (posició 0..1 de XMLVAR_ThrottleNPosition) només amb K:THROTTLE(n)_DECR: 0,025 per pas,
+        // comptats des del fons de la zona de ralentí (eix -16384; des de -8192 els 10 primers passos no fan res).
+        // Cada ordre és absoluta (eix + passos des del ralentí), mai relativa: si el simulador en perd una, la següent ho
+        // arregla (abans, amb passos relatius, la palanca es quedava curta: FULL ordenat i 0,25 al v2).
+        // Amb un quadrant de gas físic connectat, el v2 torna la palanca a la del quadrant.
+        private readonly double[] _iniThrSent = { double.NaN, double.NaN };   // darrera posició enviada (0..4)
+        private void IniThrottleCmd(string cmd)
+        {
+            int c = cmd.IndexOf(':');
+            if (c < 0 || !float.TryParse(cmd.AsSpan(c + 1), System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out float a)) return;
+            string which = cmd[..c];
+            a = Math.Clamp(a, -1f, 1f);
+            // escala de l'app → posició del v2 (inversa d'IniLeverPos)
+            double p = a < 0 ? 1 + a : a <= 0.58 ? 1 + a / 0.58 : a <= 0.8 ? 2 + (a - 0.58) / 0.22 : 3 + (a - 0.8) / 0.2;
+            bool[] on = { which != "RIGHT", which != "LEFT" };
+            if (!on[0] && !on[1]) return;
+            var rpn = new System.Text.StringBuilder();
+            if (p >= 1)
+            {
+                int axis = (int)Math.Round(Math.Clamp((p - 2) * 8192, -8192, 16384));
+                for (int e = 0; e < 2; e++) if (on[e]) rpn.Append($"{axis} (>K:THROTTLE{e + 1}_AXIS_SET_EX1) ");
+            }
+            else
+            {
+                int steps = Math.Clamp((int)Math.Round((1 - p) / 0.025), 0, 40);
+                for (int e = 0; e < 2; e++) if (on[e]) rpn.Append($"-16384 (>K:THROTTLE{e + 1}_AXIS_SET_EX1) ");
+                // les dues: THROTTLE_DECR (tots els motors, més curt: cap a la bústia de 1023 caràcters)
+                string k = on[0] && on[1] ? "(>K:THROTTLE_DECR) " : $"(>K:THROTTLE{(on[0] ? 1 : 2)}_DECR) ";
+                for (int i = 0; i < steps; i++) rpn.Append(k);
+            }
+            SendGenericRpn(rpn.ToString().TrimEnd());
+            for (int e = 0; e < 2; e++) if (on[e]) _iniThrSent[e] = p;
+            _iniThrCmdAt = DateTime.UtcNow;
+        }
+        private DateTime _iniThrCmdAt;
+
         // trim de profunditat: com el FBW (BEGIN / DELTA), però amb ELEVATOR_TRIM_SET i els límits apresos de la lectura
         private float? _iniTrimTarget;
         private double _iniTrimBase, _iniTrimUp = 13.5, _iniTrimDn = 13.5;   // (K:ELEVATOR_TRIM_SET del v2: ±16383 = ±13,5°, amb el tope de -4° a baix)
-        private DateTime _iniTrimLastDelta;
+        private DateTime _iniTrimLastDelta, _iniTrimLastSend;
+        private int _iniTrimLastRaw = int.MinValue;
         private System.Windows.Forms.Timer? _iniTrimTimer;
         private void IniTrimCmd(string cmd)
         {
@@ -742,17 +1035,19 @@ namespace SimConnect3
             if (_iniTrimTarget is not float tg) { _iniTrimTimer?.Stop(); return; }
             double since = (DateTime.UtcNow - _iniTrimLastDelta).TotalSeconds;
             if ((since > 0.5 && !double.IsNaN(_iniTrimNow) && Math.Abs(_iniTrimNow - tg) < 0.01) || since > 6) { _iniTrimTarget = null; _iniTrimTimer?.Stop(); return; }
-            // límits (graus a ±100 %) apresos de la lectura: graus / (percentatge / 100)
-            if (!double.IsNaN(_iniTrimNow) && !double.IsNaN(_iniTrimPct) && Math.Abs(_iniTrimNow) > 0.3 && Math.Abs(_iniTrimPct) > 2)
-            {
-                double lim = Math.Abs(_iniTrimNow / (_iniTrimPct / 100.0));
-                if (lim > 1 && lim < 40) { if (_iniTrimNow > 0) _iniTrimUp = lim; else _iniTrimDn = lim; }
-            }
-            double cmd = tg;   // (el v2 posa el trim a l'instant: sense correcció, que el faria oscil·lar)
+            // graus del v2 → graus de l'MSFS (÷ 2,5); K:ELEVATOR_TRIM_SET: ±16383 = ±13,5° de l'MSFS (l'MSFS el posa a
+            // l'instant; l'indicador del v2 el segueix a la velocitat del motor de trim)
+            double cmd = tg / IniTrimK;
             double frac = cmd >= 0 ? cmd / _iniTrimUp : cmd / _iniTrimDn;
             int raw = (int)Math.Round(Math.Clamp(frac, -1, 1) * 16383);
             if (raw == 0) raw = 1;   // (el v2 no fa cas d'un 0: 1 = 0,0008°)
-            IniSend($"{raw} (>K:ELEVATOR_TRIM_SET)");
+            // (Pere 2026-12-08: la roda trigava 2-3 s) directe, sense la cua d'IniSend, i el mateix valor com a molt cada
+            // 250 ms: abans cada pas de 40 ms entrava a la cua (35 ms, però el temporitzador de Windows en fa ~47) i s'hi
+            // acumulaven segons d'ordres velles
+            var now = DateTime.UtcNow;
+            if (raw == _iniTrimLastRaw && (now - _iniTrimLastSend).TotalMilliseconds < 250) return;
+            _iniTrimLastRaw = raw; _iniTrimLastSend = now;
+            SendGenericRpn($"{raw} (>K:ELEVATOR_TRIM_SET)");
         }
 
         // trim del timó: palanca amb molla (0 L, 1 al mig, 2 R): un toc, i mantenint-la, un cada 100 ms passat mig segon
