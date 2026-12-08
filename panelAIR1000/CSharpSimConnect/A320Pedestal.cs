@@ -2389,6 +2389,7 @@ namespace panelAIR1000
         }
         public override void Tap(PointF p)
         {
+            if (A320OverheadControl.OvhdSim == 4) return;   // (Pere 2026-12-08: al v2 el GRAVITY GEAR no fa res: sense animació ni ordres)
             if (!CrankMode) { Extended = !Extended; Owner.RaiseCommand(Id, Extended ? "DOWN" : "UP"); Changed(); return; }
             if (!Deployed)
             {
@@ -2480,6 +2481,7 @@ namespace panelAIR1000
         {
             _rpDir = 0;
             if (!CrankMode || !Deployed || !HitTest(p)) return;
+            if (A320OverheadControl.OvhdSim == 4) return;
             var kc = KnobCenter(_crankRot); float kx = p.X - kc.X, ky = p.Y - kc.Y, kr = KnobR * U;
             if (kx * kx + ky * ky <= kr * kr * 1.2f && (Turns < 0.001f || Turns > MaxTurns - 0.001f)) return;   // (el pom guarda)
             _rpDir = p.X < _cx ? -1 : 1; _rpStart = s_rpClock.Elapsed.TotalSeconds; _rpDone = 0; _rpSkip = false;

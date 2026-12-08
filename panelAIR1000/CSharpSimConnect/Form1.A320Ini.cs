@@ -286,7 +286,7 @@ namespace SimConnect3
             IniSel("PED_ATC_SYS", "INI_TCAS_ATC_STATE", "INSTRUMENT_TCAS_ATC_SYS_IE_ID", 2),         // 0 SYS 1, 1 SYS 2
             // porta de la cabina (INI_3State_Springloaded_Switch_New, INVERT_ANIM): v2 0 / 1 NORM / 2; app 0 UNLOCK (amunt),
             // 1 NORM, 2 LOCK. Només la L-var (amb l'esdeveniment B: al davant, el v2 no feia res)
-            IniPos("PED_COCKPIT_DOOR_SW", "INI_COCKPIT_DOOR_LOCK_SWITCH", new double[] { 2, 1, 0 }),
+            IniPos("PED_COCKPIT_DOOR_SW", "INI_COCKPIT_DOOR_LOCK_SWITCH", new double[] { 0, 1, 2 }),   // (v2: 0 UNLOCK, 1 ARM, 2 LOCK, com l'app; abans al revés)
             // WXR del v2 (A320WxV2.cs, Pere 2026-12-08). Selectors: 0 OFF, 1 ALL WX, 2 PATH WX, 3 ELEVN, 4 MAP (la captura
             // del Pere: CPT = 1 a ALL WX, F/O = 2 a PATH WX). WXR/PWS: 0 = 1 (amunt), 1 = OFF, 2 = 2 (la cabina la mou
             // amb aquesta L-var: "(L:INI_WX_SYS_SWITCH) 100 * (>O:…_Animation_Target_Position)"). GAIN: 0 MIN … 5 AUTO … 10 MAX.
@@ -440,9 +440,13 @@ namespace SimConnect3
             "L:XMLVAR_Baro1_Mode", "A:KOHLSMAN SETTING MB:1,millibars", "A:KOHLSMAN SETTING HG:1,inHg", "L:XMLVAR_Baro_Selector_HPA_1",
             "A:TRANSPONDER CODE:1,Bco16", "A:FLAPS HANDLE INDEX,Number", "A:SPOILERS HANDLE POSITION,percent", "A:SPOILERS ARMED,Bool", "L:INI_SPOILERS_ARMED",
             "A:GEAR HANDLE POSITION,Bool",
-            "A:COM ACTIVE FREQUENCY:1,MHz", "A:COM STANDBY FREQUENCY:1,MHz", "A:COM ACTIVE FREQUENCY:2,MHz", "A:COM STANDBY FREQUENCY:2,MHz",
+            "A:COM ACTIVE FREQUENCY:1,MHz", "A:COM ACTIVE FREQUENCY:2,MHz", "A:COM ACTIVE FREQUENCY:3,MHz",
             // RMP del v2 (codi de les tecles de la cabina: "(L:INI_RMP1_STATE) 1 == if{ 2 (>L:INI_SELECTED_RADIO_CPT) }", etc.)
-            "A:COM ACTIVE FREQUENCY:3,MHz", "A:COM STANDBY FREQUENCY:3,MHz",
+            // (Pere 2026-12-08) pantalles de l'RMP: el v2 guarda les seves reserves (kHz; VOR / LS en 10 kHz; 0 = "dAtA") i no les de l'MSFS;
+            // en mode NAV, la pantalla és la de la ràdio triada (VOR = NAV 1 / 2, LS = NAV 3, ADF = ADF 1 / 2)
+            "L:INI_COM1_STBY_FREQUENCY", "L:INI_COM2_STBY_FREQUENCY", "L:INI_COM3_STBY_FREQUENCY", "L:INI_VOR1_STBY_FREQUENCY", "L:INI_VOR2_STBY_FREQUENCY",
+            "L:INI_ILS_STBY_FREQUENCY", "L:INI_ADF1_STBY_FREQUENCY", "L:INI_ADF2_STBY_FREQUENCY", "A:NAV ACTIVE FREQUENCY:1,MHz", "A:NAV ACTIVE FREQUENCY:2,MHz",
+            "A:NAV ACTIVE FREQUENCY:3,MHz", "A:ADF ACTIVE FREQUENCY:1,KHz", "A:ADF ACTIVE FREQUENCY:2,KHz",
             "L:INI_RMP1_STATE", "L:INI_RMP2_STATE", "L:INI_SELECTED_RADIO_CPT", "L:INI_SELECTED_RADIO_FO",
             "L:INI_COMM_HF1_CPT", "L:INI_COMM_HF2_CPT", "L:INI_COMM_AM_CPT", "L:INI_COMM_HF1_FO", "L:INI_COMM_HF2_FO", "L:INI_COMM_AM_FO",
             // llums de les tecles (provat al v2, Pere 2026-12-08): NAV = INI_CPT_RADIO_MODE / INI_FO_RADIO_MODE (l'XML del v2 diu
@@ -490,9 +494,14 @@ namespace SimConnect3
                     if (a == key[4..])
                     {
                         int steps = panelAIR1000.OhAcpVol.Steps;
-                        if (cmd is "ON" or "OFF") IniSend($"{(cmd == "ON" ? 1 : 0)} (>L:XMLVAR_{k}_{s}_Switch_Down)");
+                        // (Pere 2026-12-08) els rotatius de baix (VOR1 … ADF2, PA) del v2 són INI_AIRLINER_Radio_Volume_Knob_Template_NEW:
+                        // el pom del VC només rellegeix el volum quan canvia L:__ACP_<costat>_<nom>_VOL_KNOB (el de dalt vigila el
+                        // volum mateix). Després d'escriure, es toca aquesta variable perquè el VC el rellegeixi (també l'estirat: _SWITCH)
+                        string node = $"__ACP_{(u == 3 ? "OVHD" : s)}_{(a == "ILS" ? "LS" : a)}_VOL";
+                        string bump(string suf) => $" (L:{node}_{suf}) 1 + (>L:{node}_{suf})";
+                        if (cmd is "ON" or "OFF") IniSend($"{(cmd == "ON" ? 1 : 0)} (>L:XMLVAR_{k}_{s}_Switch_Down)" + bump("SWITCH"));
                         else if (cmd.StartsWith("VOL:") && int.TryParse(cmd.AsSpan(4), out int n))
-                            IniSend($"{(Math.Clamp(n, 0, steps) / (double)steps).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)} (>L:INI_{k}_VOLUME_{s})");
+                            IniSend($"{(Math.Clamp(n, 0, steps) / (double)steps).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)} (>L:INI_{k}_VOLUME_{s})" + bump("KNOB"));
                         return;
                     }
                 return;
@@ -505,9 +514,9 @@ namespace SimConnect3
             }
             if (key == "INT_RAD" && cmd.StartsWith("POS:") && int.TryParse(cmd.AsSpan(4), out int ir))
                 IniSend($"{Math.Clamp(ir, 0, 2)} (>L:INI_{s}_INT_RAD_SWITCH)");
-            // (Pere 2026-12-08) tecla PA: al v2 és INI_Push_Held (L:INI_PA_CAPTAIN / _FO / _STBY a 1 mentre es prem; el LED
-            // la segueix). L'app només envia PUSH: cada toc l'engega / l'apaga (com mantenir-la premuda al VC)
-            if (key == "PA" && cmd == "PUSH") { string v = IniPaVar(u); IniSend($"({v}) ! (>{v})"); }
+            // (Pere 2026-12-08) tecla PA: al v2 és INI_Push_Held, momentània (L:INI_PA_CAPTAIN / _FO / _STBY a 1 mentre es
+            // prem; el LED la segueix). L'app només envia PUSH: 1 i, 0,3 s després, 0 (abans es quedava premuda)
+            if (key == "PA" && cmd == "PUSH") { string v = IniPaVar(u); IniSend($"1 (>{v})"); IniSendLater($"0 (>{v})", 300); }
         }
         static string IniPaVar(int u) => u == 1 ? "L:INI_PA_CAPTAIN" : u == 2 ? "L:INI_PA_FO" : "L:INI_PA_STBY";
 
@@ -532,7 +541,7 @@ namespace SimConnect3
         /// <summary>Trim de profunditat (graus de l'indicador i %), trim del timó, pressions de fre (milers de PSI) i hora UTC.</summary>
         static readonly string[] IniFastSpecs =
         {
-            "A:ELEVATOR TRIM POSITION,degrees", "A:ELEVATOR TRIM PCT,percent", "A:RUDDER DEFLECTION,degrees",   // (2: el v2 fa el trim del timó movent el timó: A:RUDDER TRIM queda a 0)
+            "A:ELEVATOR TRIM POSITION,degrees", "A:ELEVATOR TRIM PCT,percent", "A:RUDDER DEFLECTION PCT,percent",   // (2: el v2 fa el trim del timó movent el timó: A:RUDDER TRIM queda a 0; Pere 2026-12-08: el VC mostra la posició × 30°, no la deflexió de 25°)
             "L:INI_BRAKE_PRESSURE_ACCU_PRESS", "L:INI_BRAKE_PRESSURE_LEFT", "L:INI_BRAKE_PRESSURE_RIGHT", "A:ZULU TIME,seconds", "L:INI_ANNLT_SWITCH",
             "A:ZULU MONTH OF YEAR,Number", "A:ZULU DAY OF MONTH,Number", "A:ZULU YEAR,Number", "L:INI_CLOCK_DATE_BUTTON",   // (8-11: DATE)
             "L:INI_CHR_START_COMMAND", "L:INI_CHR_RESET_COMMAND", "L:INI_ET_RUNNING", "L:INI_CLOCK_RUN_STATE", "A:ABSOLUTE TIME,seconds",   // (12-16: CHR i ET)
@@ -756,7 +765,8 @@ namespace SimConnect3
         private void IniBatDisplays(panelAIR1000.A320OverheadControl ov, double[] v)
         {
             bool test = IniTest(_iniOv, v);
-            static string Volt(double x) => x < 0.5 ? "" : x.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+            // (Pere 2026-12-08) el v2 trunca a una decimal (28.39 → 28.3), no arrodoneix
+            static string Volt(double x) => x < 0.5 ? "" : (Math.Floor(x * 10 + 1e-6) / 10).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
             ov.SetDisplay("ELEC_BAT1_V", test ? "88.8" : Volt(IniG(_iniOv, v, IniBat1V)));
             ov.SetDisplay("ELEC_BAT2_V", test ? "88.8" : Volt(IniG(_iniOv, v, IniBat2V)));
         }
@@ -801,17 +811,36 @@ namespace SimConnect3
                 bool on = G($"L:INI_RMP{u}_STATE") > 0.5, lit = on && pw;
                 int sel = IniRmpSel(u, G($"L:INI_SELECTED_RADIO_{sd}"));
                 ov.SetPosition(p + "_ON_OFF", on ? 0 : 1);   // app 0 = ON (amunt)
-                // (Pere 2026-12-08) amb VHF3 la pantalla activa del v2 diu "dAtA" (VHF3 reservada a dades); la de reserva, la freqüència
-                string act = sel == 3 ? "dAtA" : F(G($"A:COM ACTIVE FREQUENCY:{sel},MHz"));
+                // (Pere 2026-12-08, captures del VC) pantalles:
+                //  - VHF n: activa = A:COM ACTIVE FREQUENCY:n; reserva = L:INI_COMn_STBY_FREQUENCY (kHz) del v2 (la de l'MSFS no la
+                //    fa servir). A la VHF3 la freqüència 0 és "dAtA", i el XFER la passa d'una pantalla a l'altra.
+                //  - mode NAV amb VOR / LS / ADF: VOR = NAV 1 / 2 i L:INI_VORn_STBY_FREQUENCY (10 kHz), LS = NAV 3 i
+                //    L:INI_ILS_STBY_FREQUENCY, ADF = ADF 1 / 2 i L:INI_ADFn_STBY_FREQUENCY (kHz, "420.0").
+                static string Khz(double khz) => khz < 1 ? "dAtA" : F(khz / 1000.0);
+                static string Nav(double mhz) => mhz < 1 ? "" : mhz.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+                static string Adf(double khz) => khz < 1 ? "" : khz.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+                string act, stby;
+                bool navMode = G($"L:INI_{sd}_RADIO_MODE") > 0.5;
+                if (navMode && G($"L:INI_COMM_ADF_{sd}") > 0.5) { act = Adf(G($"A:ADF ACTIVE FREQUENCY:{u},KHz")); stby = Adf(G($"L:INI_ADF{u}_STBY_FREQUENCY")); }
+                else if (navMode && G($"L:INI_COMM_VOR_{sd}") > 0.5) { act = Nav(G($"A:NAV ACTIVE FREQUENCY:{u},MHz")); stby = Nav(G($"L:INI_VOR{u}_STBY_FREQUENCY") / 100.0); }
+                else if (navMode && G($"L:INI_COMM_LS_{sd}") > 0.5) { act = Nav(G("A:NAV ACTIVE FREQUENCY:3,MHz")); stby = Nav(G("L:INI_ILS_STBY_FREQUENCY") / 100.0); }
+                else
+                {
+                    double a = G($"A:COM ACTIVE FREQUENCY:{sel},MHz");
+                    act = sel == 3 && a < 1 ? "dAtA" : F(a);
+                    stby = Khz(G($"L:INI_COM{sel}_STBY_FREQUENCY"));
+                    if (sel != 3 && stby == "dAtA") stby = "";
+                }
                 ov.SetDisplay(p + "_ACTIVE", lit ? (test ? "888.888" : act) : "");
-                ov.SetDisplay(p + "_STBY", lit ? (test ? "888.888" : F(G($"A:COM STANDBY FREQUENCY:{sel},MHz"))) : "");
+                ov.SetDisplay(p + "_STBY", lit ? (test ? "888.888" : stby) : "");
                 for (int n = 1; n <= 3; n++) ov.SetLight($"{p}_VHF{n}", lit && (sel == n || test));
                 ov.SetLight(p + "_HF1", lit && (G($"L:INI_COMM_HF1_{sd}") > 0.5 || test));
                 ov.SetLight(p + "_HF2", lit && (G($"L:INI_COMM_HF2_{sd}") > 0.5 || test));
                 ov.SetLight(p + "_AM", lit && (G($"L:INI_COMM_AM_{sd}") > 0.5 || test));
                 // SEL = INI_x_COM_SEL; NAV = INI_x_RADIO_MODE (mode NAV: només llavors VOR / LS / ADF fan res); VOR / LS / ADF = INI_COMM_x
                 // Abans l'app llegia INI_RMPn_*_STATE, que el v2 no fa servir (regla d'or)
-                ov.SetLight(p + "_SEL", lit && (G($"L:INI_{sd}_COM_SEL") > 0.5 || test));
+                // (Pere 2026-12-08) SEL com el VC: "(L:INI_x_COM_SEL, Bool) 1 ==" (només amb el valor 1; abans qualsevol valor > 0,5)
+                ov.SetLight(p + "_SEL", lit && (Math.Round(G($"L:INI_{sd}_COM_SEL")) == 1 || test));
                 ov.SetLight(p + "_NAV", lit && (G($"L:INI_{sd}_RADIO_MODE") > 0.5 || test));
                 ov.SetLight(p + "_VOR", lit && (G($"L:INI_COMM_VOR_{sd}") > 0.5 || test));
                 ov.SetLight(p + "_ILS", lit && (G($"L:INI_COMM_LS_{sd}") > 0.5 || test));
@@ -823,10 +852,12 @@ namespace SimConnect3
             bool wxOn = Math.Round(G("L:INI_WX_SYS_SWITCH")) != 1;
             ov.SetLight("PED_WX2_TURB", pw && ((G("L:A320_WXR_SEL_TURB") < 0.5 && wxOn) || test));
             ov.SetLight("PED_WX2_HZD", pw && ((G("L:A320_WXR_SEL_HZD") < 0.5 && wxOn) || test));
-            ov.SetPosition("PED_WX2_ELEVN_CPT", (int)Math.Round(G("L:__KNOB_WER_CPT_ELEVN")));
-            ov.SetPosition("PED_WX2_ELEVN_FO", (int)Math.Round(G("L:__KNOB_WER_FO_ELEVN")));
+            ov.SetPosition("PED_WX2_ELEVN_CPT", (int)Math.Round(G("L:__KNOB_WER_CPT_ELEVN") * 10) % 360);   // (1 per clic = 10° del VC)
+            ov.SetPosition("PED_WX2_ELEVN_FO", (int)Math.Round(G("L:__KNOB_WER_FO_ELEVN") * 10) % 360);
             IniApplyAcp(ov, G, pw, test);
-            // (Pere 2026-12-08) GRAVITY GEAR: al v2 no fa res, ni des del VC → a l'app sense funció (ni ordres ni lectures)
+            // (Pere 2026-12-08) GRAVITY GEAR: al v2 no fa res, ni des del VC → a l'app sense funció (ni ordres ni lectures):
+            // la maneta sempre guardada i quieta (OhGravityGear no respon al tacte amb OvhdSim 4)
+            ov.SetPosition("PED_GRAVITY_CRANK", 0);
         }
         private readonly int[] _iniRmpSel = { 1, 2 };
         private readonly bool[] _iniRmpOn = { true, true };
@@ -850,7 +881,7 @@ namespace SimConnect3
             ov.SetTrim((float)trim);
             bool pw = _iniMain.V is double[] mv && IniEval(_iniMain, mv, IniPw);
             bool test = pw && Math.Abs(v[7]) < 0.5;
-            ov.SetDisplay("PED_RUD_TRIM_DISP", !pw ? "" : test ? "888.8" : RudText(v[2]));
+            ov.SetDisplay("PED_RUD_TRIM_DISP", !pw ? "" : test ? "888.8" : RudText(v[2] * 0.30));   // (% del timó × 30, com el VC: 1,0° de deflexió = 1.2)
             ov.SetBrakeGauge((float)v[3], (float)v[4], (float)v[5]);
             int s = (int)Math.Floor(Math.Max(0, v[6])) % 86400;
             // la data es veu mentre DATE està premut
@@ -962,10 +993,9 @@ namespace SimConnect3
             if (id is "PED_WX2_TURB" or "PED_WX2_HZD" && cmd == "PUSH") { string v = "A320_WXR_SEL_" + id[8..]; IniSend($"(L:{v}) ! (>L:{v})"); return; }
             if (id is "PED_WX2_ELEVN_CPT" or "PED_WX2_ELEVN_FO" && cmd is "INC" or "DEC")
             {
-                // (Pere 2026-12-08) l'esdeveniment B: no fa res des de l'app; el pom del v2 (INI_Infinite_Knob_Template, només
-                // visual) llegeix el seu angle de L:__KNOB_WER_x_ELEVN (graus): l'app el gira 10° per pas
-                string v = $"L:__KNOB_WER_{id[14..]}_ELEVN";
-                IniSend($"({v}) {(cmd == "INC" ? 10 : -10)} + dnor (>{v})");
+                // (Pere 2026-12-08) al v2 el pom ELEVN és només decoratiu (INI_Infinite_Knob_Template sense cap codi) i el VC
+                // només el gira amb l'esdeveniment B:, que des de l'app no fa res: l'app no envia res (regla d'or: no es mou
+                // fins que el VC el gira; L:__KNOB_WER_x_ELEVN compta 1 per clic i el VC gira 10° per clic)
                 return;
             }
             // FLAPS: posició 0 … 4
@@ -1174,14 +1204,16 @@ namespace SimConnect3
             {
                 case "TUNING_KNOB":
                 {
-                    string part = cmd.EndsWith("_FINE") ? "FRACT" : "WHOLE", dir = cmd.StartsWith("INC") ? "INC" : "DEC";
-                    IniSend($"(>K:{c}_RADIO_{part}_{dir})");
+                    // (Pere 2026-12-08) com el pom del VC (INI_RADIO_KNOB_OUTER / INNER_TEMPLATE): el v2 tria la ràdio i guarda la
+                    // reserva ell mateix (L:INI_COMn_STBY_FREQUENCY); amb K:COMn_RADIO_* només canviava la de l'MSFS, que no mostra
+                    string part = cmd.EndsWith("_FINE") ? "INNER" : "OUTER", dir = cmd.StartsWith("INC") ? "CLOCKWISE" : "ANTICLOCKWISE";
+                    IniSend($"1 (>L:INI_RMP_COM{u}_STBY_{part}_KNOB_TURNED_{dir})");
                     break;
                 }
                 case "XFER" when cmd == "PUSH":
-                    // la tecla del v2 (RADIO_x_SEL_TRANS) escriu INI_x_VHF_TRANSFER_SWITCH_COMMAND; i el canvi de l'MSFS
-                    IniSend($"1 (>L:INI_{sd}_VHF_TRANSFER_SWITCH_COMMAND) " + (sel == 1 ? "(>K:COM_STBY_RADIO_SWAP)" : $"(>K:COM{sel}_RADIO_SWAP)"));
-                    IniSendLater($"0 (>L:INI_{sd}_VHF_TRANSFER_SWITCH_COMMAND)", 150);
+                    // la tecla del v2 (RADIO_x_SEL_TRANS) només escriu INI_x_VHF_TRANSFER_SWITCH_COMMAND (el v2 fa el canvi);
+                    // abans l'app hi afegia el K:COMn_RADIO_SWAP de l'MSFS
+                    IniSend($"1 (>L:INI_{sd}_VHF_TRANSFER_SWITCH_COMMAND)");
                     break;
                 case "VHF1" or "VHF2" or "VHF3" when cmd == "PUSH":
                     IniSend(onIf($"{key[3]} (>L:INI_SELECTED_RADIO_{sd})"));
@@ -1383,7 +1415,11 @@ namespace SimConnect3
                 {
                     if (!IsA320Ini() || !System.IO.File.Exists("ini_cmd.flag")) return;
                     var lines = System.IO.File.ReadAllLines("ini_cmd.flag"); System.IO.File.Delete("ini_cmd.flag");
-                    foreach (var ln in lines) { var p = ln.Trim().Split(' '); if (p.Length == 2) OnA320Command(p[0], p[1]); }
+                    foreach (var ln in lines)
+                    {
+                        if (ln.StartsWith("RPN ")) { IniSend(ln[4..]); continue; }   // (diagnosi: codi cru pel mateix camí que l'app)
+                        var p = ln.Trim().Split(' '); if (p.Length == 2) OnA320Command(p[0], p[1]);
+                    }
                 }
                 catch { }
             };
