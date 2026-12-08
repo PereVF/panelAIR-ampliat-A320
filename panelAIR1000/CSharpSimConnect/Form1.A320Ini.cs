@@ -201,7 +201,7 @@ namespace SimConnect3
             IniPos("INT_LT_ICE_IND_STBY_COMPASS", "INI_STANDBY_COMPASS_SWITCH", FbU1),
             IniPos("INT_LT_DOME", "INI_DOME_LIGHT_SWITCH", FbS3),
             IniPos("INT_LT_ANN_LT", "INI_ANNLT_SWITCH", FbS3),
-            IniPos("SIGNS_SEAT_BELTS", "INI_SEATBELTS_SWITCH", new double[] { 0, 2 }),
+            IniPos("SIGNS_SEAT_BELTS", "INI_SEATBELTS_SWITCH", FbS3),   // (el v2 té ON / AUTO / OFF, com a la captura del VC; abans {0, 2})
             IniPos("SIGNS_NO_PED", "INI_NO_SMOKING_SWITCH", FbS3),
             IniPos("SIGNS_EMER_EXIT_LT", "INI_EMER_EXIT_SWITCH", FbS3),
             IniLight("SIGNS_EMER_EXIT_LT_PB", null, "L:INI_EMER_EXIT_SWITCH>1.5"),
@@ -567,7 +567,7 @@ namespace SimConnect3
             foreach (var e in IniOvhd.Concat(IniMain))
                 if (e.Id.EndsWith("_GUARD") && e.In is string gv && gv.StartsWith("L:__")) panelAIR1000.A320OverheadControl.IniSimGuards.Add(e.Id[..^6]);
             var common = new[] { IniAnn, "L:INI_BATTERY_ON", "L:INI_ELEC_AC_ESS_BUS_IS_POWERED", IniPwShed };
-            IniRegister(_iniOv, common.Concat(IniSpecsOf(IniOvhd)), IniOvDef, IniOvReads, d => simconnect.RegisterDataDefineStruct<IniOvStruct>(d));
+            IniRegister(_iniOv, common.Concat(IniSpecsOf(IniOvhd)).Append(IniBat1V).Append(IniBat2V), IniOvDef, IniOvReads, d => simconnect.RegisterDataDefineStruct<IniOvStruct>(d));
             IniRegister(_iniMain, common.Concat(IniSpecsOf(IniMain)).Concat(IniLights.SelectMany(l => FbSpecs(l.e))).Concat(IniMainExtra).Concat(IniAcpSpecs()),
                         IniMainDef, IniMainReads, d => simconnect.RegisterDataDefineStruct<IniMainStruct>(d));
             IniRegister(_iniFast, IniFastSpecs, IniFastDef, IniFastReads, d => simconnect.RegisterDataDefineStruct<IniFastStruct>(d));
@@ -751,12 +751,14 @@ namespace SimConnect3
             return best;
         }
 
-        /// <summary>Pantalles BAT 1 / BAT 2: el v2 no publica el voltatge que mostra (queden buides; 88.8 amb la prova de llums).</summary>
+        /// <summary>Pantalles BAT 1 / BAT 2 amb L:INI_BATTERYn_CURR_VOLTAGE (88.8 amb la prova de llums).</summary>
+        const string IniBat1V = "L:INI_BATTERY1_CURR_VOLTAGE", IniBat2V = "L:INI_BATTERY2_CURR_VOLTAGE";
         private void IniBatDisplays(panelAIR1000.A320OverheadControl ov, double[] v)
         {
             bool test = IniTest(_iniOv, v);
-            ov.SetDisplay("ELEC_BAT1_V", test ? "88.8" : "");
-            ov.SetDisplay("ELEC_BAT2_V", test ? "88.8" : "");
+            static string Volt(double x) => x < 0.5 ? "" : x.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+            ov.SetDisplay("ELEC_BAT1_V", test ? "88.8" : Volt(IniG(_iniOv, v, IniBat1V)));
+            ov.SetDisplay("ELEC_BAT2_V", test ? "88.8" : Volt(IniG(_iniOv, v, IniBat2V)));
         }
 
         private void IniApplyMain(panelAIR1000.A320OverheadControl ov, double[] v)

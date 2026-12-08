@@ -9340,7 +9340,9 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             // SIGNS
             FenixTitle("SIGNS", 812.5f, 1178.5f);
             L("SEAT BELTS", 693, 1182.5f, 5.5f); L("ON", 693, 1190.5f, 5f); L("OFF", 693, 1244.5f, 5f);
-            Tog("SIGNS_SEAT_BELTS", 694, 1216, 2, 1, false, 10);
+            // (A320neo v2: ON / AUTO / OFF, com el NO SMOKING; captura del VC del Pere)
+            Tog("SIGNS_SEAT_BELTS", 694, 1216, IniOv ? 3 : 2, 1, false, 10);
+            if (IniOv) VT("AUTO", 721, 1218.5f, 4.8f);
             if (FbwOv && !IniOv) { L("NO PORTABLE", 750, 1174.5f, 5f); L("ELEC DEVICE", 750, 1182.5f, 5f); }   // (FBW, captura del Pere; el v2 diu NO SMOKING)
             else L("NO SMOKING", 750, 1182.5f, 5.5f);
             L("ON", 750, 1190.5f, 5f); L("OFF", 750, 1244.5f, 5f);
