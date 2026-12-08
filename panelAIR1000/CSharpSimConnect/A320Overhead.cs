@@ -2241,7 +2241,7 @@ namespace panelAIR1000
         {
             if (Hidden) { Inner.Tap(p); return; }
             // (v2) també les tapes del pedestal que el v2 publica (NAV de l'RMP): el pedestal no es reconstrueix per avió
-            bool wait = (SimConfirmed || (A320OverheadControl.OvhdSim == 4 && Id.StartsWith("PED_") && A320OverheadControl.IniSimGuards.Contains(Inner.Id))) && Owner.SimDriven;
+            bool wait = (SimConfirmed || (A320OverheadControl.OvhdSim == 4 && A320OverheadControl.IniSimGuards.Contains(Inner.Id))) && Owner.SimDriven;
             if (!Open) { Owner.RaiseCommand(Id, "OPEN"); if (!wait) { Open = true; Changed(); } return; }
             // (Pere 2026-12-06) oberta a menys de 90° la tapa queda per sobre de la part de dalt de la tecla: tocar on es veu
             // la tapa la tanca (la resta de la tecla, la prem)

@@ -427,17 +427,20 @@ internal sealed class OhDoorSwitch : OhElement, IOhSetIndex
         _d = Approach(_d, Dir, dt * 9f);
         _look.Index = Index; _look.Tick(dt);
         if (_minT > 0) _minT = Math.Max(0, _minT - dt);
-        if (!_down && !_simHeld && Index != 1 && _minT <= 0) { Index = 1; Owner.RaiseCommand(Id, "POS:1"); Changed(); }
+        if (!_down && !_simHeld && Index != 1 && _minT <= 0) { Index = 1; Owner.RaiseCommand(Id, "POS:1"); _sent.Restart(); Changed(); }
     }
     public override void PressStart(PointF p)
     {
         if (!Bounds.Contains(p)) return;
         _down = true; _simHeld = false; Index = p.Y < _c.Y ? 0 : 2; _minT = 0.4f;
-        Owner.RaiseCommand(Id, "POS:" + Index); Changed();
+        Owner.RaiseCommand(Id, "POS:" + Index); _sent.Restart(); Changed();
     }
     public override void PressEnd() { _down = false; Changed(); }
     public override void Tap(PointF p) { }
-    public bool SetIndex(int i) { i = Math.Clamp(i, 0, 2); if (_down) return false; _simHeld = i != 1; if (Index == i) return false; Index = i; return true; }
+    // (Pere 2026-12-08) un clic curt la deixava encallada: la lectura endarrerida de la pròpia ordre (UNLOCK / LOCK) arribava
+    // just després de deixar-la anar i es prenia com "el simulador la manté". Durant 1,5 s després de cada ordre no es llegeix.
+    readonly System.Diagnostics.Stopwatch _sent = new();
+    public bool SetIndex(int i) { i = Math.Clamp(i, 0, 2); if (_down || (_sent.IsRunning && _sent.ElapsedMilliseconds < 1500)) return false; _simHeld = i != 1; if (Index == i) return false; Index = i; return true; }
     /// <summary>(captura) femella hexagonal fosca i, a sobre, la palanca platejada vista des de dalt: a NORM només el capçal
     /// rodó; a UNLOCK / LOCK el coll cònic surt cap amunt / avall i el capçal queda a la punta.</summary>
     public override void Draw(Graphics g) { _look.Owner = Owner; _look.Draw(g); }

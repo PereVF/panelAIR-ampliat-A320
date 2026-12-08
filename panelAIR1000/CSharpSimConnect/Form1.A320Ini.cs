@@ -221,8 +221,8 @@ namespace SimConnect3
             // ── tapes (Pere 2026-12-08: abans només a l'app). Cada tapa del v2 (INI_Covered_Push_Toggle_New, LOCK_NODE_ID x)
             // guarda el seu estat a L:__x_State (1 oberta); el FIRE del v2 només s'estira amb la seva tapa oberta ──
             IniGuard("ELEC_IDG1", "ELEC_IDG1_GUARD"), IniGuard("ELEC_IDG2", "ELEC_IDG2_GUARD"),
-            IniGuard("EMER_GEN_TEST", "EMER_GEN_TEST_GAURD"), IniGuard("EMER_MAN_ON", "MAN_ON_COVER"),
-            IniGuard("OXY_MASK_MAN_ON", "MASK_MAN_GAURD"),
+            // (Pere 2026-12-08) EMER GEN TEST, MAN ON i MASK MAN ON (i CALLS EMER): al v2 les tapes no funcionen; a l'app tampoc es
+            // mouen (IniSimGuards sense lectura: esperen una confirmació que no arriba). Abans: __EMER_GEN_TEST_GAURD_State, etc.
             IniGuard("ENG_MAN_START1", "ENG_MAN_1_GUARD"), IniGuard("ENG_MAN_START2", "ENG_MAN_2_GUARD"),
             IniGuard("AIRCOND_RAM_AIR", "AC_RAM_AIR_GUARD"), IniGuard("EVAC_COMMAND", "EVAC_CMD_GUARD"),
             IniGuard("APU_FIRE", "FIRE_APU_GUARD"), IniGuard("ENG1_FIRE", "FIRE_ENG1_GUARD"), IniGuard("ENG2_FIRE", "FIRE_ENG2_GUARD"),
@@ -575,6 +575,7 @@ namespace SimConnect3
             foreach (var id in new[] { "EMER_GEN1_LINE", "PA_SYS" }) panelAIR1000.A320OverheadControl.IniLightOnly.Add(id);
             foreach (var e in IniOvhd.Concat(IniMain))
                 if (e.Id.EndsWith("_GUARD") && e.In is string gv && gv.StartsWith("L:__")) panelAIR1000.A320OverheadControl.IniSimGuards.Add(e.Id[..^6]);
+            foreach (var id in new[] { "EMER_GEN_TEST", "EMER_MAN_ON", "OXY_MASK_MAN_ON", "CALLS_EMER" }) panelAIR1000.A320OverheadControl.IniSimGuards.Add(id);
             var common = new[] { IniAnn, "L:INI_BATTERY_ON", "L:INI_ELEC_AC_ESS_BUS_IS_POWERED", IniPwShed };
             IniRegister(_iniOv, common.Concat(IniSpecsOf(IniOvhd)).Append(IniBat1V).Append(IniBat2V), IniOvDef, IniOvReads, d => simconnect.RegisterDataDefineStruct<IniOvStruct>(d));
             IniRegister(_iniMain, common.Concat(IniSpecsOf(IniMain)).Concat(IniLights.SelectMany(l => FbSpecs(l.e))).Concat(IniMainExtra).Concat(IniAcpSpecs()),
@@ -817,7 +818,7 @@ namespace SimConnect3
                 //  - mode NAV amb VOR / LS / ADF: VOR = NAV 1 / 2 i L:INI_VORn_STBY_FREQUENCY (10 kHz), LS = NAV 3 i
                 //    L:INI_ILS_STBY_FREQUENCY, ADF = ADF 1 / 2 i L:INI_ADFn_STBY_FREQUENCY (kHz, "420.0").
                 static string Khz(double khz) => khz < 1 ? "dAtA" : F(khz / 1000.0);
-                static string Nav(double mhz) => mhz < 1 ? "" : mhz.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+                static string Nav(double mhz) => mhz < 1 ? "" : F(mhz);   // (VC: "117.050", 3 decimals)
                 static string Adf(double khz) => khz < 1 ? "" : khz.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
                 string act, stby;
                 bool navMode = G($"L:INI_{sd}_RADIO_MODE") > 0.5;
@@ -988,6 +989,8 @@ namespace SimConnect3
             }
             if (id.StartsWith("PED_RMP")) { IniRmp(id, cmd); return; }
             if (id.StartsWith("PED_ACP") || id.StartsWith("ACP_")) { IniAcp(id, cmd); return; }
+            // (Pere 2026-12-08) VIDEO de la porta: com el VC (CKCPT_DOOR_VIDEO_PEDESTAL, sense llum)
+            if (id == "PED_COCKPIT_DOOR_VIDEO" && cmd == "PUSH") { IniSend("(L:INI_ECAM_VIDEO_STATE) ! (>L:INI_ECAM_VIDEO_STATE)"); return; }
             if (id.StartsWith("PED_GRAVITY")) return;   // (Pere 2026-12-08: el GRAVITY GEAR del v2 no fa res, ni des del VC: sense funció)
             // WXR del v2: TURB / HZD (codi de la cabina: "(L:A320_WXR_SEL_HZD) ! (>L:A320_WXR_SEL_HZD)") i ELEVN (Inc / Dec)
             if (id is "PED_WX2_TURB" or "PED_WX2_HZD" && cmd == "PUSH") { string v = "A320_WXR_SEL_" + id[8..]; IniSend($"(L:{v}) ! (>L:{v})"); return; }
