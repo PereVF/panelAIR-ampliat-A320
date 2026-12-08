@@ -26,6 +26,7 @@ internal sealed class OhEcpModule : OhElement, IOhModule
     public float Aspect => Ratio;
     public OhElement Elem => this;
     OhElement? _pressed;
+    OhElement? _guarded;   // tecla dins d'una tapa (EMER CANC)
 
     public OhEcpModule(string id)
     {
@@ -61,11 +62,19 @@ internal sealed class OhEcpModule : OhElement, IOhModule
                 {
                     Label2 = parts.Length > 1 ? parts[1] : null, MaxText = 11f, Momentary = !isPage,
                     Mip = true, LedColor = Color.FromArgb(255, 222, 168),
-                    Red = s == "EMER|CANC", Bezel = s == "EMER|CANC" || s == "CLR" || s == "STS",
+                    Red = s == "EMER|CANC", Bezel = s == "CLR" || s == "STS",   // (EMER CANC sense bisell: Pere 2026-12-08)
                 };
                 if (isPage || s == "CLR" || s == "ALL" || s == "RCL" || s == "T.O|CONFIG") { kk.Led = true; kk.LedWide = true; }   // (EMER CANC: sense barreta, s'il·lumina tota la cara)
                 if (isPage) kk.Group = "ECAM_PAGE";
                 keys.Add(kk);
+                // (Pere 2026-12-08) tapa de l'EMER CANC, com la del pedestal (mateix id: PED_ECP_EMERCANC_GUARD). Amagada fins
+                // que l'avió en té (ToLiss, FF, v2). La tecla la dibuixa la tapa (no es dibuixa dues vegades).
+                if (s == "EMER|CANC")
+                {
+                    var eg = new OhGuard(kk, Color.FromArgb(170, 180, 190), 38) { HingeLeft = true, OpenDeg = 85f, Hidden = true, SimConfirmed = true };
+                    keys.Add(eg);
+                    _guarded = kk;
+                }
             }
         Parts = keys.ToArray();
         foreach (var p in Parts) p.Host = this;
@@ -99,7 +108,7 @@ internal sealed class OhEcpModule : OhElement, IOhModule
         float ps = Oh.PixelScale; Oh.PixelScale = ps * Sc;
         _plate.Draw(g);
         foreach (var s in _silk) s.Draw(g);
-        foreach (var e in Parts) e.Draw(g);
+        foreach (var e in Parts) if (e != _guarded) e.Draw(g);   // (l'EMER CANC la dibuixa la seva tapa)
         Oh.PixelScale = ps;
         g.Restore(st);
         if (Calib)

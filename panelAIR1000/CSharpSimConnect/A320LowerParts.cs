@@ -408,29 +408,29 @@ internal sealed class OhLcdDisplay : OhElement
 internal sealed class OhDoorSwitch : OhElement, IOhSetIndex
 {
     readonly PointF _c; readonly float _rb;
-    public int Index = 1; float _d, _minT; bool _down;
+    public int Index = 1; float _d, _minT; bool _down, _simHeld;   // (_simHeld: el simulador la té fora de NORM; la torna ell)
     public OhDoorSwitch(string id, PointF c, float rb) { Id = id; _c = c; _rb = rb; Bounds = new RectangleF(c.X - rb * 1.4f, c.Y - rb * 2.2f, rb * 2.8f, rb * 4.4f); }
     float Dir => Index - 1f;
     public override IEnumerable<RectangleF> HitAreas { get { var z = Bounds; yield return RectangleF.FromLTRB(z.Left, z.Top, z.Right, _c.Y); yield return RectangleF.FromLTRB(z.Left, _c.Y, z.Right, z.Bottom); } }
     public override int ZoneSign(int index) => index == 0 ? -1 : 1;
     public override RectangleF DirtyBounds => RectangleF.Inflate(Bounds, 4, 4);
     public override int State => Index;
-    public override bool Animating => Math.Abs(_d - Dir) > 0.001f || _minT > 0 || (!_down && Index != 1);
+    public override bool Animating => Math.Abs(_d - Dir) > 0.001f || _minT > 0 || (!_down && !_simHeld && Index != 1);
     public override void Tick(float dt)
     {
         _d = Approach(_d, Dir, dt * 9f);
         if (_minT > 0) _minT = Math.Max(0, _minT - dt);
-        if (!_down && Index != 1 && _minT <= 0) { Index = 1; Owner.RaiseCommand(Id, "POS:1"); Changed(); }
+        if (!_down && !_simHeld && Index != 1 && _minT <= 0) { Index = 1; Owner.RaiseCommand(Id, "POS:1"); Changed(); }
     }
     public override void PressStart(PointF p)
     {
         if (!Bounds.Contains(p)) return;
-        _down = true; Index = p.Y < _c.Y ? 0 : 2; _minT = 0.4f;
+        _down = true; _simHeld = false; Index = p.Y < _c.Y ? 0 : 2; _minT = 0.4f;
         Owner.RaiseCommand(Id, "POS:" + Index); Changed();
     }
     public override void PressEnd() { _down = false; Changed(); }
     public override void Tap(PointF p) { }
-    public bool SetIndex(int i) { i = Math.Clamp(i, 0, 2); if (Index == i || _down) return false; Index = i; return true; }
+    public bool SetIndex(int i) { i = Math.Clamp(i, 0, 2); if (_down) return false; _simHeld = i != 1; if (Index == i) return false; Index = i; return true; }
     /// <summary>(captura) femella hexagonal fosca i, a sobre, la palanca platejada vista des de dalt: a NORM només el capçal
     /// rodó; a UNLOCK / LOCK el coll cònic surt cap amunt / avall i el capçal queda a la punta.</summary>
     public override void Draw(Graphics g)

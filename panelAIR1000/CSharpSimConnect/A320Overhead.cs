@@ -2240,7 +2240,8 @@ namespace panelAIR1000
         public override void Tap(PointF p)
         {
             if (Hidden) { Inner.Tap(p); return; }
-            bool wait = SimConfirmed && Owner.SimDriven;
+            // (v2) també les tapes del pedestal que el v2 publica (NAV de l'RMP): el pedestal no es reconstrueix per avió
+            bool wait = (SimConfirmed || (A320OverheadControl.OvhdSim == 4 && Id.StartsWith("PED_") && A320OverheadControl.IniSimGuards.Contains(Inner.Id))) && Owner.SimDriven;
             if (!Open) { Owner.RaiseCommand(Id, "OPEN"); if (!wait) { Open = true; Changed(); } return; }
             // (Pere 2026-12-06) oberta a menys de 90° la tapa queda per sobre de la part de dalt de la tecla: tocar on es veu
             // la tapa la tanca (la resta de la tecla, la prem)
@@ -5767,6 +5768,7 @@ namespace panelAIR1000
                 else if (e is OhAcpKey ak) { if (ak.Lit != on) { ak.Lit = on; Redraw(TopDirty(ak)); } }
                 else if (e is OhAcpVol avl) { if (avl.LitSim != on) { avl.LitSim = on; Redraw(TopDirty(avl)); } }
                 else if (e is OhAtcLamp al) { if (al.Lit != on) { al.Lit = on; Redraw(TopDirty(al)); } }
+                else if (e is OhWxV2Key wk) { if (wk.Lit != on) { wk.Lit = on; Redraw(TopDirty(wk)); } }
                 else if (e is OhSelInd si) { if (si.On != on) { si.On = on; Redraw(TopDirty(si)); } }
                 else if (e is OhPushButton pb)
                 {
@@ -6121,6 +6123,7 @@ namespace panelAIR1000
             for (int u = 0; u < 2; u++) if (_mcduCache[u] is McduScreen ms) _ped.SetMcdu(u + 1, ms);
             for (int u = 0; u < 2; u++) if (_mcduImg[u] != null) _ped.ApplyMcduImage(u + 1, _mcduImg[u]);
             _ped.SetAtcToliss(_pedAtcTl);   // (XPDR / TCAS del ToLiss, abans de posar-hi els valors guardats)
+            _ped.SetWxV2(_pedWxV2);         // (WXR de l'A320neo v2)
             // pantalles, llums i posicions que han arribat del simulador abans de crear el pedestal (p.ex. l'RMP)
             foreach (var kv in _pedDisp) _ped.SetDisplay(kv.Key, kv.Value);
             foreach (var kv in _pedLight) _ped.SetLight(kv.Key, kv.Value);
@@ -6431,6 +6434,42 @@ namespace panelAIR1000
                 foreach (var kv in _pedPos) if (Atc(kv.Key)) _ped.SetPosition(kv.Key, kv.Value);
                 foreach (var kv in _pedDisp) if (Atc(kv.Key)) _ped.SetDisplay(kv.Key, kv.Value);
                 foreach (var kv in _pedLight) if (Atc(kv.Key)) _ped.SetLight(kv.Key, kv.Value);
+            }
+        }
+
+        // WXR: el de l'app (FBW, Fenix, ToLiss, FF) i el de l'A320neo v2 (A320WxV2.cs, ids PED_WX2_*); només un és al panell
+        readonly List<OhElement> _wxFxEls = new(), _wxV2Els = new();
+        readonly List<OhSilk> _wxFxSilk = new(), _wxV2Silk = new();
+        PageData? _wxPage;
+        bool _wxV2, _pedWxV2, _wxApplied;
+
+        /// <summary>Posa el panell WXR de l'A320neo v2 (true) o el de l'app (false), al pedestal i al panell principal.</summary>
+        public void SetWxV2(bool on)
+        {
+            if (!_isOverlay) { if (_wxApplied && _pedWxV2 == on) return; _wxApplied = true; _pedWxV2 = on; }   // (es crida cada segon)
+            if (_wxPage != null && _wxV2 != on && _wxV2Els.Count > 0)
+            {
+                var (outE, inE) = on ? (_wxFxEls, _wxV2Els) : (_wxV2Els, _wxFxEls);
+                var (outS, inS) = on ? (_wxFxSilk, _wxV2Silk) : (_wxV2Silk, _wxFxSilk);
+                foreach (var e in outE) { _wxPage.Els.Remove(e); _animating.Remove(e); }
+                foreach (var s in outS) _wxPage.Silk.Remove(s);
+                foreach (var e in inE) { e.Owner = this; _byId[e.Id] = e; _wxPage.Els.Add(e); }
+                _wxPage.Silk.AddRange(inS);
+                _silkVer++;
+                _wxV2 = on;
+                if (ReferenceEquals(_pages[_page], _wxPage))
+                {
+                    AutoZones();
+                    const float k = 0.625f;
+                    Redraw(RectangleF.FromLTRB(56 * k, 1676 * k, 601 * k, 1936 * k));
+                }
+            }
+            _ov?.SetWxV2(on); _ped?.SetWxV2(on);
+            // (el panell nou no té els valors que ja havien arribat del simulador: es tornen a posar)
+            if (!_isOverlay && _ped != null)
+            {
+                foreach (var kv in _pedPos) if (kv.Key.StartsWith("PED_WX")) _ped.SetPosition(kv.Key, kv.Value);
+                foreach (var kv in _pedLight) if (kv.Key.StartsWith("PED_WX")) _ped.SetLight(kv.Key, kv.Value);
             }
         }
 
@@ -8399,7 +8438,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
         /// <summary>(FlightFactor A320, 2026-12-07) el mateix per al FF (ho omple XPlaneLink.Ff.cs).</summary>
         internal static readonly HashSet<string> FfShortPress = new(), FfSimGuards = new(), FfHold = new(), FfLightOnly = new();
         /// <summary>(A320neo v2 de l'MSFS, 2026-12-08) el mateix per al v2: polsadors que tornen de seguida i només llum (ho omple Form1.A320Ini.cs).</summary>
-        internal static readonly HashSet<string> IniShortPress = new(), IniLightOnly = new();
+        internal static readonly HashSet<string> IniShortPress = new(), IniLightOnly = new(), IniSimGuards = new();
         internal bool ShortPress(string id) => (OvhdSim == 0 && FenixShortPress.Contains(id)) || (OvhdSim == 1 && FbwShortPress.Contains(id)) || (OvhdSim == 2 && TolShortPress.Contains(id))
                                                || (OvhdSim == 3 && FfShortPress.Contains(id)) || (OvhdSim == 4 && IniShortPress.Contains(id));
         /// <summary>Overhead del FBW (1) i de l'A320neo v2 de l'MSFS (4: el del FBW amb CALLS sense ALL, NO SMOKING i sense CARGO VENT).</summary>
@@ -8566,6 +8605,8 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                         if (e is OhRoundButton { Id: "ENG1_FIRE_TEST" or "ENG2_FIRE_TEST" or "APU_FIRE_TEST" or "CARGO_SMOKE_TEST" or "RCDR_CVR_TEST"
                                 or "RCDR_CVR_ERASE" or "CALLS_MECH" or "CALLS_FWD" or "CALLS_AFT" or "EVAC_HORN_SHUTOFF" } ib) ib.Hold = true;
                         if (e is OhToggle { Id: "PRESS_MAN_VS_CTL" } ivs) ivs.SpringHold = true;
+                        // (Pere 2026-12-08) tapes que el v2 publica (L:__x_State): es mouen quan el v2 ho confirma (regla d'or)
+                        if (e is OhGuard ig && IniSimGuards.Contains(ig.Inner.Id)) { ig.SimConfirmed = true; if (ig.Inner is OhFireButton igf) igf.SimConfirmed = true; }
                         if (e is OhPushButton isg && (IniLightOnly.Contains(isg.Id)
                                 || isg.Id is "SIGNS_EMER_EXIT_LT_PB" or "EMER_RAT_EMER_GEN" or "OXY_PASSENGER" or "CARGO_SMOKE_FWD" or "CARGO_SMOKE_AFT"))
                         { isg.MakeMomentary(); isg.NoTap = true; }

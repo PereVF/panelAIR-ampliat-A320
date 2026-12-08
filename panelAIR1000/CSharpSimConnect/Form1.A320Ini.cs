@@ -218,7 +218,20 @@ namespace SimConnect3
             IniPos("WIPER_1", "CPT_WIPER_SWITCH", FbS3), IniPos("WIPER_2", "FO_WIPER_SWITCH", FbS3),
             IniMom("RAIN_RPLNT_1", null), IniMom("RAIN_RPLNT_2", null),
             IniLight("PA_SYS", "@0", "@0"),
+            // ── tapes (Pere 2026-12-08: abans només a l'app). Cada tapa del v2 (INI_Covered_Push_Toggle_New, LOCK_NODE_ID x)
+            // guarda el seu estat a L:__x_State (1 oberta); el FIRE del v2 només s'estira amb la seva tapa oberta ──
+            IniGuard("ELEC_IDG1", "ELEC_IDG1_GUARD"), IniGuard("ELEC_IDG2", "ELEC_IDG2_GUARD"),
+            IniGuard("EMER_GEN_TEST", "EMER_GEN_TEST_GAURD"), IniGuard("EMER_MAN_ON", "MAN_ON_COVER"),
+            IniGuard("OXY_MASK_MAN_ON", "MASK_MAN_GAURD"),
+            IniGuard("ENG_MAN_START1", "ENG_MAN_1_GUARD"), IniGuard("ENG_MAN_START2", "ENG_MAN_2_GUARD"),
+            IniGuard("AIRCOND_RAM_AIR", "AC_RAM_AIR_GUARD"), IniGuard("EVAC_COMMAND", "EVAC_CMD_GUARD"),
+            IniGuard("APU_FIRE", "FIRE_APU_GUARD"), IniGuard("ENG1_FIRE", "FIRE_ENG1_GUARD"), IniGuard("ENG2_FIRE", "FIRE_ENG2_GUARD"),
+            IniGuard("CARGO_AGENT_FWD", "CARGO_SMOKE_FWD_DISCH_GUARD"), IniGuard("CARGO_AGENT_AFT", "CARGO_SMOKE_AFT_DISCH_GUARD"),
+            IniGuard("HYD_RAT_MAN_ON", "HYD_RAT_GUARD"), IniGuard("HYD_BLUE_ELEC_PUMP", "HYD_ELEC_PUMP_BLUE_GUARD"),
+            IniGuard("PRESS_DITCHING", "PRESS_DITCHING_GUARD"),
         };
+        /// <summary>Tapa del v2: id de l'app (polsador de sota + "_GUARD") ↔ L:__x_State (0 tancada, 1 oberta).</summary>
+        static FbOv IniGuard(string inner, string v2) => IniPos(inner + "_GUARD", $"__{v2}_State", new double[] { 0, 1 });
 
         /// <summary>Panell principal i pedestal: llegendes (tren, autofre, BRK FAN, ENG FIRE) i selectors.</summary>
         static readonly FbOv[] IniMain =
@@ -249,7 +262,54 @@ namespace SimConnect3
             IniPos("PED_ENG_MODE", "INI_IGNITION_KNOB", FbS3),
             IniPos("PED_SW_ATT_HDG", "INI_ATT_HDG_STATE", FbS3), IniPos("PED_SW_AIR_DATA", "INI_AIR_DATA_STATE", FbS3),
             IniPos("PED_SW_EIS_DMC", "INI_SWP_EIS_DMC", FbS3), IniPos("PED_SW_ECAM_ND_XFR", "INI_SWP_ECAM_ND_XFR", FbS3),
+            // (Pere 2026-12-08) tapa de l'EMER CANC: L:PUSH_ECAM_EMER_CANCEL_GUARD és el DOWN_STATE de la tapa del v2
+            // (≠ 0 oberta, 0 tancada: Pere 2026-12-08, al revés del que semblava); app 0 = tancada, 1 = oberta
+            IniPos("PED_ECP_EMERCANC_GUARD", "PUSH_ECAM_EMER_CANCEL_GUARD", new double[] { 0, 1 }),
+            // lluminositat de l'ECAM: el rotatiu del v2 (AIRLINER_ECAM_BRT_x) escriu la seva posició 0 … 100 a
+            // L:INI_POTENTIOMETER_5 (UPPER) / _6 (LOWER); app 0 … 8
+            IniPos("PED_ECAM_UPPER_BRT", "INI_POTENTIOMETER_5", IniBrtMap(), (_, x) => IniBrtSet("UPPER", 5, x)),
+            IniPos("PED_ECAM_LOWER_BRT", "INI_POTENTIOMETER_6", IniBrtMap(), (_, x) => IniBrtSet("LOWER", 6, x)),
+            // (Pere 2026-12-08) llums del pedestal, com l'ECAM BRT (XML del v2, LIGHTING): FLOOD LT MAIN PNL & PED (costat
+            // CPT) = LT_PED_FLOOD_CPT (pot. 25), INTEG LT MAIN PNL & PED = LT_PED_INTEG (15), FLOOD LT PED (F/O) = LT_PED_FLOOD_FO (22).
+            // (Abans 10 i 14: són els del glareshield; el VC no es movia.)
+            IniPos("PED_FLOOD_LT_MAIN", "INI_POTENTIOMETER_25", IniBrtMap(), (_, x) => IniPotL(25, x)),
+            IniPos("PED_INTEG_LT_MAIN", "INI_POTENTIOMETER_15", IniBrtMap(), (_, x) => IniPotL(15, x)),
+            IniPos("PED_FLOOD_LT_PED", "INI_POTENTIOMETER_22", IniBrtMap(), (_, x) => IniPotSet("AIRLINER_LT_PED_FLOOD_FO", 22, x)),
+            // XPDR / TCAS (XML del v2; els esdeveniments B: des de l'app no fan res, només les L-var):
+            // pom TCAS STBY / TA / TA-RA = L:INI_tcas_mode_pedestal (SET_STATE_n), THRT / ALL / ABV / BLW = L:INI_tcas_mode,
+            // interruptor ATC STBY / AUTO / ON = L:INI_TCAS_STBY_STATE (SWITCH_POSITION_VAR), SYS 1-2 = L:INI_TCAS_ATC_STATE,
+            // ALT RPTG = L:INI_TCAS_ALT_STATE amb INVERT_ANIM (v2 1 = OFF: Pere 2026-12-08, l'app el tenia al revés)
+            IniPos("PED_TCAS_MODE", "INI_tcas_mode_pedestal", new double[] { 0, 1, 2 }),          // 0 STBY, 1 TA, 2 TA/RA
+            IniSel("PED_TCAS_TRAFFIC", "INI_tcas_mode", "AIRLINER_TCAS_ABV", 4),              // 0 THRT, 1 ALL, 2 ABV, 3 BLW
+            IniPos("PED_ATC_MODE", "INI_TCAS_STBY_STATE", new double[] { 0, 1, 2 }),             // 0 STBY, 1 AUTO, 2 ON
+            IniPos("PED_ATC_ALT_RPTG", "INI_TCAS_ALT_STATE", new double[] { 1, 0 }),             // app 0 OFF, 1 ON
+            IniSel("PED_ATC_SYS", "INI_TCAS_ATC_STATE", "INSTRUMENT_TCAS_ATC_SYS_IE_ID", 2),         // 0 SYS 1, 1 SYS 2
+            // porta de la cabina (INI_3State_Springloaded_Switch_New, INVERT_ANIM): v2 0 / 1 NORM / 2; app 0 UNLOCK (amunt),
+            // 1 NORM, 2 LOCK. Només la L-var (amb l'esdeveniment B: al davant, el v2 no feia res)
+            IniPos("PED_COCKPIT_DOOR_SW", "INI_COCKPIT_DOOR_LOCK_SWITCH", new double[] { 2, 1, 0 }),
+            // WXR del v2 (A320WxV2.cs, Pere 2026-12-08). Selectors: 0 OFF, 1 ALL WX, 2 PATH WX, 3 ELEVN, 4 MAP (la captura
+            // del Pere: CPT = 1 a ALL WX, F/O = 2 a PATH WX). WXR/PWS: 0 = 1 (amunt), 1 = OFF, 2 = 2 (la cabina la mou
+            // amb aquesta L-var: "(L:INI_WX_SYS_SWITCH) 100 * (>O:…_Animation_Target_Position)"). GAIN: 0 MIN … 5 AUTO … 10 MAX.
+            IniSel("PED_WX2_CPT", "A320_WXR_MODE_CPT", "AIRLINER_WER_CPT_SWITCH", 5),
+            IniSel("PED_WX2_FO", "A320_WXR_MODE_FO", "AIRLINER_WER_FO_SWITCH", 5),
+            IniPos("PED_WX2_SYS", "INI_WX_SYS_SWITCH", new double[] { 0, 1, 2 }, (i, _) => $"{i} (>L:INI_WX_SYS_SWITCH)"),
+            IniPos("PED_WX2_GAIN", "INI_WXR_GAIN", Enumerable.Range(0, 11).Select(i => (double)i).ToArray(), (i, _) => $"{i} (>L:INI_WXR_GAIN)"),
+            // tapa de la tecla NAV de l'RMP 1 / 2 (LOCK_NODE_ID RADIO_x_SEL_STBY_NAV_GUARD)
+            IniGuard("PED_RMP1_NAV", "RADIO_CPT_SEL_STBY_NAV_GUARD"), IniGuard("PED_RMP2_NAV", "RADIO_FO_SEL_STBY_NAV_GUARD"),
         };
+        static double[] IniBrtMap() => new double[] { 0, 12.5, 25, 37.5, 50, 62.5, 75, 87.5, 100 };   // (funció: la taula IniMain es crea abans)
+        static string IniBrtSet(string k, int pot, double x) => IniPotSet($"AIRLINER_ECAM_BRT_{k}", pot, x);
+        /// <summary>Potenciòmetre del v2: esdeveniment d'entrada _Set (mou el rotatiu de la cabina) i la L-var que llegeix el v2.</summary>
+        static string IniPotSet(string ev, int pot, double x)
+        {
+            string s = x.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+            return $"{s} (>B:{ev}_Set) {s} (>L:INI_POTENTIOMETER_{pot})";
+        }
+        /// <summary>Potenciòmetre del v2 només amb la L-var (el rotatiu de la cabina la segueix: INI_Stepless_Potentiometer).</summary>
+        static string IniPotL(int pot, double x) => $"{x.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)} (>L:INI_POTENTIOMETER_{pot})";
+        /// <summary>Selector del v2 de n posicions 0 … n-1 (esdeveniment d'entrada _Set + L-var de l'estat).</summary>
+        static FbOv IniSel(string id, string lv, string ev, int n) =>
+            IniPos(id, lv, Enumerable.Range(0, n).Select(i => (double)i).ToArray(), (i, _) => $"{i} (>B:{ev}_Set) {i} (>L:{lv})");
 
         /// <summary>Llums dels botons del glareshield i de l'ECAM (SetLight).</summary>
         static readonly (string id, string e)[] IniLights =
@@ -362,7 +422,7 @@ namespace SimConnect3
         // ── lectures (tres: overhead, panell principal / pedestal, i les que canvien de pressa) ──
         sealed class IniRead { public readonly Dictionary<string, int> Idx = new(); public string[] Names = Array.Empty<string>(); public double[]? V; }
         private readonly IniRead _iniOv = new(), _iniMain = new(), _iniFast = new();
-        const int IniOvReads = 240, IniMainReads = 160, IniFastReads = 20;
+        const int IniOvReads = 240, IniMainReads = 240, IniFastReads = 20;
         const uint IniOvDef = 7410, IniOvReq = 7410, IniMainDef = 7411, IniMainReq = 7411, IniFastDef = 7412, IniFastReq = 7412;
         [StructLayout(LayoutKind.Sequential, Pack = 1)]
         struct IniOvStruct { [MarshalAs(UnmanagedType.ByValArray, SizeConst = IniOvReads)] public double[] v; }
@@ -381,11 +441,98 @@ namespace SimConnect3
             "A:TRANSPONDER CODE:1,Bco16", "A:FLAPS HANDLE INDEX,Number", "A:SPOILERS HANDLE POSITION,percent", "A:SPOILERS ARMED,Bool", "L:INI_SPOILERS_ARMED",
             "A:GEAR HANDLE POSITION,Bool",
             "A:COM ACTIVE FREQUENCY:1,MHz", "A:COM STANDBY FREQUENCY:1,MHz", "A:COM ACTIVE FREQUENCY:2,MHz", "A:COM STANDBY FREQUENCY:2,MHz",
+            // RMP del v2 (codi de les tecles de la cabina: "(L:INI_RMP1_STATE) 1 == if{ 2 (>L:INI_SELECTED_RADIO_CPT) }", etc.)
+            "A:COM ACTIVE FREQUENCY:3,MHz", "A:COM STANDBY FREQUENCY:3,MHz",
+            "L:INI_RMP1_STATE", "L:INI_RMP2_STATE", "L:INI_SELECTED_RADIO_CPT", "L:INI_SELECTED_RADIO_FO",
+            "L:INI_COMM_HF1_CPT", "L:INI_COMM_HF2_CPT", "L:INI_COMM_AM_CPT", "L:INI_COMM_HF1_FO", "L:INI_COMM_HF2_FO", "L:INI_COMM_AM_FO",
+            // llums de les tecles (provat al v2, Pere 2026-12-08): NAV = INI_CPT_RADIO_MODE / INI_FO_RADIO_MODE (l'XML del v2 diu
+            // INI_CAPT_RADIO_MODE, que no canvia mai), VOR / LS / ADF = INI_COMM_VOR|LS|ADF_x (l'XML del F/O diu BFO_FO, que tampoc), SEL = INI_x_COM_SEL
+            "L:INI_CPT_RADIO_MODE", "L:INI_FO_RADIO_MODE", "L:INI_COMM_VOR_CPT", "L:INI_COMM_LS_CPT", "L:INI_COMM_ADF_CPT",
+            "L:INI_COMM_VOR_FO", "L:INI_COMM_LS_FO", "L:INI_COMM_ADF_FO", "L:INI_CPT_COM_SEL", "L:INI_FO_COM_SEL",
+            // tecla PA de les ACP (INI_Push_Held: 1 mentre es prem; LED = 1)
+            "L:INI_PA_CAPTAIN", "L:INI_PA_FO", "L:INI_PA_STBY",
+            // WXR del v2: TURB / HZD (1 = premut: LED apagat) i angle dels poms ELEVN (graus)
+            "L:A320_WXR_SEL_TURB", "L:A320_WXR_SEL_HZD", "L:__KNOB_WER_CPT_ELEVN", "L:__KNOB_WER_FO_ELEVN",
         };
+
+        // ACP del v2 (Pere 2026-12-08): cada rotatiu té el volum L:INI_<nom>_VOLUME_<costat> (0 … 1) i l'estirat
+        // L:XMLVAR_<nom>_<costat>_Switch_Down (1 = estirat, escolta); costat CPT (ACP1), FO (ACP2) i COM3 (ACP3 de l'overhead).
+        // Transmissió: L:INI_<costat>_TRANSMIT_CHANNEL (1 … 7 = VHF1, VHF2, VHF3, HF1, HF2, INT, CAB; 0 = cap; la tecla
+        // triada torna a 0, com el codi de la cabina). INT / RAD: L:INI_<costat>_INT_RAD_SWITCH (0 INT, 1 al mig, 2 RAD).
+        static readonly (string app, string v2)[] IniAcpKnobs =
+        {
+            ("VHF1", "VHF_1"), ("VHF2", "VHF_2"), ("VHF3", "VHF_3"), ("HF1", "HF_1"), ("HF2", "HF_2"), ("INT", "INT_1"), ("CAB", "CAB_1"),
+            ("VOR1", "VOR1_1"), ("VOR2", "VOR2_1"), ("MKR", "MKR_1"), ("ILS", "LS_1"), ("ADF1", "ADF1_1"), ("ADF2", "ADF2_1"), ("PA", "PA_1"),
+        };
+        static readonly string[] IniAcpTx = { "VHF1", "VHF2", "VHF3", "HF1", "HF2", "INT", "CAB" };
+        static string IniAcpSide(int u) => u == 1 ? "CPT" : u == 2 ? "FO" : "COM3";
+        static string IniAcpPrefix(int u) => u == 3 ? "ACP" : $"PED_ACP{u}";
+        static IEnumerable<string> IniAcpSpecs()
+        {
+            for (int u = 1; u <= 3; u++)
+            {
+                string s = IniAcpSide(u);
+                foreach (var (_, k) in IniAcpKnobs) { yield return $"L:INI_{k}_VOLUME_{s}"; yield return $"L:XMLVAR_{k}_{s}_Switch_Down"; }
+                yield return $"L:INI_{s}_TRANSMIT_CHANNEL"; yield return $"L:INI_{s}_INT_RAD_SWITCH";
+            }
+        }
+
+        private void IniAcp(string id, string cmd)
+        {
+            int u = id.StartsWith("ACP_") ? 3 : id.Length > 8 ? id[7] - '0' : 0;
+            if (u < 1 || u > 3) return;
+            string s = IniAcpSide(u), p = IniAcpPrefix(u);
+            if (id.Length <= p.Length + 1) return;
+            string key = id[(p.Length + 1)..];
+            if (key.StartsWith("VOL_"))
+            {
+                foreach (var (a, k) in IniAcpKnobs)
+                    if (a == key[4..])
+                    {
+                        int steps = panelAIR1000.OhAcpVol.Steps;
+                        if (cmd is "ON" or "OFF") IniSend($"{(cmd == "ON" ? 1 : 0)} (>L:XMLVAR_{k}_{s}_Switch_Down)");
+                        else if (cmd.StartsWith("VOL:") && int.TryParse(cmd.AsSpan(4), out int n))
+                            IniSend($"{(Math.Clamp(n, 0, steps) / (double)steps).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)} (>L:INI_{k}_VOLUME_{s})");
+                        return;
+                    }
+                return;
+            }
+            if (key.StartsWith("CALL_") && cmd == "PUSH")
+            {
+                int i = Array.IndexOf(IniAcpTx, key[5..]);
+                if (i >= 0) { string v = $"L:INI_{s}_TRANSMIT_CHANNEL"; IniSend($"({v}) {i + 1} == if{{ 0 (>{v}) }} els{{ {i + 1} (>{v}) }}"); }
+                return;
+            }
+            if (key == "INT_RAD" && cmd.StartsWith("POS:") && int.TryParse(cmd.AsSpan(4), out int ir))
+                IniSend($"{Math.Clamp(ir, 0, 2)} (>L:INI_{s}_INT_RAD_SWITCH)");
+            // (Pere 2026-12-08) tecla PA: al v2 és INI_Push_Held (L:INI_PA_CAPTAIN / _FO / _STBY a 1 mentre es prem; el LED
+            // la segueix). L'app només envia PUSH: cada toc l'engega / l'apaga (com mantenir-la premuda al VC)
+            if (key == "PA" && cmd == "PUSH") { string v = IniPaVar(u); IniSend($"({v}) ! (>{v})"); }
+        }
+        static string IniPaVar(int u) => u == 1 ? "L:INI_PA_CAPTAIN" : u == 2 ? "L:INI_PA_FO" : "L:INI_PA_STBY";
+
+        private void IniApplyAcp(panelAIR1000.A320OverheadControl ov, Func<string, double> G, bool pw, bool test)
+        {
+            for (int u = 1; u <= 3; u++)
+            {
+                string s = IniAcpSide(u), p = IniAcpPrefix(u);
+                foreach (var (app, k) in IniAcpKnobs)
+                {
+                    string id = $"{p}_VOL_{app}";
+                    ov.SetPosition(id + "#VOL", (int)Math.Round(Math.Clamp(G($"L:INI_{k}_VOLUME_{s}"), 0, 1) * panelAIR1000.OhAcpVol.Steps));
+                    ov.SetPosition(id, G($"L:XMLVAR_{k}_{s}_Switch_Down") > 0.5 ? 1 : 0);
+                }
+                int ch = (int)Math.Round(G($"L:INI_{s}_TRANSMIT_CHANNEL"));
+                for (int i = 0; i < IniAcpTx.Length; i++) ov.SetLight($"{p}_CALL_{IniAcpTx[i]}", pw && (ch == i + 1 || test));
+                ov.SetPosition(p + "_INT_RAD", (int)Math.Clamp(Math.Round(G($"L:INI_{s}_INT_RAD_SWITCH")), 0, 2));
+                ov.SetLight(p + "_PA", pw && (G(IniPaVar(u)) > 0.5 || test));
+            }
+        }
+
         /// <summary>Trim de profunditat (graus de l'indicador i %), trim del timó, pressions de fre (milers de PSI) i hora UTC.</summary>
         static readonly string[] IniFastSpecs =
         {
-            "A:ELEVATOR TRIM POSITION,degrees", "A:ELEVATOR TRIM PCT,percent", "A:RUDDER TRIM,degrees",
+            "A:ELEVATOR TRIM POSITION,degrees", "A:ELEVATOR TRIM PCT,percent", "A:RUDDER DEFLECTION,degrees",   // (2: el v2 fa el trim del timó movent el timó: A:RUDDER TRIM queda a 0)
             "L:INI_BRAKE_PRESSURE_ACCU_PRESS", "L:INI_BRAKE_PRESSURE_LEFT", "L:INI_BRAKE_PRESSURE_RIGHT", "A:ZULU TIME,seconds", "L:INI_ANNLT_SWITCH",
             "A:ZULU MONTH OF YEAR,Number", "A:ZULU DAY OF MONTH,Number", "A:ZULU YEAR,Number", "L:INI_CLOCK_DATE_BUTTON",   // (8-11: DATE)
             "L:INI_CHR_START_COMMAND", "L:INI_CHR_RESET_COMMAND", "L:INI_ET_RUNNING", "L:INI_CLOCK_RUN_STATE", "A:ABSOLUTE TIME,seconds",   // (12-16: CHR i ET)
@@ -417,9 +564,11 @@ namespace SimConnect3
             foreach (var e in IniOvhd)
                 if (e.K is FbK.Mom or FbK.Light) panelAIR1000.A320OverheadControl.IniShortPress.Add(e.Id);
             foreach (var id in new[] { "EMER_GEN1_LINE", "PA_SYS" }) panelAIR1000.A320OverheadControl.IniLightOnly.Add(id);
+            foreach (var e in IniOvhd.Concat(IniMain))
+                if (e.Id.EndsWith("_GUARD") && e.In is string gv && gv.StartsWith("L:__")) panelAIR1000.A320OverheadControl.IniSimGuards.Add(e.Id[..^6]);
             var common = new[] { IniAnn, "L:INI_BATTERY_ON", "L:INI_ELEC_AC_ESS_BUS_IS_POWERED", IniPwShed };
             IniRegister(_iniOv, common.Concat(IniSpecsOf(IniOvhd)), IniOvDef, IniOvReads, d => simconnect.RegisterDataDefineStruct<IniOvStruct>(d));
-            IniRegister(_iniMain, common.Concat(IniSpecsOf(IniMain)).Concat(IniLights.SelectMany(l => FbSpecs(l.e))).Concat(IniMainExtra),
+            IniRegister(_iniMain, common.Concat(IniSpecsOf(IniMain)).Concat(IniLights.SelectMany(l => FbSpecs(l.e))).Concat(IniMainExtra).Concat(IniAcpSpecs()),
                         IniMainDef, IniMainReads, d => simconnect.RegisterDataDefineStruct<IniMainStruct>(d));
             IniRegister(_iniFast, IniFastSpecs, IniFastDef, IniFastReads, d => simconnect.RegisterDataDefineStruct<IniFastStruct>(d));
         }
@@ -442,7 +591,7 @@ namespace SimConnect3
             for (int i = 0; i < size; i++)
             {
                 string s = names[Math.Min(i, names.Count - 1)];   // (farciment: la mateixa mida que l'estructura)
-                float eps = s.Contains("TRIM") ? 0.01f : s.Contains("BRAKE_PRESSURE") ? 0.02f : s.Contains("ZULU") ? 1f : s.Contains("ABSOLUTE") ? 0.5f
+                float eps = s.Contains("TRIM") || s.Contains("DEFLECTION") ? 0.01f : s.Contains("BRAKE_PRESSURE") ? 0.02f : s.Contains("ZULU") ? 1f : s.Contains("ABSOLUTE") ? 0.5f
                           : s.Contains("percent") ? 0.5f : 0f;
                 if (s.StartsWith("L:")) simconnect.AddToDataDefinition(def, s, "Number", SIMCONNECT_DATATYPE.FLOAT64, eps, SimConnect.SIMCONNECT_UNUSED);
                 else
@@ -544,6 +693,14 @@ namespace SimConnect3
             if (ov == null || !IsA320Ini() || (_xp != null && _xp.A320Loaded)) return;
             if (_iniOv.V == null && _iniMain.V == null) return;
             ov.SimDriven = true;
+            ov.SetKeyHidden("PED_ECP_EMERCANC_GUARD", false);   // (tapa de l'EMER CANC: el v2 en té)
+            ov.SetWxV2(true);                                     // (panell WXR del v2, A320WxV2.cs)
+            // RMP del v2 (captura del Pere): NAV, VOR, ILS, dues cegues, ADF; sense LOAD
+            foreach (var rp in new[] { "PED_RMP1", "PED_RMP2" })
+            {
+                ov.SetKeyHidden(rp + "_LOAD", true);
+                ov.SetKeyLabel(rp + "_ILS", "ILS"); ov.SetKeyLabel(rp + "_MLS", ""); ov.SetKeyLabel(rp + "_ADF", ""); ov.SetKeyLabel(rp + "_BFO", "ADF");
+            }
             if (_msReg != null) ov.SetRegistration(_msReg);
             ov.BeginBatch();
             try
@@ -628,17 +785,51 @@ namespace SimConnect3
             ov.SetBaro(pw, test && pw ? 3 : am, hpa ? G("A:KOHLSMAN SETTING MB:1,millibars") : G("A:KOHLSMAN SETTING HG:1,inHg"), !hpa);
             ov.SetDisplay("PED_ATC_CODE", pw ? (test ? "8888" : XpdrText(G("A:TRANSPONDER CODE:1,Bco16"))) : "");
             ov.SetFlaps((int)Math.Round(Math.Clamp(G("A:FLAPS HANDLE INDEX,Number"), 0, 4)));
-            bool armed = G("A:SPOILERS ARMED,Bool") > 0.5 || G("L:INI_SPOILERS_ARMED") > 0.5;
+            // (Pere 2026-12-08) ARM: només L:INI_SPOILERS_ARMED. A:SPOILERS ARMED es queda a 1 amb el v2 desarmat
+            // (l'app mostrava sempre el coll blanc d'ARM)
+            bool armed = G("L:INI_SPOILERS_ARMED") > 0.5;
             ov.SetSpeedBrake((float)Math.Clamp(G("A:SPOILERS HANDLE POSITION,percent") / 100.0, 0, 1), armed);
             ov.SetGearLever(G("A:GEAR HANDLE POSITION,Bool") > 0.5);
-            // RMP 1 / 2: COM 1 / COM 2 de l'MSFS (pantalles amb corrent)
+            // (Pere 2026-12-08) RMP 1 / 2 del v2: ON / OFF (INI_RMPn_STATE), ràdio triada (INI_SELECTED_RADIO_x: 1 … 3 =
+            // VHF1 … VHF3 → COM 1 … 3 de l'MSFS), HF1 / HF2 / AM (INI_COMM_x), VOR / ILS / ADF (INI_RMPn_x_STATE)
             static string F(double mhz) { long k = (long)Math.Round(mhz * 1000); return k <= 0 ? "" : $"{k / 1000}.{k % 1000:000}"; }
             for (int u = 1; u <= 2; u++)
             {
-                ov.SetDisplay($"PED_RMP{u}_ACTIVE", pw ? (test ? "888.888" : F(G($"A:COM ACTIVE FREQUENCY:{u},MHz"))) : "");
-                ov.SetDisplay($"PED_RMP{u}_STBY", pw ? (test ? "888.888" : F(G($"A:COM STANDBY FREQUENCY:{u},MHz"))) : "");
+                string p = $"PED_RMP{u}", sd = u == 1 ? "CPT" : "FO";
+                bool on = G($"L:INI_RMP{u}_STATE") > 0.5, lit = on && pw;
+                int sel = IniRmpSel(u, G($"L:INI_SELECTED_RADIO_{sd}"));
+                ov.SetPosition(p + "_ON_OFF", on ? 0 : 1);   // app 0 = ON (amunt)
+                // (Pere 2026-12-08) amb VHF3 la pantalla activa del v2 diu "dAtA" (VHF3 reservada a dades); la de reserva, la freqüència
+                string act = sel == 3 ? "dAtA" : F(G($"A:COM ACTIVE FREQUENCY:{sel},MHz"));
+                ov.SetDisplay(p + "_ACTIVE", lit ? (test ? "888.888" : act) : "");
+                ov.SetDisplay(p + "_STBY", lit ? (test ? "888.888" : F(G($"A:COM STANDBY FREQUENCY:{sel},MHz"))) : "");
+                for (int n = 1; n <= 3; n++) ov.SetLight($"{p}_VHF{n}", lit && (sel == n || test));
+                ov.SetLight(p + "_HF1", lit && (G($"L:INI_COMM_HF1_{sd}") > 0.5 || test));
+                ov.SetLight(p + "_HF2", lit && (G($"L:INI_COMM_HF2_{sd}") > 0.5 || test));
+                ov.SetLight(p + "_AM", lit && (G($"L:INI_COMM_AM_{sd}") > 0.5 || test));
+                // SEL = INI_x_COM_SEL; NAV = INI_x_RADIO_MODE (mode NAV: només llavors VOR / LS / ADF fan res); VOR / LS / ADF = INI_COMM_x
+                // Abans l'app llegia INI_RMPn_*_STATE, que el v2 no fa servir (regla d'or)
+                ov.SetLight(p + "_SEL", lit && (G($"L:INI_{sd}_COM_SEL") > 0.5 || test));
+                ov.SetLight(p + "_NAV", lit && (G($"L:INI_{sd}_RADIO_MODE") > 0.5 || test));
+                ov.SetLight(p + "_VOR", lit && (G($"L:INI_COMM_VOR_{sd}") > 0.5 || test));
+                ov.SetLight(p + "_ILS", lit && (G($"L:INI_COMM_LS_{sd}") > 0.5 || test));
+                ov.SetLight(p + "_BFO", lit && (G($"L:INI_COMM_ADF_{sd}") > 0.5 || test));   // (la tecla ADF del v2 és a la posició del BFO)
+                _iniRmpSel[u - 1] = sel; _iniRmpOn[u - 1] = on;
             }
+            // WXR del v2: LED verd de TURB / HZD (codi de la cabina: "(L:A320_WXR_SEL_HZD) ! (L:INI_WX_SYS_SWITCH) 1 != and
+            // (L:INI_ANNLT_SWITCH) 0 == or": encès sense prémer i amb el WXR/PWS fora d'OFF, o amb la prova de llums) i ELEVN
+            bool wxOn = Math.Round(G("L:INI_WX_SYS_SWITCH")) != 1;
+            ov.SetLight("PED_WX2_TURB", pw && ((G("L:A320_WXR_SEL_TURB") < 0.5 && wxOn) || test));
+            ov.SetLight("PED_WX2_HZD", pw && ((G("L:A320_WXR_SEL_HZD") < 0.5 && wxOn) || test));
+            ov.SetPosition("PED_WX2_ELEVN_CPT", (int)Math.Round(G("L:__KNOB_WER_CPT_ELEVN")));
+            ov.SetPosition("PED_WX2_ELEVN_FO", (int)Math.Round(G("L:__KNOB_WER_FO_ELEVN")));
+            IniApplyAcp(ov, G, pw, test);
+            // (Pere 2026-12-08) GRAVITY GEAR: al v2 no fa res, ni des del VC → a l'app sense funció (ni ordres ni lectures)
         }
+        private readonly int[] _iniRmpSel = { 1, 2 };
+        private readonly bool[] _iniRmpOn = { true, true };
+        /// <summary>Ràdio triada a l'RMP del v2 (1 … 3); si no n'hi ha cap de vàlida, la del seu costat.</summary>
+        static int IniRmpSel(int u, double v) { int s = (int)Math.Round(v); return s is >= 1 and <= 3 ? s : u; }
 
         /// <summary>Trim de profunditat i del timó, indicador de frens i rellotge (lectura ràpida).</summary>
         private double _iniTrimNow = double.NaN;
@@ -763,6 +954,18 @@ namespace SimConnect3
                 return;
             }
             if (id.StartsWith("PED_RMP")) { IniRmp(id, cmd); return; }
+            if (id.StartsWith("PED_ACP") || id.StartsWith("ACP_")) { IniAcp(id, cmd); return; }
+            if (id.StartsWith("PED_GRAVITY")) return;   // (Pere 2026-12-08: el GRAVITY GEAR del v2 no fa res, ni des del VC: sense funció)
+            // WXR del v2: TURB / HZD (codi de la cabina: "(L:A320_WXR_SEL_HZD) ! (>L:A320_WXR_SEL_HZD)") i ELEVN (Inc / Dec)
+            if (id is "PED_WX2_TURB" or "PED_WX2_HZD" && cmd == "PUSH") { string v = "A320_WXR_SEL_" + id[8..]; IniSend($"(L:{v}) ! (>L:{v})"); return; }
+            if (id is "PED_WX2_ELEVN_CPT" or "PED_WX2_ELEVN_FO" && cmd is "INC" or "DEC")
+            {
+                // (Pere 2026-12-08) l'esdeveniment B: no fa res des de l'app; el pom del v2 (INI_Infinite_Knob_Template, només
+                // visual) llegeix el seu angle de L:__KNOB_WER_x_ELEVN (graus): l'app el gira 10° per pas
+                string v = $"L:__KNOB_WER_{id[14..]}_ELEVN";
+                IniSend($"({v}) {(cmd == "INC" ? 10 : -10)} + dnor (>{v})");
+                return;
+            }
             // FLAPS: posició 0 … 4
             if (id == "PED_FLAPS")
             {
@@ -960,13 +1163,42 @@ namespace SimConnect3
         {
             int u = id.StartsWith("PED_RMP1") ? 1 : id.StartsWith("PED_RMP2") ? 2 : 0;
             if (u == 0) return;
-            string key = id.Length > 9 ? id[9..] : "", c = u == 1 ? "COM" : "COM2";
-            if (key == "TUNING_KNOB")
+            // (Pere 2026-12-08) com les tecles de la cabina del v2 (només amb l'RMP encès: "(L:INI_RMP1_STATE) 1 == if{ … }")
+            string key = id.Length > 9 ? id[9..] : "", sd = u == 1 ? "CPT" : "FO";
+            int sel = _iniRmpSel[u - 1];
+            string c = sel == 1 ? "COM" : $"COM{sel}";   // (el rotatiu i el XFER van a la ràdio triada)
+            string onIf(string body) => $"(L:INI_RMP{u}_STATE) 1 == if{{ {body} }}";
+            switch (key)
             {
-                string part = cmd.EndsWith("_FINE") ? "FRACT" : "WHOLE", dir = cmd.StartsWith("INC") ? "INC" : "DEC";
-                IniSend($"(>K:{c}_RADIO_{part}_{dir})");
+                case "TUNING_KNOB":
+                {
+                    string part = cmd.EndsWith("_FINE") ? "FRACT" : "WHOLE", dir = cmd.StartsWith("INC") ? "INC" : "DEC";
+                    IniSend($"(>K:{c}_RADIO_{part}_{dir})");
+                    break;
+                }
+                case "XFER" when cmd == "PUSH":
+                    // la tecla del v2 (RADIO_x_SEL_TRANS) escriu INI_x_VHF_TRANSFER_SWITCH_COMMAND; i el canvi de l'MSFS
+                    IniSend($"1 (>L:INI_{sd}_VHF_TRANSFER_SWITCH_COMMAND) " + (sel == 1 ? "(>K:COM_STBY_RADIO_SWAP)" : $"(>K:COM{sel}_RADIO_SWAP)"));
+                    IniSendLater($"0 (>L:INI_{sd}_VHF_TRANSFER_SWITCH_COMMAND)", 150);
+                    break;
+                case "VHF1" or "VHF2" or "VHF3" when cmd == "PUSH":
+                    IniSend(onIf($"{key[3]} (>L:INI_SELECTED_RADIO_{sd})"));
+                    break;
+                case "HF1" or "HF2" or "AM" when cmd == "PUSH":
+                    IniSend(onIf($"(L:INI_COMM_{key}_{sd}) ! (>L:INI_COMM_{key}_{sd})"));
+                    break;
+                case "ON_OFF" when cmd.StartsWith("POS:"):
+                    IniSend($"{(cmd == "POS:0" ? 1 : 0)} (>L:INI_RMP{u}_STATE)");   // (app 0 = ON)
+                    break;
+                // (XML del v2, Pere 2026-12-08) NAV / VOR / LS / ADF escriuen una ordre i el v2 encén la llum (INI_COMM_x_<costat>):
+                // "1 (>L:INI_COMM_NAV_CPT_COMMAND)", "1 (>L:INI_COMM_VOR_CPT_COMMAND)", … (la tecla ADF del v2 és a la posició del BFO)
+                case "NAV" or "VOR" or "ILS" or "BFO" when cmd == "PUSH":
+                    IniSend($"1 (>L:INI_COMM_{key switch { "ILS" => "LS", "BFO" => "ADF", _ => key }}_{sd}_COMMAND)");
+                    break;
+                case "NAV_GUARD":
+                    TrySendIniTable(id, cmd);   // (tapa: L:__RADIO_x_SEL_STBY_NAV_GUARD_State)
+                    break;
             }
-            else if (key == "XFER" && cmd == "PUSH") IniSend(u == 1 ? "(>K:COM_STBY_RADIO_SWAP)" : "(>K:COM2_RADIO_SWAP)");
         }
 
         // ── palanques de gas des de l'app ("BOTH:v", "LEFT:v", "RIGHT:v"; v a l'escala de l'app: -1 REV FULL … 1 TO GA) ──
@@ -1075,8 +1307,19 @@ namespace SimConnect3
         /// <summary>Overhead i selectors de la taula (com TrySendFbwOvhd).</summary>
         private void TrySendIniTable(string id, string cmd)
         {
-            if (id.StartsWith("ACP_") || id.StartsWith("PED_ACP")) return;   // (ACP: el v2 no en publica res)
-            if (id.EndsWith("_GUARD")) return;                                // (tapes: només a l'app; el v2 no les publica)
+            if (id.StartsWith("ACP_") || id.StartsWith("PED_ACP")) return;   // (ACP: IniAcp, abans de la taula)
+            if (id == "PED_ECP_EMERCANC_GUARD")                               // (tapa de l'EMER CANC: 1 oberta, 0 tancada)
+            {
+                if (cmd == "OPEN") IniSend("1 (>L:PUSH_ECAM_EMER_CANCEL_GUARD)");
+                else if (cmd == "CLOSE") IniSend("0 (>L:PUSH_ECAM_EMER_CANCEL_GUARD)");
+                return;
+            }
+            if (id.EndsWith("_GUARD"))                                        // (tapes del v2: L:__x_State; les altres, només a l'app)
+            {
+                if (cmd is "OPEN" or "CLOSE" && IniById.TryGetValue(id, out var ge) && ge.In is string gv && gv.StartsWith("L:__"))
+                    IniSend($"{(cmd == "OPEN" ? 1 : 0)} (>{gv})");
+                return;
+            }
             if (!IniById.TryGetValue(id, out var e)) return;
             var ic = System.Globalization.CultureInfo.InvariantCulture;
             switch (e.K)

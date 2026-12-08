@@ -547,6 +547,23 @@ namespace panelAIR1000
             Pp(62, 1682, 595, 1930, Y(1730, 1875), Y(1730, 1875));
             if (WxNew)
             {
+                // WXR de l'A320neo v2 (A320WxV2.cs, Pere 2026-12-08): es construeix a part i SetWxV2 el posa en lloc del
+                // radar de l'app quan l'avió és el v2
+                {
+                    _wxV2Els.Clear(); _wxV2Silk.Clear(); _wxFxEls.Clear(); _wxFxSilk.Clear();
+                    _wxV2Silk.Add(new OhWxV2Silk());
+                    PointF Wp(PointF p) => W2P(p.X, p.Y);
+                    _wxV2Els.Add(new OhAtcKnob("PED_WX2_CPT", Wp(W2CptC), 33 * W2L, W2SelA, 1, false));   // OFF, ALL WX, PATH WX, ELEVN, MAP
+                    _wxV2Els.Add(new OhAtcKnob("PED_WX2_FO", Wp(W2FoC), 33 * W2L, W2SelA, 2, false));
+                    _wxV2Els.Add(new OhAtcKnob("PED_WX2_GAIN", Wp(W2GainC), 17 * W2L, W2GainA, 5, true));  // 0 MIN … 5 AUTO … 10 MAX
+                    _wxV2Els.Add(new OhWxV2Elevn("PED_WX2_ELEVN_CPT", Wp(W2ElCptC), 31 * W2L));
+                    _wxV2Els.Add(new OhWxV2Elevn("PED_WX2_ELEVN_FO", Wp(W2ElFoC), 31 * W2L));
+                    _wxV2Els.Add(new OhWxV2Lever("PED_WX2_SYS", Wp(W2LeverC), 25 * W2L, 0));              // 0 = 1, 1 = OFF, 2 = 2
+                    _wxV2Els.Add(new OhWxV2Key("PED_WX2_TURB", W2R(W2TurbKey), W2R(W2TurbLed), "TURB"));
+                    _wxV2Els.Add(new OhWxV2Key("PED_WX2_HZD", W2R(W2HzdKey), W2R(W2HzdLed), "HZD"));
+                    _wxPage = _pages[_page];
+                }
+                int wxE0 = _els.Count, wxS0 = _silk.Count;
                 // radar nou (A320WxProposal.cs / A320WxParts.cs); els mateixos Id que l'antic
                 _silk.Add(new OhWxSilk());
                 Add(new OhWxKnob("PED_WX_GAIN", WxGainC, WxRs, 57 * WxL, 44 * WxL, WxGainA, 5, false));
@@ -556,6 +573,7 @@ namespace panelAIR1000
                 Add(new OhWxToggle("PED_WX_GCS", WxP(712, 101), WxRb, 2, 1) { Spring = true });   // 0 OFF, 1 AUTO; amb molla (torna a AUTO)
                 Add(new OhWxToggle("PED_WX_SYS", WxP(366, 423.8f), WxRb, 3, 1));        // 0 SYS 1, 1 OFF, 2 SYS 2
                 Add(new OhWxToggle("PED_WX_PWS", WxP(823.8f, 420), WxRb, 2, 0));        // 0 OFF, 1 AUTO
+                _wxFxEls.AddRange(_els.Skip(wxE0)); _wxFxSilk.AddRange(_silk.Skip(wxS0));   // (el d'ara: el que SetWxV2 treu amb el v2)
             }
             else
             {
@@ -691,7 +709,7 @@ namespace panelAIR1000
                         // estil de les tecles de l'EFIS (text una mica avall i llum a dalt), però el llum blanc molt càlid
                         kk.Mip = true; kk.LedColor = Color.FromArgb(255, 222, 168);
                         if (s == "EMER|CANC") kk.Red = true;
-                        if (s == "EMER|CANC" || s == "CLR" || s == "STS") kk.Bezel = true;   // (foto de Pere: bisell en relleu)
+                        if (s == "CLR" || s == "STS") kk.Bezel = true;   // (foto de Pere: bisell en relleu; EMER CANC sense: Pere 2026-12-08, porta tapa)
                         if (isPage || s == "CLR" || s == "ALL" || s == "RCL" || s == "T.O|CONFIG") { kk.Led = true; kk.LedWide = true; }   // (EMER CANC: sense barreta, s'il·lumina tota la cara)
                         if (isPage) kk.Group = "ECAM_PAGE";
                         // tapa transparent de l'EMER CANC (Pere: el ToLiss en té; frontissa a l'esquerra, s'obre uns 125°). Amagada
@@ -699,7 +717,7 @@ namespace panelAIR1000
                         if (s == "EMER|CANC")
                         {
                             var eg = Guarded(kk, Color.FromArgb(170, 180, 190), 38);
-                            eg.HingeLeft = true; eg.OpenDeg = 125f; eg.Hidden = true; eg.SimConfirmed = true;
+                            eg.HingeLeft = true; eg.OpenDeg = 85f; eg.Hidden = true; eg.SimConfirmed = true;   // (Pere 2026-12-08: els graus de les de l'overhead)
                         }
                     }
             }
