@@ -6295,7 +6295,7 @@ namespace SimConnect3
             bool inFlight = _cameraState >= 2 && _cameraState <= 10;
             if (!inFlight) _msfsSince = DateTime.MinValue;
             else if (_msfsSince == DateTime.MinValue) _msfsSince = DateTime.UtcNow;
-            if (IsA320Fenix()) { PlaceFenixScreens(); return; }   // Fenix: finestres sense títol propi (Form1.A320Fenix.cs)
+            if (IsA320Fenix() || IsA320Ini()) { PlaceFenixScreens(); return; }   // Fenix i A320neo v2: finestres sense títol propi (Form1.A320Fenix.cs)
             if (DateTime.UtcNow < _fxPauseUntil) return;   // s'està prement / animant la palanca del tren
             int missing = 0;
             var found = XPlaneWindows.FindEach(MsfsScreens.Select(s => s.title).Concat(FbwIsisTitles), MsfsProcesses);   // una sola passada
@@ -6479,7 +6479,7 @@ namespace SimConnect3
         private void CloseXPlaneScreens()
         {
             // MSFS (FlyByWire): es tanquen les finestres pop-out (les pantalles tornen al cockpit virtual)
-            if (simconnect != null && IsA320Fenix()) CloseFenixScreens();
+            if (simconnect != null && (IsA320Fenix() || IsA320Ini())) CloseFenixScreens();
             if (simconnect != null && IsA320FBW())
                 foreach (var (_, title) in MsfsScreens)
                 {
@@ -6527,6 +6527,8 @@ namespace SimConnect3
                 if (cmd == "PUSH" && _fxMcdu != null && _fxMcdu.TrySendKey(id)) return;
                 TrySendFenix(id, cmd); return;
             }
+            // A320neo v2 de l'MSFS: tot per Form1.A320Ini.cs
+            if (IsA320Ini()) { TrySendIni(id, cmd); return; }
             // FlyByWire: tecles de les MCDU pel SimBridge; FCU, EFIS i warnings (el QNH, a sota)
             if (cmd == "PUSH" && _fbwMcdu != null && _fbwMcdu.TrySendKey(id)) return;
             if (id != "MIP_BARO" && TrySendMsfsA320(id, cmd)) return;
@@ -6667,6 +6669,7 @@ namespace SimConnect3
                         _a320Overhead.SetBaro(ab.powered > 0.5, (int)Math.Round(ab.mode), ab.value, ab.isInhg > 0.5);
                     ApplyMsfsA320State();   // FlyByWire: FCU, llums i selectors (si n'ha arribat cap lectura)
                     ApplyFenixState();      // Fenix: el mateix (si és el Fenix)
+                    ApplyIniState();        // A320neo v2: el mateix (si és el v2)
                     _a320Overhead.ZoomButtonsMoved += () =>
                     {
                         _a320ZoomPlusPos = _a320Overhead.PlusLocation;
@@ -7988,6 +7991,8 @@ namespace SimConnect3
                 RegisterMsfsA320Glareshield();
                 // A320 del Fenix: veure Form1.A320Fenix.cs
                 RegisterFenixGlareshield();
+                // A320neo v2 de l'MSFS: veure Form1.A320Ini.cs
+                RegisterIni();
 
                 // Flaps — definicions pròpies i separades (veure comentari a FlapsNumPosStruct).
                 simconnect.AddToDataDefinition(DEFINITIONS.FlapsNumPosRead, "FLAPS NUM HANDLE POSITIONS", "Number", SIMCONNECT_DATATYPE.INT32, 0, SimConnect.SIMCONNECT_UNUSED);
@@ -9424,6 +9429,7 @@ namespace SimConnect3
                 OnFenixTrim(((FenixTrimStruct)data.dwData[0]).v);
                 return;
             }
+            if (OnIniRecv(data)) return;   // A320neo v2 (Form1.A320Ini.cs)
             if (data.dwRequestID == FenixReadReq)
             {
                 OnFenixData(((FenixGlareStruct)data.dwData[0]).v);
@@ -9433,7 +9439,7 @@ namespace SimConnect3
             {
                 var b = (A320BaroStruct)data.dwData[0];
                 _a320Baro = b;   // només arriba quan canvia: es guarda per aplicar-lo si el panell A320 es crea després
-                if ((_xp == null || !_xp.A320Loaded) && !IsA320Fenix()) _a320Overhead?.SetBaro(b.powered > 0.5, (int)Math.Round(b.mode), b.value, b.isInhg > 0.5);
+                if ((_xp == null || !_xp.A320Loaded) && !IsA320Fenix() && !IsA320Ini()) _a320Overhead?.SetBaro(b.powered > 0.5, (int)Math.Round(b.mode), b.value, b.isInhg > 0.5);
                 return;
             }
             //Debug.WriteLine(">>> OnRecvSimobjectData CALLED");

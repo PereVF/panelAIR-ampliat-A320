@@ -3063,7 +3063,7 @@ namespace panelAIR1000
             // aquí només s'envia l'ordre. (Les posicions amb molla, momentànies, sí que es mouen soles.)
             if (Owner.SimDriven && !(SpringToCenter && _n == 3 && ni != 1)) { Owner.RaiseCommand(Id, "POS:" + ni); return; }
             Index = ni;
-            if (SpringToCenter && _n == 3 && ni != 1) _spring = A320OverheadControl.OvhdSim == 1 ? 0.225f : 0.45f;   // (FBW: retorn a la meitat, Pere 2026-12-06)
+            if (SpringToCenter && _n == 3 && ni != 1) _spring = A320OverheadControl.OvhdSim is 1 or 4 ? 0.225f : 0.45f;   // (FBW: retorn a la meitat, Pere 2026-12-06)
             Owner.RaiseCommand(Id, "POS:" + ni);   // posició nova cap a l'avió
             Changed();
         }
@@ -5678,9 +5678,9 @@ namespace panelAIR1000
         }
 
         /// <summary>(diagnosi) Dibuixa la capa overhead (animacions acabades) a un PNG.</summary>
-        internal void DbgRender(string path, float s = 2f, bool test = false, bool main = false)
+        internal void DbgRender(string path, float s = 2f, bool test = false, bool main = false, bool ped = false)
         {
-            var o = main ? this : _ov; if (o == null) return;
+            var o = main ? this : ped ? _ped : _ov; if (o == null) return;
             int am = o._annMode; if (test) o._annMode = 0;
             foreach (var el in o._els) for (int i = 0; i < 200 && el.Animating; i++) el.Tick(0.05f);
             int w = (int)Math.Ceiling(LW * s), h = (int)Math.Ceiling(o.CurLH * s);
@@ -6538,7 +6538,7 @@ namespace panelAIR1000
         void FlashTest(float seconds, params string[] ids)
         {
             // (Fenix, Pere 2026-12-06) amb simulador, els llums de la prova són els de l'avió (regla d'or)
-            if (SimDriven && OvhdSim is 0 or 1 or 2) return;   // (FBW igual, 2026-12-06; ToLiss igual: els llums del ToLiss ja porten la prova)
+            if (SimDriven && OvhdSim is 0 or 1 or 2 or 4) return;   // (FBW igual, 2026-12-06; ToLiss igual: els llums del ToLiss ja porten la prova)
             var until = DateTime.UtcNow.AddSeconds(seconds);
             foreach (var id in ids)
                 if (_byId.TryGetValue(id, out var el) && el is IOhTestable t)
@@ -8300,9 +8300,13 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
         internal static readonly HashSet<string> TolShortPress = new(), TolSimGuards = new(), TolHold = new(), TolLightOnly = new();
         /// <summary>(FlightFactor A320, 2026-12-07) el mateix per al FF (ho omple XPlaneLink.Ff.cs).</summary>
         internal static readonly HashSet<string> FfShortPress = new(), FfSimGuards = new(), FfHold = new(), FfLightOnly = new();
+        /// <summary>(A320neo v2 de l'MSFS, 2026-12-08) el mateix per al v2: polsadors que tornen de seguida i només llum (ho omple Form1.A320Ini.cs).</summary>
+        internal static readonly HashSet<string> IniShortPress = new(), IniLightOnly = new();
         internal bool ShortPress(string id) => (OvhdSim == 0 && FenixShortPress.Contains(id)) || (OvhdSim == 1 && FbwShortPress.Contains(id)) || (OvhdSim == 2 && TolShortPress.Contains(id))
-                                               || (OvhdSim == 3 && FfShortPress.Contains(id));
-        static bool FbwOv => FenixOvhd && OvhdSim == 1;
+                                               || (OvhdSim == 3 && FfShortPress.Contains(id)) || (OvhdSim == 4 && IniShortPress.Contains(id));
+        /// <summary>Overhead del FBW (1) i de l'A320neo v2 de l'MSFS (4: el del FBW amb CALLS sense ALL, NO SMOKING i sense CARGO VENT).</summary>
+        static bool FbwOv => FenixOvhd && OvhdSim is 1 or 4;
+        static bool IniOv => FenixOvhd && OvhdSim == 4;
         /// <summary>Overhead del ToLiss (2) i del FlightFactor (3, el mateix que el del ToLiss sense FWD ISOL VALVE, pom FWD ni DUAL COOLING).</summary>
         static bool TolOv => FenixOvhd && (OvhdSim == 2 || OvhdSim == 3);
         static bool FfOv => FenixOvhd && OvhdSim == 3;
@@ -8372,7 +8376,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
         /// </summary>
         public static bool SetOvhdVariant(int sim, bool iae, bool pwg)
         {
-            sim = Math.Clamp(sim, 0, 3);
+            sim = Math.Clamp(sim, 0, 4);
             if (FenixOvhd && OvhdSim == sim && OvhdIae == iae && OvhdPwg == pwg) return false;
             FenixOvhd = true; OvhdSim = sim; OvhdIae = iae; OvhdPwg = pwg;
             return true;
@@ -8457,6 +8461,18 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                     else if (e is OhGuard { Inner: OhRoundButton grb }) grb.OvNew = true;
                     if (e is OhToggle otg && otg.Style != ToggleStyle.LeverLock) otg.Angled = true;
                     if (e is OhGuard og) og.OpenDeg = 85f;   // (Pere 2026-12-06: oberta 85°; abans 110°, 70° i 100°)
+                    if (OvhdSim == 4)
+                    {
+                        // (A320neo v2, 2026-12-08) polsadors rodons mantinguts (INI_Push_Held): DOWN / UP; tapes només a l'app
+                        // (el v2 no les publica); polsadors només llum: mai enfonsats i tocar-los no fa res
+                        if (e is OhRoundButton { Id: "ENG1_FIRE_TEST" or "ENG2_FIRE_TEST" or "APU_FIRE_TEST" or "CARGO_SMOKE_TEST" or "RCDR_CVR_TEST"
+                                or "RCDR_CVR_ERASE" or "CALLS_MECH" or "CALLS_FWD" or "CALLS_AFT" or "EVAC_HORN_SHUTOFF" } ib) ib.Hold = true;
+                        if (e is OhToggle { Id: "PRESS_MAN_VS_CTL" } ivs) ivs.SpringHold = true;
+                        if (e is OhPushButton isg && (IniLightOnly.Contains(isg.Id)
+                                || isg.Id is "SIGNS_EMER_EXIT_LT_PB" or "EMER_RAT_EMER_GEN" or "OXY_PASSENGER" or "CARGO_SMOKE_FWD" or "CARGO_SMOKE_AFT"))
+                        { isg.MakeMomentary(); isg.NoTap = true; }
+                        continue;
+                    }
                     if (OvhdSim == 1)
                     {
                         // (FBW, Pere 2026-12-06) polsadors rodons que el FBW vol mantinguts (FBW_Push_Held): DOWN / UP; tapes i FIRE
@@ -8679,7 +8695,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             float xm = fxc ? 78 : 70, xa = 125, xf = fxc ? 172.5f : 165, xt = fxc ? 219.5f : 214;
             L("MECH", xm, 1020); L("FWD", xf, 1020); L("AFT", xt, 1020); L("EMER", 266, 1011);
             RoundF("CALLS_MECH", xm, 1047, cr);
-            if (fxc) { L("ALL", xa, 1020); RoundF("CALLS_ALL", xa, 1047, cr); }   // (Fenix: MECH, ALL, FWD, AFT, EMER)
+            if (fxc && !IniOv) { L("ALL", xa, 1020); RoundF("CALLS_ALL", xa, 1047, cr); }   // (Fenix: MECH, ALL, FWD, AFT, EMER; v2: el forat buit)
             RoundF("CALLS_FWD", xf, 1047, cr);
             RoundF("CALLS_AFT", xt, 1047, cr);
             var ce = GrayGuard("CALLS_EMER", 266, 1022, "CALL", "ON", 42, 42);
@@ -9186,7 +9202,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             FenixTitle("SIGNS", 812.5f, 1178.5f);
             L("SEAT BELTS", 693, 1182.5f, 5.5f); L("ON", 693, 1190.5f, 5f); L("OFF", 693, 1244.5f, 5f);
             Tog("SIGNS_SEAT_BELTS", 694, 1216, 2, 1, false, 10);
-            if (FbwOv) { L("NO PORTABLE", 750, 1174.5f, 5f); L("ELEC DEVICE", 750, 1182.5f, 5f); }   // (FBW, captura del Pere)
+            if (FbwOv && !IniOv) { L("NO PORTABLE", 750, 1174.5f, 5f); L("ELEC DEVICE", 750, 1182.5f, 5f); }   // (FBW, captura del Pere; el v2 diu NO SMOKING)
             else L("NO SMOKING", 750, 1182.5f, 5.5f);
             L("ON", 750, 1190.5f, 5f); L("OFF", 750, 1244.5f, 5f);
             VT("AUTO", 777, 1218.5f, 4.8f);
@@ -9785,6 +9801,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                                   new PointF[] { new(952.9f, 570), new(1219.1f, 570), new(1219.1f, 1078), new(952.9f, 1228) }, true, 1.5f, 2.5f));
             // (Fenix: CARGO HEAT, només la meitat dreta: HOT AIR, AFT ISOL VALVE i el pom AFT)
             // (FBW: CARGO VENT, només AFT ISOL VALVE a la dreta; ToLiss: CARGO HEAT sencer, FWD a l'esquerra i AFT a la dreta)
+            if (IniOv) { BuildFenixRightLower(); return; }   // (A320neo v2: sense CARGO VENT / HEAT, panell buit fins a CARGO SMOKE)
             L(FenixOvhd && !FbwOv ? "CARGO HEAT" : "CARGO VENT", FbwOv ? 1072 : 1086, 566, 10f);
             if (FbwOv) WLn(1081, 578, 1081, 730);
             else if (FenixOvhd) WLn(1086, 578, 1086, 730); else WLn(1066, 578, 1066, 724);   // (Fenix: separador al mig, fins a la ratlla de CARGO SMOKE)
@@ -10248,7 +10265,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             L("DISCH", 992, 756, 7f); L("DISCH", 1180, 756, 7f);
             RedGuard("CARGO_AGENT_FWD", 992, 764, "••", "••", 36, 52, true);
             RedGuard("CARGO_AGENT_AFT", 1180, 764, "••", "••", 36, 52, true);
-            L("FWD", 1036, 772, 7f); L(FbwOv ? "FWD" : "AFT", 1136, 772, 7f);
+            L("FWD", 1036, 772, 7f); L(FbwOv && !IniOv ? "FWD" : "AFT", 1136, 772, 7f);
             PB("CARGO_SMOKE_FWD", 1036, 780, "SMOKE", "DISCH", 36, 36);
             PB("CARGO_SMOKE_AFT", 1136, 780, "SMOKE", "DISCH", 36, 36);
             L("TEST", 1086, 766, 7f);

@@ -21,7 +21,7 @@ namespace SimConnect3
             _currentAircraftTitle.IndexOf("Fenix", StringComparison.OrdinalIgnoreCase) >= 0 ||
             _currentAircraftTitle.IndexOf("FNX", StringComparison.OrdinalIgnoreCase) >= 0;
         /// <summary>Qualsevol A320 de l'MSFS que l'app sap fer anar (FlyByWire o Fenix).</summary>
-        bool IsA320Msfs() => IsA320FBW() || IsA320Fenix();
+        bool IsA320Msfs() => IsA320FBW() || IsA320Fenix() || IsA320Ini();
 
         bool _msfsConnected; string _msfsStatus = "";
         /// <summary>L'MSFS s'ha desconnectat o encara no hi és (FS CONNECTION).</summary>
@@ -47,7 +47,8 @@ namespace SimConnect3
             string v = tl && _xp!.IsFf ? "FlightFactor A320 · CFM"
                      : tl ? "ToLiss A320neo · " + (_xpPwg ? "P&W" : "CFM LEAP")
                      : _msfsConnected && IsA320Fenix() ? "Fenix A320 · " + (_currentAircraftTitle.IndexOf("IAE", StringComparison.OrdinalIgnoreCase) >= 0 ? "IAE" : "CFM")
-                     : _msfsConnected && IsA320FBW() ? "FBW A32NX · CFM LEAP" : "—";
+                     : _msfsConnected && IsA320FBW() ? "FBW A32NX · CFM LEAP"
+                     : _msfsConnected && IsA320Ini() ? "A320neo v2 · CFM LEAP" : "—";
             if (v != "—") ac = v;   // (amb un A320, el tipus i el motor en lloc del títol)
             if (_aircraftTitleLbl != null && _aircraftTitleLbl.Text != ac) _aircraftTitleLbl.Text = ac;
         }
@@ -67,6 +68,7 @@ namespace SimConnect3
             if (_xp != null && _xp.A320Loaded && _xp.IsFf) sim = 3;   // (FlightFactor: com el ToLiss, sense DUAL COOLING ni FWD ISOL VALVE)
             else if (_xp != null && _xp.A320Loaded) { sim = 2; pwg = _xpPwg; }
             else if (IsA320Fenix()) { sim = 0; iae = _currentAircraftTitle.IndexOf("IAE", StringComparison.OrdinalIgnoreCase) >= 0; }
+            else if (IsA320Ini()) sim = 4;   // (A320neo v2 de l'MSFS: el del FBW amb els retocs del v2)
             else if (IsA320FBW()) sim = 1;
             else if (panelAIR1000.A320OverheadControl.FenixOvhd) return;
             else sim = 0;

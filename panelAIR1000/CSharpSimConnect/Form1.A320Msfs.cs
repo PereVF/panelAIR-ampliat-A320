@@ -1001,7 +1001,7 @@ namespace SimConnect3
         private void ApplyMsfsA320State()
         {
             var ov = _a320Overhead;
-            if (ov == null || !_msA320Data || (_xp != null && _xp.A320Loaded)) return;
+            if (ov == null || !_msA320Data || (_xp != null && _xp.A320Loaded) || IsA320Ini()) return;
             ov.SimDriven = true;
             ApplyMsfsRmp();
             ApplyMsfsAcp();
