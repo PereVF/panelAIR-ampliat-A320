@@ -113,8 +113,9 @@ namespace SimConnect3
             IniOff("ELEC_APU_GEN", "INI_APU_GEN_ON", "INI_APU_GEN_FAULT"),
             IniOn("ELEC_AC_ESS_FEED", "INI_AC_ESS_FEED", "INI_AC_ESS_FEED_FAULT"),
             IniOff("ELEC_BUS_TIE", "INI_BUS_TIE"),
-            IniPb("ELEC_EXT_PWR", "L:INI_GPU_AVAIL&A:EXTERNAL POWER ON:1,Bool", "L:INI_GPU_AVAIL&!A:EXTERNAL POWER ON:1,Bool", "L:INI_GPU_AVAIL&A:EXTERNAL POWER ON:1,Bool",
-                  "(L:INI_GPU_AVAIL, Bool) (A:EXTERNAL POWER ON:1, Bool) ! and if{ 1 (>K:TOGGLE_EXTERNAL_POWER) } els{ (A:EXTERNAL POWER ON:1, Bool) if{ 1 (>K:TOGGLE_EXTERNAL_POWER) } }"),
+            IniMom("ELEC_EXT_PWR",   // (Pere 2026-12-09: al VC és momentani; abans amb enclavament)
+                  "(L:INI_GPU_AVAIL, Bool) (A:EXTERNAL POWER ON:1, Bool) ! and if{ 1 (>K:TOGGLE_EXTERNAL_POWER) } els{ (A:EXTERNAL POWER ON:1, Bool) if{ 1 (>K:TOGGLE_EXTERNAL_POWER) } }",
+                  "L:INI_GPU_AVAIL&!A:EXTERNAL POWER ON:1,Bool", "L:INI_GPU_AVAIL&A:EXTERNAL POWER ON:1,Bool"),
             IniMom("ELEC_IDG1", Tog("INI_IDG1"), "L:INI_IDG1_FAULT"), IniMom("ELEC_IDG2", Tog("INI_IDG2"), "L:INI_IDG2_FAULT"),
             // ── EMER ELEC PWR (GEN 1 LINE: al v2 només llums de prova) ──
             IniLight("EMER_GEN1_LINE", "@0", "@0"),

@@ -8614,6 +8614,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                         if (e is OhPushButton isg && (IniLightOnly.Contains(isg.Id)
                                 || isg.Id is "SIGNS_EMER_EXIT_LT_PB" or "EMER_RAT_EMER_GEN" or "OXY_PASSENGER" or "CARGO_SMOKE_FWD" or "CARGO_SMOKE_AFT"))
                         { isg.MakeMomentary(); isg.NoTap = true; }
+                        if (e is OhPushButton { Id: "ELEC_EXT_PWR" } iep) iep.MakeMomentary();   // (Pere 2026-12-09: momentani al VC del v2)
                         continue;
                     }
                     if (OvhdSim == 1)
