@@ -20,9 +20,10 @@ internal sealed class OhIsis : OhElement
     public override bool HitTest(PointF p) => false;
     public override IEnumerable<RectangleF> HitAreas { get { yield break; } }
 
-    static readonly Color Sky = Color.FromArgb(0, 122, 210), Gnd = Color.FromArgb(132, 82, 36);
-    static readonly Color Yel = Color.FromArgb(255, 222, 0), Cyan = Color.FromArgb(40, 220, 255), Mag = Color.FromArgb(255, 80, 255);
-    static readonly Color Tape = Color.FromArgb(200, 70, 72, 78);
+    // (Pere 2026-12-09, captura del VC del v2) proporcions mesurades de la captura, sobre el vidre de l'ISIS
+    static readonly Color Sky = Color.FromArgb(40, 118, 214), Gnd = Color.FromArgb(168, 72, 40);
+    static readonly Color Yel = Color.FromArgb(255, 210, 0), Cyan = Color.FromArgb(60, 200, 230), Mag = Color.FromArgb(240, 90, 230);
+    static readonly Color Grn = Color.FromArgb(60, 230, 110);
 
     public override void Draw(Graphics g)
     {
@@ -33,169 +34,199 @@ internal sealed class OhIsis : OhElement
         g.SetClip(b);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-        using (var bk = new SolidBrush(Color.Black)) g.FillRectangle(bk, b);
+        g.FillRectangle(Brushes.Black, b);
         if (!d.Power) { g.Restore(st); return; }
 
         float w = b.Width, h = b.Height;
-        float tapeL = w * 0.21f, tapeR = w * 0.25f;
-        var c = new PointF(b.X + tapeL + (w - tapeL - tapeR) / 2f, b.Y + h * 0.47f);
-        float fs = h * 0.062f;   // mida del text
+        float X(float fx) => b.X + fx * w;
+        float Y(float fy) => b.Y + fy * h;
+        var c = new PointF(X(0.495f), Y(0.527f));
+        float lw = h * 0.007f;
         var white = Brushes.White;
 
         if (d.InitLeft >= 0 || d.Fail)
         {
             // alineació (captura del Pere: banderes grogues ATT / SPD / ALT i "INIT 43S")
-            Flag(g, "ATT", c.X, c.Y - h * 0.08f, fs * 1.3f, d.Fail ? Oh.Red : Yel);
-            Flag(g, "SPD", b.X + tapeL / 2f, c.Y, fs * 1.1f, d.Fail ? Oh.Red : Yel);
-            Flag(g, "ALT", b.Right - tapeR / 2f, c.Y, fs * 1.1f, d.Fail ? Oh.Red : Yel);
-            if (d.InitLeft >= 0)
-                g.DrawString($"INIT {d.InitLeft}S", Oh.F(fs * 1.2f), new SolidBrush(Yel), c.X, c.Y + h * 0.12f, Oh.Center);
+            var fc = d.Fail ? Oh.Red : Yel;
+            Flag(g, "ATT", c.X, c.Y - h * 0.08f, h * 0.08f, fc);
+            Flag(g, "SPD", X(0.08f), c.Y, h * 0.065f, fc);
+            Flag(g, "ALT", X(0.91f), c.Y, h * 0.065f, fc);
+            if (d.InitLeft >= 0) using (var yb = new SolidBrush(Yel)) g.DrawString($"INIT {d.InitLeft}S", Oh.F(h * 0.07f), yb, c.X, c.Y + h * 0.12f, Oh.Center);
             g.Restore(st);
             return;
         }
 
-        // ── actitud: cel i terra (tot el vidre; les cintes van a sobre, semitransparents) ──
-        float ppd = h / 52f;   // píxels per grau de cabrejada
-        double pitch = Math.Clamp(d.Pitch, -90, 90);
-        var sa = g.Save();
-        g.TranslateTransform(c.X, c.Y);
-        g.RotateTransform((float)-d.Bank);
-        g.TranslateTransform(0, (float)(pitch * ppd));
-        float big = Math.Max(w, h) * 3f;
-        using (var sb = new SolidBrush(Sky)) g.FillRectangle(sb, -big, -big, big * 2, big);
-        using (var gb = new SolidBrush(Gnd)) g.FillRectangle(gb, -big, 0, big * 2, big);
-        using (var hp = new Pen(Color.White, h * 0.008f)) g.DrawLine(hp, -big, 0, big, 0);
-        // escala de cabrejada: 2,5° curta, 5° mitjana, 10° llarga amb xifres
-        using (var lp = new Pen(Color.White, h * 0.007f))
+        // ── actitud: requadre amb les cantonades de baix arrodonides ──
+        var box = RectangleF.FromLTRB(X(0.15f), Y(0.14f), X(0.817f), Y(0.84f));
+        using (var bp = BottomRound(box, w * 0.07f))
         {
-            var lsave = g.Save();
-            g.SetClip(new RectangleF(-w * 0.26f, (float)(-pitch * ppd) - h * 0.30f, w * 0.52f, h * 0.60f));
-            for (int i = -36; i <= 36; i++)
+            var sa = g.Save();
+            g.SetClip(bp, CombineMode.Intersect);
+            float ppd = h * 0.0112f;   // (captura: 10° = 0,112 de l'alçada)
+            double pitch = Math.Clamp(d.Pitch, -90, 90);
+            g.TranslateTransform(c.X, c.Y);
+            g.RotateTransform((float)-d.Bank);
+            g.TranslateTransform(0, (float)(pitch * ppd));
+            float big = Math.Max(w, h) * 3f;
+            using (var sb = new SolidBrush(Sky)) g.FillRectangle(sb, -big, -big, big * 2, big);
+            using (var gb = new SolidBrush(Gnd)) g.FillRectangle(gb, -big, 0, big * 2, big);
+            using (var hp = new Pen(Color.White, lw)) g.DrawLine(hp, -big, 0, big, 0);
+            using (var lp = new Pen(Color.White, lw))
             {
-                if (i == 0) continue;
-                float deg = i * 2.5f, y = -deg * ppd;
-                float half = i % 4 == 0 ? w * 0.10f : i % 2 == 0 ? w * 0.055f : w * 0.028f;
-                g.DrawLine(lp, -half, y, half, y);
-                if (i % 4 == 0)
+                var ls = g.Save();
+                g.SetClip(new RectangleF(-w * 0.3f, (float)(-pitch * ppd) - h * 0.22f, w * 0.6f, h * 0.44f), CombineMode.Intersect);
+                for (int i = -36; i <= 36; i++)
                 {
-                    string t = Math.Abs(deg).ToString("0");
-                    g.DrawString(t, Oh.F(fs * 0.85f), white, -half - fs * 0.9f, y, Oh.Center);
-                    g.DrawString(t, Oh.F(fs * 0.85f), white, half + fs * 0.9f, y, Oh.Center);
+                    if (i == 0) continue;
+                    float deg = i * 2.5f, y = -deg * ppd;
+                    float half = i % 4 == 0 ? w * 0.075f : i % 2 == 0 ? w * 0.032f : w * 0.016f;
+                    g.DrawLine(lp, -half, y, half, y);
+                    if (i % 4 == 0) g.DrawString(Math.Abs(deg).ToString("0"), Oh.F(h * 0.06f), white, -w * 0.125f, y, Oh.Center);
                 }
+                g.Restore(ls);
             }
-            g.Restore(lsave);
+            g.Restore(sa);
         }
-        g.Restore(sa);
 
-        // ── escala d'inclinació (fixa) i índex groc que gira amb l'avió ──
-        float rr = h * 0.33f;
-        using (var sp = new Pen(Color.White, h * 0.008f))
-            foreach (int a in new[] { -60, -45, -30, -20, -10, 10, 20, 30, 45, 60 })
+        // ── escala d'inclinació: arc fix, índex groc fix a dalt i triangle blanc que gira amb l'avió ──
+        float rr = h * 0.333f;
+        using (var sp = new Pen(Color.White, lw))
+        {
+            g.DrawArc(sp, c.X - rr, c.Y - rr, rr * 2, rr * 2, -120, 60);
+            foreach (int a in new[] { -45, -30, -20, -10, 10, 20, 30, 45 })
             {
                 double ra = (a - 90) * Math.PI / 180;
-                float l = Math.Abs(a) is 30 or 60 ? h * 0.05f : h * 0.03f;
+                float l = Math.Abs(a) == 30 ? h * 0.045f : h * 0.028f;
                 g.DrawLine(sp, c.X + (float)Math.Cos(ra) * rr, c.Y + (float)Math.Sin(ra) * rr,
                                c.X + (float)Math.Cos(ra) * (rr + l), c.Y + (float)Math.Sin(ra) * (rr + l));
             }
+        }
         {
-            float tw = h * 0.028f;
-            var top = new PointF(c.X, c.Y - rr);
-            using var yb = new SolidBrush(Yel);
-            g.FillPolygon(yb, new[] { new PointF(top.X - tw, top.Y - tw * 1.6f), new PointF(top.X + tw, top.Y - tw * 1.6f), top });
+            float tw = h * 0.026f;
+            using (var yb = new SolidBrush(Yel))
+                g.FillPolygon(yb, new[] { new PointF(c.X - tw, c.Y - rr - tw * 1.5f), new PointF(c.X + tw, c.Y - rr - tw * 1.5f), new PointF(c.X, c.Y - rr) });
             var sr = g.Save();
             g.TranslateTransform(c.X, c.Y);
             g.RotateTransform((float)-d.Bank);
-            using var wp = new Pen(Color.White, h * 0.007f);
-            var ptr = new[] { new PointF(-tw, -rr + tw * 1.6f), new PointF(tw, -rr + tw * 1.6f), new PointF(0, -rr) };
-            g.DrawPolygon(wp, ptr);
-            // bola (relliscament): rectangle sota l'índex
+            using var wp = new Pen(Color.White, lw);
+            g.DrawPolygon(wp, new[] { new PointF(-tw, -rr + tw * 1.5f), new PointF(tw, -rr + tw * 1.5f), new PointF(0, -rr) });
             float bx = (float)Math.Clamp(d.Ball, -1, 1) * tw * 2.5f;
-            g.DrawRectangle(wp, bx - tw, -rr + tw * 1.9f, tw * 2, tw * 0.7f);
+            g.DrawRectangle(wp, bx - tw, -rr + tw * 1.75f, tw * 2, tw * 0.6f);
             g.Restore(sr);
         }
 
-        // ── LS: desviacions (rombes magenta) ──
+        // ── LS: escales negres amb punts i rombes magenta (captura) ──
         if (d.Ls)
         {
-            using var dp = new Pen(Color.White, h * 0.006f);
-            float dot = h * 0.012f;
-            float ly = b.Bottom - h * 0.17f, gx = b.Right - tapeR - w * 0.05f;
-            for (int i = -2; i <= 2; i++)
-            {
-                if (i == 0) continue;
-                g.DrawEllipse(dp, c.X + i * w * 0.06f - dot, ly - dot, dot * 2, dot * 2);
-                g.DrawEllipse(dp, gx - dot, c.Y + i * h * 0.07f - dot, dot * 2, dot * 2);
-            }
+            float dot = h * 0.009f, dm = h * 0.02f;
+            using var dp = new Pen(Color.White, lw * 0.8f);
             using var mb = new SolidBrush(Mag);
-            float dm = h * 0.022f;
-            if (d.HasLoc) { float x = c.X + (float)Math.Clamp(d.Loc, -2.5, 2.5) * w * 0.06f; g.FillPolygon(mb, Diamond(x, ly, dm)); }
-            if (d.HasGs) { float y = c.Y - (float)Math.Clamp(d.Gs, -2.5, 2.5) * h * 0.07f; g.FillPolygon(mb, Diamond(gx, y, dm)); }
+            var gsr = RectangleF.FromLTRB(c.X + w * 0.16f, c.Y - h * 0.207f, c.X + w * 0.205f, c.Y + h * 0.193f);
+            var lcr = RectangleF.FromLTRB(c.X - w * 0.215f, c.Y + h * 0.24f, c.X + w * 0.215f, c.Y + h * 0.275f);
+            g.FillRectangle(Brushes.Black, gsr); g.FillRectangle(Brushes.Black, lcr);
+            float gx = gsr.X + gsr.Width / 2, ly = lcr.Y + lcr.Height / 2;
+            foreach (int i in new[] { -2, -1, 1, 2 })
+            {
+                g.DrawEllipse(dp, gx - dot, c.Y + i * h * 0.082f - dot, dot * 2, dot * 2);
+                g.DrawEllipse(dp, c.X + i * w * 0.086f - dot, ly - dot, dot * 2, dot * 2);
+            }
+            using (var yp = new Pen(Yel, lw)) g.DrawLine(yp, c.X, ly - lcr.Height * 0.35f, c.X, ly + lcr.Height * 0.35f);
+            if (d.HasGs) { float y = c.Y - (float)Math.Clamp(d.Gs, -2.4, 2.4) * h * 0.082f; g.FillEllipse(mb, gx - dm * 0.6f, y - dm, dm * 1.2f, dm * 2); }
+            if (d.HasLoc) { float x = c.X + (float)Math.Clamp(d.Loc, -2.4, 2.4) * w * 0.086f; g.FillEllipse(mb, x - dm, ly - dm * 0.6f, dm * 2, dm * 1.2f); }
         }
 
-        // ── avió (fix, groc amb vora negra) ──
+        // ── avió (fix): ales en L i quadrat al mig, negres amb vora groga ──
+        using (var yp = new Pen(Yel, h * 0.007f))
         {
-            using var yb = new SolidBrush(Yel);
-            using var kp = new Pen(Color.Black, h * 0.006f);
-            float t = h * 0.022f, wl = w * 0.16f, gap = w * 0.06f;
+            float t = h * 0.022f, wl = w * 0.105f, gap = w * 0.095f;
             foreach (int s in new[] { -1, 1 })
             {
-                float x0 = s < 0 ? c.X - gap - wl : c.X + gap;
-                var r1 = new RectangleF(x0, c.Y - t / 2, wl, t);
-                var r2 = new RectangleF(s < 0 ? c.X - gap - t : c.X + gap, c.Y - t / 2, t, t * 2.4f);
-                g.FillRectangle(yb, r1); g.DrawRectangle(kp, r1.X, r1.Y, r1.Width, r1.Height);
-                g.FillRectangle(yb, r2); g.DrawRectangle(kp, r2.X, r2.Y, r2.Width, r2.Height);
+                float xo = c.X + s * (gap + wl), xi = c.X + s * gap;
+                var pts = new[] { new PointF(xo, c.Y - t / 2), new PointF(xi, c.Y - t / 2), new PointF(xi, c.Y + t * 1.5f),
+                                  new PointF(xi - s * t, c.Y + t * 1.5f), new PointF(xi - s * t, c.Y + t / 2), new PointF(xo, c.Y + t / 2) };
+                g.FillPolygon(Brushes.Black, pts); g.DrawPolygon(yp, pts);
             }
-            var cs = new RectangleF(c.X - t / 2, c.Y - t / 2, t, t);
-            g.FillRectangle(Brushes.Black, cs); g.DrawRectangle(new Pen(Yel, h * 0.006f), cs.X, cs.Y, cs.Width, cs.Height);
+            var cs = new RectangleF(c.X - t * 0.6f, c.Y - t * 0.6f, t * 1.2f, t * 1.2f);
+            g.FillRectangle(Brushes.Black, cs); g.DrawRectangle(yp, cs.X, cs.Y, cs.Width, cs.Height);
         }
 
-        // ── cinta de velocitat (esquerra) ──
+        float fsT = h * 0.058f;   // xifres de les cintes
+        // ── cinta de velocitat (esquerra, sobre negre): xifres cada 20 kt, marques cada 10 ──
         {
-            var tr = new RectangleF(b.X, b.Y, tapeL, h);
-            using (var tb = new SolidBrush(Tape)) g.FillRectangle(tb, tr);
             double ias = Math.Max(30, d.Ias);
-            float ppk = h / 90f;   // ±45 kt a la vista
-            using var tp = new Pen(Color.White, h * 0.007f);
-            var ts = g.Save(); g.SetClip(tr);
-            for (int k = (int)(ias - 50) / 10 * 10; k <= ias + 50; k += 10)
+            float ppk = h * 0.00726f;
+            using var tp = new Pen(Color.White, lw);
+            var ts = g.Save(); g.SetClip(RectangleF.FromLTRB(b.X, Y(0.17f), X(0.15f), Y(0.86f)), CombineMode.Intersect);
+            for (int k = (int)(ias - 60) / 10 * 10; k <= ias + 60; k += 10)
             {
                 if (k < 30) continue;
                 float y = c.Y - (float)(k - ias) * ppk;
-                g.DrawLine(tp, tr.Right - w * 0.035f, y, tr.Right, y);
-                if (k % 20 == 0) g.DrawString(k.ToString(), Oh.F(fs), white, tr.Right - w * 0.045f, y, RightMid);
+                g.DrawLine(tp, X(0.12f), y, X(0.148f), y);
+                if (k % 20 == 0) g.DrawString(k.ToString(), Oh.F(fsT), white, X(0.122f), y, RightMid);
             }
             g.Restore(ts);
-            using var yp = new Pen(Yel, h * 0.012f);
-            g.DrawLine(yp, tr.X + w * 0.01f, c.Y, tr.Right + w * 0.03f, c.Y);
-            if (d.Mach >= 0.45)
-                g.DrawString("M." + Math.Round(d.Mach * 100).ToString("00"), Oh.F(fs * 0.95f), new SolidBrush(Color.FromArgb(60, 240, 120)), tr.X + tapeL / 2f, b.Bottom - fs * 0.9f, Oh.Center);
+            using var yb = new SolidBrush(Yel);
+            g.FillPolygon(yb, new[] { new PointF(X(0.155f), c.Y), new PointF(X(0.2f), c.Y - h * 0.025f), new PointF(X(0.2f), c.Y + h * 0.025f) });
         }
 
-        // ── cinta d'altitud (dreta), finestra groga amb l'altitud (de 20 en 20 peus, com l'ISIS) ──
+        // ── cinta d'altitud (dreta, sobre negre): marques cada 100 peus, xifres en centenars cada 500 ("050") ──
+        double alt = d.Alt;
         {
-            var tr = new RectangleF(b.Right - tapeR, b.Y, tapeR, h);
-            using (var tb = new SolidBrush(Tape)) g.FillRectangle(tb, tr);
-            double alt = d.Alt;
-            float ppf = h / 1100f;   // ±550 peus a la vista
-            using var tp = new Pen(Color.White, h * 0.007f);
-            var ts = g.Save(); g.SetClip(new RectangleF(tr.X, tr.Y, tr.Width, h * 0.86f));
-            for (int k = (int)Math.Floor((alt - 700) / 100) * 100; k <= alt + 700; k += 100)
+            float ppf = h * 0.000447f;
+            using var tp = new Pen(Color.White, lw);
+            var ts = g.Save(); g.SetClip(RectangleF.FromLTRB(X(0.817f), Y(0.12f), b.Right, Y(0.86f)), CombineMode.Intersect);
+            for (int k = (int)Math.Floor((alt - 900) / 100) * 100; k <= alt + 900; k += 100)
             {
                 float y = c.Y - (float)(k - alt) * ppf;
-                g.DrawLine(tp, tr.X, y, tr.X + w * 0.03f, y);
-                if (k % 500 == 0) g.DrawString(k.ToString(), Oh.F(fs * 0.85f), white, tr.X + w * 0.04f, y, LeftMid);
+                g.DrawLine(tp, X(0.825f), y, X(0.86f), y);
+                if (k % 500 == 0) g.DrawString((k < 0 ? "-" : "") + Math.Abs(k / 100).ToString("000"), Oh.F(fsT), white, X(0.86f), y, LeftMid);
             }
             g.Restore(ts);
-            var box = new RectangleF(tr.X - w * 0.01f, c.Y - fs * 0.85f, tapeR + w * 0.01f, fs * 1.7f);
-            g.FillRectangle(Brushes.Black, box);
-            using (var yp = new Pen(Yel, h * 0.009f)) g.DrawRectangle(yp, box.X, box.Y, box.Width, box.Height);
-            int shown = (int)(Math.Round(alt / 20.0) * 20);
-            g.DrawString(shown.ToString(), Oh.F(fs * 1.05f), new SolidBrush(Color.FromArgb(60, 240, 120)), box.Right - w * 0.015f, c.Y, RightMid);
-            // BARO a sota (STD o hPa)
-            string baro = d.Std ? "STD" : Math.Round(d.BaroMb).ToString("0");
-            g.DrawString(baro, Oh.F(fs * 1.0f), new SolidBrush(Cyan), tr.X + tapeR / 2f, b.Bottom - fs * 0.9f, Oh.Center);
+        }
+        // finestra de l'altitud: fletxa groga; centenars grans i les dues últimes xifres en un tambor de 20 en 20 peus
+        {
+            float bh = h * 0.065f;
+            var pts = new[] { new PointF(X(0.70f), c.Y), new PointF(X(0.72f), c.Y - bh), new PointF(b.Right - w * 0.004f, c.Y - bh),
+                              new PointF(b.Right - w * 0.004f, c.Y + bh), new PointF(X(0.72f), c.Y + bh) };
+            g.FillPolygon(Brushes.Black, pts);
+            using (var yp = new Pen(Yel, h * 0.007f)) g.DrawPolygon(yp, pts);
+            using var gb = new SolidBrush(Grn);
+            double a = Math.Round(alt);
+            long hund = (long)Math.Floor(a / 100);
+            double m = a - hund * 100;   // 0 … 99
+            g.DrawString(hund.ToString(), Oh.F(h * 0.085f), gb, X(0.838f), c.Y, RightMid);
+            var ds = g.Save();
+            g.SetClip(RectangleF.FromLTRB(X(0.835f), c.Y - bh + lw, b.Right - w * 0.01f, c.Y + bh - lw), CombineMode.Intersect);
+            float step = bh;   // (captura: un tambor de 20 peus = mitja finestra)
+            int b20 = (int)Math.Floor(m / 20) * 20;
+            for (int k = -1; k <= 2; k++)
+            {
+                int val = b20 + 20 * k;
+                float y = c.Y - (float)((val - m) / 20.0) * step;
+                g.DrawString(((val % 100 + 100) % 100).ToString("00"), Oh.F(h * 0.05f), gb, X(0.84f), y, LeftMid);
+            }
+            g.Restore(ds);
+        }
+
+        // ── altitud en metres a dalt i BARO a baix (captura: "1440 M", "1013/29.92") ──
+        using (var gb = new SolidBrush(Grn)) g.DrawString((Math.Round(alt * 0.3048 / 5) * 5).ToString("0"), Oh.F(h * 0.062f), gb, X(0.725f), Y(0.09f), RightMid);
+        using (var cb = new SolidBrush(Cyan))
+        {
+            g.DrawString("M", Oh.F(h * 0.062f), cb, X(0.745f), Y(0.09f), LeftMid);
+            string baro = d.Std ? "STD" : $"{Math.Round(d.BaroMb):0}/{(d.BaroMb * 0.0295300).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}";
+            g.DrawString(baro, Oh.F(h * 0.062f), cb, X(0.55f), Y(0.94f), Oh.Center);
         }
         g.Restore(st);
+    }
+
+    static GraphicsPath BottomRound(RectangleF r, float rad)
+    {
+        var p = new GraphicsPath();
+        p.AddLine(r.Left, r.Top, r.Right, r.Top);
+        p.AddArc(r.Right - rad * 2, r.Bottom - rad * 2, rad * 2, rad * 2, 0, 90);
+        p.AddArc(r.Left, r.Bottom - rad * 2, rad * 2, rad * 2, 90, 90);
+        p.CloseFigure();
+        return p;
     }
 
     static readonly StringFormat RightMid = new() { Alignment = StringAlignment.Far, LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.NoClip };

@@ -10411,8 +10411,12 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             WLn(953, 730, 1220, 730);
             FenixTitle("CARGO SMOKE", 1086, 740);
             L("DISCH", 992, 756, 7f); L("DISCH", 1180, 756, 7f);
-            RedGuard("CARGO_AGENT_FWD", 992, 764, "••", "••", 36, 52, true);
-            RedGuard("CARGO_AGENT_AFT", 1180, 764, "••", "••", 36, 52, true);
+            if (IniOv) { RedRoundGuard("CARGO_AGENT_FWD", 992, 764, 36, 52); RedRoundGuard("CARGO_AGENT_AFT", 1180, 764, 36, 52); }   // (Pere 2026-12-09: v2 amb polsador rodó)
+            else
+            {
+                RedGuard("CARGO_AGENT_FWD", 992, 764, "••", "••", 36, 52, true);
+                RedGuard("CARGO_AGENT_AFT", 1180, 764, "••", "••", 36, 52, true);
+            }
             L("FWD", 1036, 772, 7f); L(FbwOv && !IniOv ? "FWD" : "AFT", 1136, 772, 7f);
             PB("CARGO_SMOKE_FWD", 1036, 780, "SMOKE", "DISCH", 36, 36);
             PB("CARGO_SMOKE_AFT", 1136, 780, "SMOKE", "DISCH", 36, 36);
