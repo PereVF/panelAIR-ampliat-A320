@@ -196,11 +196,12 @@ namespace SimConnect3
             IniPos("EXT_LT_NOSE", "INI_TAXI_LIGHT_SWITCH", FbS3),                // 0 T.O., 1 TAXI, 2 OFF
             // ── APU ──
             IniPb("APU_MASTER_SW", "L:INI_APU_MASTER_SWITCH", "L:INI_APU_MASTER_FAULT", "L:INI_APU_MASTER_SWITCH", Tog("INI_APU_MASTER_SWITCH_CMD")),
-            IniMom("APU_START", I1("INI_APU_START_BUTTON_CMD"), "L:INI_APU_AVAILABLE", "L:INI_APU_START_BUTTON_CMD"),
+            IniMom("APU_START", I1("INI_APU_START_BUTTON_CMD"), "L:INI_APU_AVAILABLE", "L:INI_APU_START_BUTTON&L:INI_APU_N1<95"),   // (Pere 2026-12-09: ON com el VC, SEQ2 = START_BUTTON i N1 < 95; abans _CMD, que torna a 0 de seguida)
             // ── INT LT (ANN LT 0 TEST, 1 BRT, 2 DIM; DOME 0 BRT, 1 DIM, 2 OFF) i SIGNS (0 ON, 1 AUTO, 2 OFF) ──
             IniPos("INT_LT_ICE_IND_STBY_COMPASS", "INI_STANDBY_COMPASS_SWITCH", FbU1),
             IniPos("INT_LT_DOME", "INI_DOME_LIGHT_SWITCH", FbS3),
             IniPos("INT_LT_ANN_LT", "INI_ANNLT_SWITCH", FbS3),
+            IniPos("INT_LT_OVHD_INTEG", "INI_POTENTIOMETER_14", IniBrtMap(), (_, x) => IniPotL(14, x)),   // (Pere 2026-12-09: abans sense lligar; v2 LT_INTEG = potenciòmetre 14)
             IniPos("SIGNS_SEAT_BELTS", "INI_SEATBELTS_SWITCH", FbS3),   // (el v2 té ON / AUTO / OFF, com a la captura del VC; abans {0, 2})
             IniPos("SIGNS_NO_PED", "INI_NO_SMOKING_SWITCH", FbS3),
             IniPos("SIGNS_EMER_EXIT_LT", "INI_EMER_EXIT_SWITCH", FbS3),
