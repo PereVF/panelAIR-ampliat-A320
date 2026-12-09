@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -381,6 +381,7 @@ namespace SimConnect3
             ("MIP_ISIS_PLUS", "PUSH", I1("INI_ISIS_PLUS_COMMAND"), "0 (>L:INI_ISIS_PLUS_COMMAND)"),
             ("MIP_ISIS_MINUS", "PUSH", I1("INI_ISIS_MINUS_COMMAND"), "0 (>L:INI_ISIS_MINUS_COMMAND)"),
             ("MIP_ISIS_BARO", "PUSH", I1("INI_ISIS_BARO_PUSH_COMMAND"), null),
+            ("MIP_ISIS_BARO", "INC", I1("INI_ISIS_BARO_PLUS_COMMAND"), null), ("MIP_ISIS_BARO", "DEC", I1("INI_ISIS_BARO_MINUS_COMMAND"), null),   // (comprovat: mou KOHLSMAN:3)
             ("MIP_GEAR_LEVER", "DOWN", "(>K:GEAR_DOWN)", null), ("MIP_GEAR_LEVER", "UP", "(>K:GEAR_UP)", null),
             // pedestal
             ("PED_RUD_TRIM_RESET", "PUSH", "(>K:RUDDER_TRIM_RESET)", null),   // (com la cabina del v2)
@@ -423,7 +424,7 @@ namespace SimConnect3
         // ── lectures (tres: overhead, panell principal / pedestal, i les que canvien de pressa) ──
         sealed class IniRead { public readonly Dictionary<string, int> Idx = new(); public string[] Names = Array.Empty<string>(); public double[]? V; }
         private readonly IniRead _iniOv = new(), _iniMain = new(), _iniFast = new();
-        const int IniOvReads = 240, IniMainReads = 240, IniFastReads = 20;
+        const int IniOvReads = 240, IniMainReads = 240, IniFastReads = 40;
         const uint IniOvDef = 7410, IniOvReq = 7410, IniMainDef = 7411, IniMainReq = 7411, IniFastDef = 7412, IniFastReq = 7412;
         [StructLayout(LayoutKind.Sequential, Pack = 1)]
         struct IniOvStruct { [MarshalAs(UnmanagedType.ByValArray, SizeConst = IniOvReads)] public double[] v; }
@@ -548,6 +549,10 @@ namespace SimConnect3
             "L:INI_CHR_START_COMMAND", "L:INI_CHR_RESET_COMMAND", "L:INI_ET_RUNNING", "L:INI_CLOCK_RUN_STATE", "A:ABSOLUTE TIME,seconds",   // (12-16: CHR i ET)
             "L:XMLVAR_Throttle1Position", "L:XMLVAR_Throttle2Position",   // (17-18: palanques de gas; 0 REV FULL, 1 ralentí, 2 CL, 3 FLX MCT, 4 TO GA)
             "L:INI_TRIM_WHEEL_INDICATOR",   // (19: indicador del trim de profunditat del v2, 0..100; 50 = 0°, 100 = 13,5° UP)
+            // (20-33: ISIS pintada per l'app, A320IsisV2.cs; BARO = altímetre 3, comprovat amb el pom del v2)
+            "A:PLANE PITCH DEGREES,degrees", "A:PLANE BANK DEGREES,degrees", "A:AIRSPEED INDICATED,knots", "A:INDICATED ALTITUDE:3,feet",
+            "A:KOHLSMAN SETTING MB:3,millibars", "A:TURN COORDINATOR BALL,position", "A:AIRSPEED MACH,mach", "L:INI_ISIS_TIMER",
+            "L:INI_ISIS_LS_ACTIVE", "L:INI_ISIS_FAILURE", "A:NAV HAS LOCALIZER:3,bool", "A:NAV CDI:3,number", "A:NAV HAS GLIDE SLOPE:3,bool", "A:NAV GSI:3,number",
         };
 
         static IEnumerable<string> IniSpecsOf(IEnumerable<FbOv> t)
@@ -903,6 +908,11 @@ namespace SimConnect3
             var (chr, et) = IniClockCount(v[16], v[12] > 0.5, v[13] > 0.5, v[14] > 0.5, (int)Math.Round(v[15]));
             ov.SetClock(pw ? chr : "", pw ? utc : "", pw ? et : "");
             ov.SetThrottle(IniLeverPos(v[17]), IniLeverPos(v[18]));
+            // ISIS (A320IsisV2.cs). PROVISIONAL, sense comprovar amb el VC: signes de cabrejada / inclinació de l'MSFS (positiu =
+            // morro avall / ala esquerra avall), alineació = INI_ISIS_TIMER < 90 s, STD = 29,92 inHg exactes, LS amb el NAV 3
+            double tmr = v[27];
+            ov.SetIsisV2(new panelAIR1000.IsisData(pw, -v[20], -v[21], v[22], v[23], v[24], Math.Abs(v[24] - 1013.2424) < 0.004, v[26], v[25],
+                tmr >= 0 && tmr < 90 ? (int)Math.Ceiling(90 - tmr) : -1, v[28] > 0.5, v[30] > 0.5, v[31] / 127.0 * 2, v[32] > 0.5, v[33] / 119.0 * 2, v[29] > 0.5));
         }
 
         /// <summary>

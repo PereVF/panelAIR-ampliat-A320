@@ -5572,10 +5572,14 @@ namespace panelAIR1000
             float s = _s > 0 ? _s : Width / LW;
             float sh = CurShift;
             var rg = new Region(Rectangle.Empty);
-            foreach (var gl in _screenGlass)
+            for (int gi = 0; gi < _screenGlass.Count; gi++)
+            {
+                if (gi == 4 && IsisDrawn) continue;   // (v2: l'ISIS la pinta l'app)
+                var gl = _screenGlass[gi];
                 rg.Union(Rectangle.FromLTRB(
                     (int)Math.Round(_offX + gl.Left * s), (int)Math.Round(_offY - _scrollY + (gl.Top - sh) * s),
                     (int)Math.Round(_offX + gl.Right * s), (int)Math.Round(_offY - _scrollY + (gl.Bottom - sh) * s)));
+            }
             if (_ov != null && _ov.Visible && _ov.Region != null) rg.Exclude(_ov.Region);
             if (_ped != null && _ped.Visible && _ped.Region != null) rg.Exclude(_ped.Region);
             // el mòdul MCDU tapa les pantalles que té a sota (ISIS, ECAM amb el ZOOM)
@@ -9652,6 +9656,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             _silk.Add(new OhDarkWindow(R(1223, 569, 1229, 577)));   // sensor de llum
             var gIsis = R(1068, 550, 1212, 699);
             _screenGlass.Add(gIsis);   // forat (vidre 4): s'hi encaixa la finestra pop-out de l'ISIS
+            _isisV2 = Add(new OhIsis("MIP_ISIS_SCREEN", gIsis));   // (v2: l'ISIS la pinta l'app; sense dades no es pinta)
             Key("MIP_ISIS_BUGS", 1088 * k, 533 * k, 38 * k, 12 * k, "BUGS").BigText = true;
             Key("MIP_ISIS_LS", 1154 * k, 533 * k, 38 * k, 12 * k, "LS").BigText = true;
             Key("MIP_ISIS_PLUS", 1047 * k, 570 * k, 13 * k, 33 * k, "+").BigText = true;
