@@ -66,6 +66,7 @@ Des de fora, l'app no pot enviar els esdeveniments `B:` del v2 (no fan res); nom
 | Pom ELEVN del WXR | Avió | Decoratiu al v2. L'app el gira quan el gires al VC, però des de l'app no el pot girar. |
 | Palanca de la porta | Avió | La funció va (UNLOCK desbloqueja), però la palanca del VC no es mou quan la mou l'app. |
 | Llums NAV, ADF del F/O i SEL de l'RMP | VC | No s'encenen mai al VC; l'app mostra l'estat real. |
+| ISIS | App | El v2 no en té pop-out: la pinta l'app amb les dades del v2 (actitud, velocitat, altitud, metres, BARO, LS). Sense els menús ni la pàgina BUGS (Pere, 9 de desembre: es deixa així). Per a la llista de compatibilitats: als altres 4 avions cal fer pop-out de l'ISIS i no de les MCDU; al v2, al revés. |
 | Finestra STBY/CRS en mode curs ("C-000") | Avió | El v2 no publica quan la mostra: l'app no la sap reproduir. |
 | Codi de l'XPDR | Avió | El v2 només el publica sencer (4 xifres). Mentre s'escriu, l'app imita el VC i després fa cas del v2. Pendent: dos CLR seguits i una xifra sense CLR. |
 | CHR / ET del rellotge | Avió | El v2 no publica els temps: els compta l'app (pot diferir del v2). L'app no pot engegar l'ET del v2. |
