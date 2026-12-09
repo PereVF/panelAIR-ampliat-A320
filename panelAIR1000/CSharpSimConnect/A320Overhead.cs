@@ -10189,7 +10189,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                 var rat = Guarded(new OhRoundButton("HYD_RAT_MAN_ON", 537, 373.5f, 13f) { DarkKey = true, Ring = true, Latched = true, Housing = new RectangleF(537 - 21, 350.5f, 42, 46) }, Oh.GuardRed, 235);
                 rat.Cover = new RectangleF(537 - 21, 350.5f, 42, 46);
             }
-            else if (TolOv) RedRoundGuard("HYD_RAT_MAN_ON", 537, 350.5f, 38, 60);
+            else if (TolOv || IniOv) RedRoundGuard("HYD_RAT_MAN_ON", 537, 350.5f, 38, 60);   // (v2: Pere 2026-12-09, rodó com al VC)
             else RedGuard("HYD_RAT_MAN_ON", 537, 350.5f, "••", "••", 38, 60, true);
             GBr(601.5f, 656.5f, 354); L("ELEC PUMP", 629, 358.5f);
             GrayGuard("HYD_BLUE_ELEC_PUMP", 629, 368, "FAULT", "OFF", 42, 46);
