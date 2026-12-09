@@ -352,6 +352,10 @@ namespace SimConnect3
                         case TlK.Pos:
                             if (_values.TryGetValue(e.Dr!, out var pv)) PubPos(e.Id, Nearest(e.Map!, pv));
                             break;
+                        case TlK.Mom when e.In != null:
+                            // (FF) botó momentani que només es pot llegir: premut a la VC = premut a l'app
+                            if (TlSpecs(e.In).All(_values.ContainsKey)) PubPos(e.Id + "#HELD", TlEval(e.In) ? 1 : 0);
+                            break;
                     }
                     if (e.Cover != null && _values.TryGetValue(e.Cover, out var cv)) PubPos(e.Id + "_GUARD", cv > 0.5 ? 1 : 0);
                 }

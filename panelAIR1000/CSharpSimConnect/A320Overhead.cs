@@ -2963,6 +2963,8 @@ namespace panelAIR1000
         /// (des de la perpendicular al panell).
         /// </summary>
         public bool Angled;
+        /// <summary>(LeverLock) angle avall de la palanca en repòs (posició del mig); 0 = de cara.</summary>
+        public float RestDeg;
         public override IEnumerable<RectangleF> HitAreas
         {
             get
@@ -3309,7 +3311,11 @@ namespace panelAIR1000
         /// </summary>
         void DrawLeverLock(Graphics g, float R, float ext, float dir)
         {
-            if (Math.Abs(_pos) < 0.5f) DrawLeverLockCenter(g, R);
+            if (Math.Abs(_pos) < 0.5f)
+            {
+                // (Pere 2026-12-09) amb RestDeg, en repòs també inclinada avall, com les altres palanques
+                if (RestDeg > 0) DrawLeverLockSide(g, R, 1f, RestDeg); else DrawLeverLockCenter(g, R);
+            }
             else DrawLeverLockSide(g, R, _pos < 0 ? -1f : 1f);
         }
 
@@ -3356,11 +3362,11 @@ namespace panelAIR1000
         /// del mànec) són el·lipses d'alt/ample = cos θ. Mànec d'1,08 R d'ample, de 0,8 R a 2,2 R del pivot.
         /// </summary>
         const float LlOnDeg = 30f, LlOffDeg = 35f, LlGripIn = 0.8f, LlGripOut = 2.2f, LlRing = 0.15f;
-        void DrawLeverLockSide(Graphics g, float R, float s)
+        void DrawLeverLockSide(Graphics g, float R, float s, float deg = 0)
         {
             Collar(g, R);
             var pst = PullXform(g);
-            float th = (s < 0 ? LlOnDeg : LlOffDeg) * MathF.PI / 180f, sn = MathF.Sin(th), cs = MathF.Cos(th);
+            float th = (deg > 0 ? deg : s < 0 ? LlOnDeg : LlOffDeg) * MathF.PI / 180f, sn = MathF.Sin(th), cs = MathF.Cos(th);
             float x = _cx, gw = R * 0.48f, eh = gw * 2f * cs;
             float capY = _cy + s * R * LlGripOut * sn, farY = _cy + s * R * LlGripIn * sn, ringY = capY - s * R * LlRing * sn;
             var capE = new RectangleF(x - gw, capY - eh / 2, gw * 2, eh);
@@ -9381,7 +9387,8 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             PB("SIGNS_EMER_EXIT_LT_PB", 816, 1198, "••", "OFF", 38, 38);
             L("ON", 897, 1203.5f, 5f); L("ARM", 900, 1220, 5f); L("OFF", 899.5f, 1236.5f, 5f);
             // (Fenix: més gran que els altres, i de les que s'estiren per moure-les)
-            TogS("SIGNS_EMER_EXIT_LT", 868f, 1218.5f, 3, 1, ToggleStyle.LeverLock, 16.5f).PullOut = true;
+            var eex = TogS("SIGNS_EMER_EXIT_LT", 868f, 1218.5f, 3, 1, ToggleStyle.LeverLock, 16.5f);
+            eex.PullOut = true; eex.RestDeg = 10f;   // (Pere 2026-12-09: en repòs, 10° avall com les altres)
         }
 
         // ═══════════════════════════════ PANELL PRINCIPAL (pàgina 1) ═══════════════════════════════

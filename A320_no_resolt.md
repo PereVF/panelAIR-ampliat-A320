@@ -51,7 +51,8 @@ Tipus:
 
 | Què | Tipus | Detall |
 |---|---|---|
-| Tot | Pendent | Fet sense provar: Pere encara no l'ha repassat (overhead, main ni pedestal). |
+| Tot | Pendent | Repàs en curs (des del 9 de desembre): main panel i mòdul inferior central de l'overhead, fets; la resta, pendent. |
+| Tapa d'EVAC COMMAND, EVAC HORN SHUT OFF i CAPT & PURS | Avió | Al FF són només animacions de la VC: les variables (model/controls/evac_*) són de només lectura i no hi ha cap command. Van de la VC a l'app, però des de l'app no es poden moure. |
 | Pantalles amb output.cfg | Avió | Surten negres a X-Plane 12 amb Vulkan: es fan servir les pop-out del FF. |
 
 ## v2 (A320neo d'iniBuilds)

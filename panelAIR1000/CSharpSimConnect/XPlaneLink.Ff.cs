@@ -83,7 +83,8 @@ namespace SimConnect3
             FPb("FLTCTL_FAC1", "EFCS_FAC1", "EFCS_FAC1_Fault", "EFCS_FAC1_Off"), FPb("FLTCTL_FAC2", "EFCS_FAC2", "EFCS_FAC2_Fault", "EFCS_FAC2_Off"),
             // ── EVAC, RCDR (el FF no els simula: només els llums i l'animació de la VC) ──
             new("EVAC_COMMAND", TlK.Lat, "model/controls/evac_command>0.5", Fo("EvacCommandEvac"), Fo("EvacCommandOn"), "model/controls/evac_command_prot", null, null),
-            TlMom("EVAC_HORN_SHUTOFF", null),
+            // (Pere 2026-12-09) tapa, HORN SHUT OFF i CAPT & PURS: datarefs només de lectura i sense command (app → VC impossible)
+            new("EVAC_HORN_SHUTOFF", TlK.Mom, "model/controls/evac_horn_shutoff>0.5", null, null, null, null, null),
             TlPos("EVAC_CAPT_PURS", "model/controls/evac_capt_purs", TlU1),
             new("RCDR_GND_CTL", TlK.Lat, "model/controls/rcdr_gnd_ctl>0.5", null, Fo("RecorderGndCtlOn"), null, null, null),
             TlMom("RCDR_CVR_ERASE", null), TlMom("RCDR_CVR_TEST", null),
