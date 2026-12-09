@@ -440,7 +440,7 @@ namespace SimConnect3
             "L:XMLVAR_Baro1_Mode", "A:KOHLSMAN SETTING MB:1,millibars", "A:KOHLSMAN SETTING HG:1,inHg", "L:XMLVAR_Baro_Selector_HPA_1",
             "A:TRANSPONDER CODE:1,Bco16", "A:FLAPS HANDLE INDEX,Number", "A:SPOILERS HANDLE POSITION,percent", "A:SPOILERS ARMED,Bool", "L:INI_SPOILERS_ARMED",
             "A:GEAR HANDLE POSITION,Bool",
-            "A:COM ACTIVE FREQUENCY:1,MHz", "A:COM ACTIVE FREQUENCY:2,MHz", "A:COM ACTIVE FREQUENCY:3,MHz",
+            "A:COM ACTIVE FREQUENCY:1,MHz", "A:COM ACTIVE FREQUENCY:2,MHz", "L:INI_COM3_FREQUENCY", "L:INI_COM3_VHF_ACTIVE",
             // RMP del v2 (codi de les tecles de la cabina: "(L:INI_RMP1_STATE) 1 == if{ 2 (>L:INI_SELECTED_RADIO_CPT) }", etc.)
             // (Pere 2026-12-08) pantalles de l'RMP: el v2 guarda les seves reserves (kHz; VOR / LS en 10 kHz; 0 = "dAtA") i no les de l'MSFS;
             // en mode NAV, la pantalla és la de la ràdio triada (VOR = NAV 1 / 2, LS = NAV 3, ADF = ADF 1 / 2)
@@ -830,11 +830,12 @@ namespace SimConnect3
                 {
                     if (sel == 3)
                     {
-                        // (Pere 2026-12-09, captures del VC) a la VHF3 el v2 ho mostra al revés de les seves variables: a l'ACTIVE,
-                        // L:INI_COM3_STBY_FREQUENCY (130830 → 130.830) i a la STBY, A:COM ACTIVE FREQUENCY:3 (0 → "dAtA")
-                        act = Khz(G("L:INI_COM3_STBY_FREQUENCY"));
-                        double a3 = G("A:COM ACTIVE FREQUENCY:3,MHz");
-                        stby = a3 < 1 ? "dAtA" : F(a3);
+                        // (Pere 2026-12-09) a la VHF3 el swap del v2 no mou les freqüències: només canvia L:INI_COM3_VHF_ACTIVE.
+                        // 1 = la freqüència (L:INI_COM3_STBY_FREQUENCY) a l'ACTIVE i "dAtA" (L:INI_COM3_FREQUENCY, 0) a la STBY;
+                        // 0 = al revés (captures del VC: 130.830 / dAtA amb 1)
+                        string fq = Khz(G("L:INI_COM3_STBY_FREQUENCY")), dt = Khz(G("L:INI_COM3_FREQUENCY"));
+                        bool vAct = G("L:INI_COM3_VHF_ACTIVE") > 0.5;
+                        act = vAct ? fq : dt; stby = vAct ? dt : fq;
                     }
                     else
                     {
@@ -1262,7 +1263,9 @@ namespace SimConnect3
                 case "XFER" when cmd == "PUSH":
                     // la tecla del v2 (RADIO_x_SEL_TRANS) només escriu INI_x_VHF_TRANSFER_SWITCH_COMMAND (el v2 fa el canvi);
                     // abans l'app hi afegia el K:COMn_RADIO_SWAP de l'MSFS
-                    IniSend($"1 (>L:INI_{sd}_VHF_TRANSFER_SWITCH_COMMAND)");
+                    // (Pere 2026-12-09) a la VHF3 el swap del v2 només canvia L:INI_COM3_VHF_ACTIVE (l'ordre de transferència no hi fa res)
+                    if (sel == 3) IniSend("(L:INI_COM3_VHF_ACTIVE) ! (>L:INI_COM3_VHF_ACTIVE)");
+                    else IniSend($"1 (>L:INI_{sd}_VHF_TRANSFER_SWITCH_COMMAND)");
                     break;
                 case "VHF1" or "VHF2" or "VHF3" when cmd == "PUSH":
                     IniSend(onIf($"{key[3]} (>L:INI_SELECTED_RADIO_{sd})"));
