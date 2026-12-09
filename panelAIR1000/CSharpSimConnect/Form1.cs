@@ -6105,6 +6105,8 @@ namespace SimConnect3
             (3, "display unit 4", ""),
         };
         private const string FfIsisTitle = "isis";
+        /// <summary>(FF) proporció amplada / alçada de les finestres pop-out de les 4 pantalles (X-Plane les manté quadrades).</summary>
+        private const double FfScreenAspect = 1.0;
         /// <summary>Lloc de la pantalla de l'ISIS dins la finestra "isis" del FF (que porta el marc): fraccions mesurades.</summary>
         private const double FfIsisL = 0.1564, FfIsisT = 0.1564, FfIsisW = 0.710, FfIsisH = 0.697, FfIsisOver = 0.03;
         private readonly bool[] _xpScreenAsked = new bool[4];
@@ -6149,6 +6151,8 @@ namespace SimConnect3
             // (les pantalles de les MCDU les dibuixa sempre l'app: mai es fan servir les pop-out de les MCDU)
             if (_a320Active) ApplyA320Region();
             PlaceMsfsScreens();   // MSFS + FlyByWire (no fa res si no és el cas)
+            // (FF) forats de les pantalles amb la proporció de les seves finestres; amb els altres avions, el vidre sencer
+            if (_a320Overhead != null) _a320Overhead.GlassAspect = _xp != null && _xp.A320Loaded && _xp.IsFf ? FfScreenAspect : 0;
             if (_xp == null || !_xp.A320Loaded || !_a320Active || _a320Overhead == null || !_a320Overhead.Visible) { _xpSettle.Title = null; return; }
             if (DateTime.UtcNow < _fxPauseUntil) return;   // s'està prement / animant la palanca del tren
             bool ff = _xp.IsFf;   // FlightFactor: altres títols, l'ISIS amb el marc i cap ordre per obrir les pantalles
@@ -6205,9 +6209,10 @@ namespace SimConnect3
                     }
                     _xpScreenAsked[glass] = true;
                     // FF: la imatge arriba fins a la vora (sense marge com el ToLiss): finestra = forat exacte
-                    // (Pere 2026-12-09) FF: amb la proporció de la finestra (quadrada), tapant tot el forat
-                    if ((ff ? _a320Overhead?.GlassScreenRect(glass) : SimWindowRect(glass)) is Rectangle wr)
-                        XPlaneWindows.Place(h, ff ? XPlaneWindows.CoverKeepAspect(h, wr) : wr, this.Handle);
+                    // (Pere 2026-12-09) FF: X-Plane hi manté la proporció quadrada; la finestra va dins el forat (alçada
+                    // sencera, res retallat) i el forat s'estreny a la seva amplada (als costats, el vidre negre de l'app)
+                    if ((ff ? _a320Overhead?.GlassFitScreenRect(glass) : SimWindowRect(glass)) is Rectangle wr)
+                        XPlaneWindows.Place(h, wr, this.Handle);
                 }
                 catch { }
             }

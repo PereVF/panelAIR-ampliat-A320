@@ -5578,9 +5578,10 @@ namespace panelAIR1000
             {
                 if (gi == 4 && IsisDrawn) continue;   // (v2: l'ISIS la pinta l'app)
                 var gl = _screenGlass[gi];
-                rg.Union(Rectangle.FromLTRB(
+                var gr = Rectangle.FromLTRB(
                     (int)Math.Round(_offX + gl.Left * s), (int)Math.Round(_offY - _scrollY + (gl.Top - sh) * s),
-                    (int)Math.Round(_offX + gl.Right * s), (int)Math.Round(_offY - _scrollY + (gl.Bottom - sh) * s)));
+                    (int)Math.Round(_offX + gl.Right * s), (int)Math.Round(_offY - _scrollY + (gl.Bottom - sh) * s));
+                rg.Union(gi < 4 ? FitAspect(gr, GlassAspect) : gr);
             }
             if (_ov != null && _ov.Visible && _ov.Region != null) rg.Exclude(_ov.Region);
             if (_ped != null && _ped.Visible && _ped.Region != null) rg.Exclude(_ped.Region);
@@ -5649,6 +5650,27 @@ namespace panelAIR1000
         }
         /// <summary>Com McduPopoutClientRect, en coordenades de pantalla de Windows (null: aquesta MCDU no és a la vista).</summary>
         public Rectangle? McduPopoutScreenRect(int side) => McduPopoutClientRect(side) is Rectangle rc ? RectangleToScreen(rc) : null;
+
+        double _glassAspect;
+        /// <summary>
+        /// (FF, Pere 2026-12-09) Proporció amplada / alçada de les finestres de les pantalles 0-3 (0 = el vidre sencer). Amb un
+        /// valor, el forat de cada pantalla fa l'alçada del vidre i aquesta proporció, centrat: als costats queda el vidre negre.
+        /// </summary>
+        public double GlassAspect
+        {
+            get => _glassAspect;
+            set { if (Math.Abs(_glassAspect - value) < 1e-6) return; _glassAspect = value; HolesChanged?.Invoke(); }
+        }
+        /// <summary>Rectangle de la proporció a dins de r (alçada sencera si hi cap; si no, amplada sencera), centrat.</summary>
+        static Rectangle FitAspect(Rectangle r, double a)
+        {
+            if (a <= 0 || r.Height <= 0) return r;
+            int w = (int)Math.Round(r.Height * a), h = r.Height;
+            if (w > r.Width) { w = r.Width; h = (int)Math.Round(r.Width / a); }
+            return new Rectangle(r.X + (r.Width - w) / 2, r.Y + (r.Height - h) / 2, w, h);
+        }
+        /// <summary>El forat d'una pantalla 0-3 (vegeu GlassAspect) en coordenades de pantalla de Windows.</summary>
+        public Rectangle? GlassFitScreenRect(int index) => GlassScreenRect(index) is Rectangle r ? FitAspect(r, index < 4 ? GlassAspect : 0) : null;
 
         /// <summary>Vidre d'una pantalla (0 PFD, 1 ND, 2 ECAM superior, 3 ECAM inferior) en coordenades de pantalla de Windows.</summary>
         public Rectangle? GlassScreenRect(int index)
