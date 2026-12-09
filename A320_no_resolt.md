@@ -62,6 +62,7 @@ Des de fora, l'app no pot enviar els esdeveniments `B:` del v2 (no fan res); nom
 |---|---|---|
 | Tapes EMER GEN TEST, MAN ON, MASK MAN ON, EMER de CALLS | Avió | No funcionen al v2: a l'app quietes (decisió del Pere). |
 | GEN 1 LINE i RAT & EMER GEN (EMER ELEC PWR) | Avió | Inoperatius al VC del v2 (Pere, 9 de desembre). A l'app només llum, no es poden prémer. |
+| CARGO SMOKE (TEST, SMOKE, DISCH) | Avió | No funciona ni al VC del v2 (Pere, 9 de desembre): no s'hi dona importància. A l'app, DISCH amb polsador rodó com el VC. |
 | GRAVITY GEAR | Avió | No fa res al v2, ni des del VC: a l'app sense funció. |
 | Pom ELEVN del WXR | Avió | Decoratiu al v2. L'app el gira quan el gires al VC, però des de l'app no el pot girar. |
 | Palanca de la porta | Avió | La funció va (UNLOCK desbloqueja), però la palanca del VC no es mou quan la mou l'app. |

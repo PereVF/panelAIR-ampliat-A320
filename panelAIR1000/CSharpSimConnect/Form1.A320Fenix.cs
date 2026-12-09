@@ -1086,8 +1086,9 @@ namespace SimConnect3
         private readonly HashSet<IntPtr> _fxTentative = new();
         private long _fxSeq;
         private const string FenixPopoutText = "In Microsoft Flight Simulator, hold down the **ALT** key on the right side of your keyboard and click the A320 displays one at a time, in this order:" + PopoutOrderList + "panelAIR will place them in the panel.";
-        // (A320neo v2) també les MCDU: l'app no en dibuixa la pantalla, en fa servir la pop-out encaixada a la MCDU
-        private const string IniPopoutText = "In Microsoft Flight Simulator, hold down the **ALT** key on the right side of your keyboard and click the A320 displays one at a time, in this order:" + PopoutOrderList + "6. **Left MCDU**\n7. **Right MCDU** (only if you use it)\npanelAIR will place them in the panel.";
+        // (A320neo v2) també les MCDU: l'app no en dibuixa la pantalla, en fa servir la pop-out encaixada a la MCDU; sense STBY
+        // (Pere 2026-12-09: el v2 no en té pop-out; l'ISIS la pinta l'app)
+        private const string IniPopoutText = "In Microsoft Flight Simulator, hold down the **ALT** key on the right side of your keyboard and click the A320 displays one at a time, in this order:\n1. **PFD**\n2. **MFD**\n3. **Upper ECAM**\n4. **Lower ECAM**\n5. **Left MCDU**\n6. **Right MCDU** (only if you use it)\npanelAIR will place them in the panel.";
 
         /// <summary>
         /// Quina pantalla del Fenix és (0 PFD, 1 ND, 2 ECAM superior, 3 ECAM inferior, 4 ISIS, 5 MCDU; -1 si no se sap, p.ex. negra):

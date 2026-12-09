@@ -94,7 +94,13 @@ namespace SimConnect3
         static FbOv IniFuel(string id, string lv) => IniPb(id, "L:" + lv, $"L:{lv}&!L:{lv}_PUMP_ON", "!L:" + lv);
         /// <summary>Temperatures (INI_AIRCOND_LVL_n, 7 posicions 0 … 6) → pom de 9 posicions de l'app.</summary>
         static double[] IniTemp => Enumerable.Range(0, 9).Select(i => i * 0.75).ToArray();
-        static Func<int, double, string> IniTempSet(string lv) => (p, _) => $"{Math.Round(p * 6 / 8.0, MidpointRounding.AwayFromZero):0} (>L:{lv})";
+        // (Pere 2026-12-09: en sentit antihorari quedava encallat, p.ex. 4,5 arrodonia a 5 = el valor que ja tenia) el v2 va de 0 a 6
+        // i l'app té 9 posicions: si el pas cau entre dos valors, cap avall quan el v2 és més amunt i cap amunt si no
+        static Func<int, double, string> IniTempSet(string lv) => (p, _) =>
+        {
+            double t = p * 6 / 8.0; var ic = System.Globalization.CultureInfo.InvariantCulture;
+            return $"(L:{lv}) {t.ToString("0.###", ic)} > if{{ {Math.Floor(t):0} (>L:{lv}) }} els{{ {Math.Ceiling(t):0} (>L:{lv}) }}";
+        };
 
         static readonly FbOv[] IniOvhd =
         {
