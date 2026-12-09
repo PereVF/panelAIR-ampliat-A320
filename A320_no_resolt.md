@@ -64,6 +64,7 @@ Des de fora, l'app no pot enviar els esdeveniments `B:` del v2 (no fan res); nom
 | GEN 1 LINE i RAT & EMER GEN (EMER ELEC PWR) | Avió | Inoperatius al VC del v2 (Pere, 9 de desembre). A l'app només llum, no es poden prémer. |
 | CARGO SMOKE (TEST, SMOKE, DISCH) | Avió | No funciona ni al VC del v2 (Pere, 9 de desembre): no s'hi dona importància. A l'app, DISCH amb polsador rodó com el VC. |
 | RAT MAN ON | Avió | No fa res al v2, ni des del VC ni des de l'app (provat a terra, Pere 9 de desembre; el clic del VC no canvia L:INI_HYD_RAT1_STATE i escriure-la no desplega la RAT). Pendent: provar-ho en vol. |
+| AGENT 1 / 2 de FIRE (ENG i APU) | Avió | L'app fa el mateix que el VC (L:INI_ENGn_AGENTn_DISCH = 1, que el v2 torna a 0 de seguida; comprovat), però al v2 no es veu cap efecte: SQUIB / DISCH només s'encenen amb el TEST. |
 | GRAVITY GEAR | Avió | No fa res al v2, ni des del VC: a l'app sense funció. |
 | Pom ELEVN del WXR | Avió | Decoratiu al v2. L'app el gira quan el gires al VC, però des de l'app no el pot girar. |
 | Palanca de la porta | Avió | La funció va (UNLOCK desbloqueja), però la palanca del VC no es mou quan la mou l'app. |
