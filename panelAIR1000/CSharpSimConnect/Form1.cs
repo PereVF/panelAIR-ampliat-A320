@@ -6651,6 +6651,7 @@ namespace SimConnect3
                         _a320Overhead.SetKeyHidden("PED_ECP_EMERCANC_GUARD", false);   // (tapa de l'EMER CANC: només ToLiss)
                         _a320Overhead.SetWxV2(false);                                  // (WXR de l'app: el del v2 només amb el v2)
                         _a320Overhead.SetIsisV2(null);                                 // (ISIS pintada per l'app: només amb el v2)
+                        _a320Overhead.ClearAcpLitSim();                               // (LED dels rotatius de l'ACP: els del v2 no es queden)
                         bool xtl = !_xp.IsFf;                                          // (FlightFactor: com el FBW / Fenix)
                         _a320Overhead.SetAcpKnobRange(xtl ? -78f : -135f, xtl ? 192f : 135f);   // (rotatius de l'ACP del ToLiss)
                         panelAIR1000.OhAcpIntRad.TwoPos = xtl;                         // (INT / RAD del ToLiss: 2 posicions)

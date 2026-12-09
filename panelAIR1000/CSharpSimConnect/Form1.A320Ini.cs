@@ -480,13 +480,17 @@ namespace SimConnect3
         static readonly string[] IniAcpTx = { "VHF1", "VHF2", "VHF3", "HF1", "HF2", "INT", "CAB" };
         static string IniAcpSide(int u) => u == 1 ? "CPT" : u == 2 ? "FO" : "COM3";
         static string IniAcpPrefix(int u) => u == 3 ? "ACP" : $"PED_ACP{u}";
+        // (Pere 2026-12-09) l'ACP de l'overhead del v2 transmet amb L:INI_STBY_TRANSMIT_CHANNEL (TRANSMIT_VAR de "Radio_Overhead"),
+        // no amb INI_COM3_TRANSMIT_CHANNEL: abans les tecles de l'app no feien res i els LED no seguien el VC
+        static string IniTxVar(int u) => u == 3 ? "L:INI_STBY_TRANSMIT_CHANNEL" : $"L:INI_{IniAcpSide(u)}_TRANSMIT_CHANNEL";
+        const string IniRmp3State = "L:INI_RMP3_STATE";   // (a la lectura de l'overhead: la principal és plena)
         static IEnumerable<string> IniAcpSpecs()
         {
             for (int u = 1; u <= 3; u++)
             {
                 string s = IniAcpSide(u);
                 foreach (var (_, k) in IniAcpKnobs) { yield return $"L:INI_{k}_VOLUME_{s}"; yield return $"L:XMLVAR_{k}_{s}_Switch_Down"; }
-                yield return $"L:INI_{s}_TRANSMIT_CHANNEL"; yield return $"L:INI_{s}_INT_RAD_SWITCH";
+                yield return IniTxVar(u); yield return $"L:INI_{s}_INT_RAD_SWITCH";
             }
         }
 
@@ -518,7 +522,7 @@ namespace SimConnect3
             if (key.StartsWith("CALL_") && cmd == "PUSH")
             {
                 int i = Array.IndexOf(IniAcpTx, key[5..]);
-                if (i >= 0) { string v = $"L:INI_{s}_TRANSMIT_CHANNEL"; IniSend($"({v}) {i + 1} == if{{ 0 (>{v}) }} els{{ {i + 1} (>{v}) }}"); }
+                if (i >= 0) { string v = IniTxVar(u); IniSend($"({v}) {i + 1} == if{{ 0 (>{v}) }} els{{ {i + 1} (>{v}) }}"); }
                 return;
             }
             if (key == "INT_RAD" && cmd.StartsWith("POS:") && int.TryParse(cmd.AsSpan(4), out int ir))
@@ -531,16 +535,22 @@ namespace SimConnect3
 
         private void IniApplyAcp(panelAIR1000.A320OverheadControl ov, Func<string, double> G, bool pw, bool test)
         {
+            bool acEss = G("L:INI_ELEC_AC_ESS_BUS_IS_POWERED") > 0.5;
+            ov.AcpLitV2 = true;
             for (int u = 1; u <= 3; u++)
             {
                 string s = IniAcpSide(u), p = IniAcpPrefix(u);
+                // LED dels rotatius com el VC (Radio_Channel_Template): (estirat o ANN LT TEST) i AC ESS i L:INI_RMP<n>_STATE
+                bool rmpOn = (u == 3 ? (_iniOv.V is double[] ovv ? IniG(_iniOv, ovv, IniRmp3State) : 0) : G($"L:INI_RMP{u}_STATE")) > 0.5;
                 foreach (var (app, k) in IniAcpKnobs)
                 {
                     string id = $"{p}_VOL_{app}";
                     ov.SetPosition(id + "#VOL", (int)Math.Round(Math.Clamp(G($"L:INI_{k}_VOLUME_{s}"), 0, 1) * panelAIR1000.OhAcpVol.Steps));
-                    ov.SetPosition(id, G($"L:XMLVAR_{k}_{s}_Switch_Down") > 0.5 ? 1 : 0);
+                    bool pulled = G($"L:XMLVAR_{k}_{s}_Switch_Down") > 0.5;
+                    ov.SetPosition(id, pulled ? 1 : 0);
+                    ov.SetLight(id, (pulled || test) && acEss && rmpOn);
                 }
-                int ch = (int)Math.Round(G($"L:INI_{s}_TRANSMIT_CHANNEL"));
+                int ch = (int)Math.Round(G(IniTxVar(u)));
                 for (int i = 0; i < IniAcpTx.Length; i++) ov.SetLight($"{p}_CALL_{IniAcpTx[i]}", pw && (ch == i + 1 || test));
                 ov.SetPosition(p + "_INT_RAD", (int)Math.Clamp(Math.Round(G($"L:INI_{s}_INT_RAD_SWITCH")), 0, 2));
                 ov.SetLight(p + "_PA", pw && (G(IniPaVar(u)) > 0.5 || test));
@@ -590,7 +600,7 @@ namespace SimConnect3
                 if (e.Id.EndsWith("_GUARD") && e.In is string gv && gv.StartsWith("L:__")) panelAIR1000.A320OverheadControl.IniSimGuards.Add(e.Id[..^6]);
             foreach (var id in new[] { "EMER_GEN_TEST", "EMER_MAN_ON", "OXY_MASK_MAN_ON", "CALLS_EMER" }) panelAIR1000.A320OverheadControl.IniSimGuards.Add(id);
             var common = new[] { IniAnn, "L:INI_BATTERY_ON", "L:INI_ELEC_AC_ESS_BUS_IS_POWERED", IniPwShed };
-            IniRegister(_iniOv, common.Concat(IniSpecsOf(IniOvhd)).Append(IniBat1V).Append(IniBat2V), IniOvDef, IniOvReads, d => simconnect.RegisterDataDefineStruct<IniOvStruct>(d));
+            IniRegister(_iniOv, common.Concat(IniSpecsOf(IniOvhd)).Append(IniBat1V).Append(IniBat2V).Append(IniRmp3State), IniOvDef, IniOvReads, d => simconnect.RegisterDataDefineStruct<IniOvStruct>(d));
             IniRegister(_iniMain, common.Concat(IniSpecsOf(IniMain)).Concat(IniLights.SelectMany(l => FbSpecs(l.e))).Concat(IniMainExtra).Concat(IniAcpSpecs()),
                         IniMainDef, IniMainReads, d => simconnect.RegisterDataDefineStruct<IniMainStruct>(d));
             IniRegister(_iniFast, IniFastSpecs, IniFastDef, IniFastReads, d => simconnect.RegisterDataDefineStruct<IniFastStruct>(d));

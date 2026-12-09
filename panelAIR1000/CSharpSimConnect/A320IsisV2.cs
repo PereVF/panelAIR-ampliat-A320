@@ -271,3 +271,24 @@ public sealed partial class A320OverheadControl
     /// <summary>L'app pinta l'ISIS (v2): el seu vidre no és un forat.</summary>
     bool IsisDrawn => _isisV2?.Data != null;
 }
+
+public sealed partial class A320OverheadControl
+{
+    /// <summary>
+    /// (Pere 2026-12-09) LED dels rotatius de l'ACP tornen a seguir l'estirat (sense llum llegida): en canviar a un avió que no
+    /// els llegeix, que no es quedin com els havia deixat el v2 (el Fenix els torna a posar amb la seva lectura).
+    /// </summary>
+    internal void ClearAcpLitSim()
+    {
+        if (!AcpLitV2) return;   // (es crida a cada lectura dels altres avions: només el primer cop després del v2)
+        AcpLitV2 = false;
+        ClearAcpLitAll();
+    }
+    /// <summary>El v2 ha posat els LED dels rotatius de l'ACP (IniApplyAcp).</summary>
+    internal bool AcpLitV2;
+    void ClearAcpLitAll()
+    {
+        foreach (var e in _els) if (e is OhAcpVol v && v.LitSim != null) { v.LitSim = null; Redraw(TopDirty(v)); }
+        _ov?.ClearAcpLitAll(); _ped?.ClearAcpLitAll();
+    }
+}
