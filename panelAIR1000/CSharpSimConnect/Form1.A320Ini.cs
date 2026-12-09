@@ -796,7 +796,8 @@ namespace SimConnect3
             int am = bm == 0 ? 1 : bm == 1 ? 2 : 0;
             bool hpa = G("L:XMLVAR_Baro_Selector_HPA_1") > 0.5;
             ov.SetBaro(pw, test && pw ? 3 : am, hpa ? G("A:KOHLSMAN SETTING MB:1,millibars") : G("A:KOHLSMAN SETTING HG:1,inHg"), !hpa);
-            ov.SetDisplay("PED_ATC_CODE", pw ? (test ? "8888" : XpdrText(G("A:TRANSPONDER CODE:1,Bco16"))) : "");
+            _iniXpdrSim = XpdrText(G("A:TRANSPONDER CODE:1,Bco16")); _iniXpdrPw = pw && !test;
+            ov.SetDisplay("PED_ATC_CODE", pw ? (test ? "8888" : IniXpdrShown()) : "");
             ov.SetFlaps((int)Math.Round(Math.Clamp(G("A:FLAPS HANDLE INDEX,Number"), 0, 4)));
             // (Pere 2026-12-08) ARM: només L:INI_SPOILERS_ARMED. A:SPOILERS ARMED es queda a 1 amb el v2 desarmat
             // (l'app mostrava sempre el coll blanc d'ARM)
@@ -827,10 +828,20 @@ namespace SimConnect3
                 else if (navMode && G($"L:INI_COMM_LS_{sd}") > 0.5) { act = Nav(G("A:NAV ACTIVE FREQUENCY:3,MHz")); stby = Nav(G("L:INI_ILS_STBY_FREQUENCY") / 100.0); }
                 else
                 {
-                    double a = G($"A:COM ACTIVE FREQUENCY:{sel},MHz");
-                    act = sel == 3 && a < 1 ? "dAtA" : F(a);
-                    stby = Khz(G($"L:INI_COM{sel}_STBY_FREQUENCY"));
-                    if (sel != 3 && stby == "dAtA") stby = "";
+                    if (sel == 3)
+                    {
+                        // (Pere 2026-12-09, captures del VC) a la VHF3 el v2 ho mostra al revés de les seves variables: a l'ACTIVE,
+                        // L:INI_COM3_STBY_FREQUENCY (130830 → 130.830) i a la STBY, A:COM ACTIVE FREQUENCY:3 (0 → "dAtA")
+                        act = Khz(G("L:INI_COM3_STBY_FREQUENCY"));
+                        double a3 = G("A:COM ACTIVE FREQUENCY:3,MHz");
+                        stby = a3 < 1 ? "dAtA" : F(a3);
+                    }
+                    else
+                    {
+                        act = F(G($"A:COM ACTIVE FREQUENCY:{sel},MHz"));
+                        stby = Khz(G($"L:INI_COM{sel}_STBY_FREQUENCY"));
+                        if (stby == "dAtA") stby = "";
+                    }
                 }
                 ov.SetDisplay(p + "_ACTIVE", lit ? (test ? "888.888" : act) : "");
                 ov.SetDisplay(p + "_STBY", lit ? (test ? "888.888" : stby) : "");
@@ -985,6 +996,7 @@ namespace SimConnect3
                 string k = id[12..];
                 if (k.Length == 1 && char.IsDigit(k[0])) IniSend(I1($"INI_TCAS_{k}_COMMAND"));
                 else if (k == "CLR") IniSend(I1("INI_TCAS_CLR_COMMAND"));
+                IniXpdrKey(k);
                 return;
             }
             if (id.StartsWith("PED_RMP")) { IniRmp(id, cmd); return; }
@@ -1192,6 +1204,40 @@ namespace SimConnect3
                 return hh == 0 ? 1 : hh;
             }
             finally { b.UnlockBits(d); }
+        }
+
+        // ── XPDR (Pere 2026-12-08): el v2 només publica el codi (A:TRANSPONDER CODE) quan en té 4 xifres; mentre s'escriu, la
+        // pantalla de l'app imita la del VC: cada CLR esborra una xifra començant per la dreta (dos CLR seguits: tot), les xifres
+        // omplen els buits d'esquerra a dreta. Quan el v2 dona un codi nou, o 2 s després de completar-lo, o 6 s després de la
+        // darrera tecla (el v2 completa el codi sol al cap de 4-5 s), torna a manar el v2.
+        private string _iniXpdrSim = "", _iniXpdrBase = ""; private char[]? _iniXpdrBuf; private bool _iniXpdrPw;
+        private readonly System.Diagnostics.Stopwatch _iniXpdrT = new();
+        private void IniXpdrKey(string k)
+        {
+            bool quick = _iniXpdrT.IsRunning && _iniXpdrT.ElapsedMilliseconds < 600;
+            if (_iniXpdrBuf == null) { _iniXpdrBase = _iniXpdrSim; _iniXpdrBuf = (_iniXpdrSim.Length == 4 ? _iniXpdrSim : "    ").ToCharArray(); quick = false; }
+            var b = _iniXpdrBuf;
+            if (k == "CLR")
+            {
+                if (quick) Array.Fill(b, ' ');
+                else { int i = Array.FindLastIndex(b, ch => ch != ' '); if (i >= 0) b[i] = ' '; }
+            }
+            else if (k.Length == 1 && char.IsDigit(k[0]))
+            {
+                int i = Array.IndexOf(b, ' ');
+                if (i < 0) { Array.Fill(b, ' '); i = 0; }   // (codi sencer: una xifra en comença un de nou)
+                b[i] = k[0];
+            }
+            _iniXpdrT.Restart();
+            if (_iniXpdrPw) _a320Overhead?.SetDisplay("PED_ATC_CODE", IniXpdrShown());
+        }
+        private string IniXpdrShown()
+        {
+            if (_iniXpdrBuf == null) return _iniXpdrSim;
+            bool full = Array.IndexOf(_iniXpdrBuf, ' ') < 0;
+            long ms = _iniXpdrT.ElapsedMilliseconds;
+            if (_iniXpdrSim != _iniXpdrBase || ms > (full ? 2000 : 6000)) { _iniXpdrBuf = null; return _iniXpdrSim; }
+            return new string(_iniXpdrBuf);
         }
 
         private void IniRmp(string id, string cmd)
