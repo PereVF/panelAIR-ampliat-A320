@@ -6205,7 +6205,9 @@ namespace SimConnect3
                     }
                     _xpScreenAsked[glass] = true;
                     // FF: la imatge arriba fins a la vora (sense marge com el ToLiss): finestra = forat exacte
-                    if ((ff ? _a320Overhead?.GlassScreenRect(glass) : SimWindowRect(glass)) is Rectangle wr) XPlaneWindows.Place(h, wr, this.Handle);
+                    // (Pere 2026-12-09) FF: amb la proporció de la finestra (quadrada), tapant tot el forat
+                    if ((ff ? _a320Overhead?.GlassScreenRect(glass) : SimWindowRect(glass)) is Rectangle wr)
+                        XPlaneWindows.Place(h, ff ? XPlaneWindows.CoverKeepAspect(h, wr) : wr, this.Handle);
                 }
                 catch { }
             }

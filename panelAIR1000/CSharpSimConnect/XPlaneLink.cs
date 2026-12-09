@@ -1662,6 +1662,21 @@ namespace SimConnect3
             (GetWindowLongPtr(h, GWL_STYLE).ToInt64() & WS_FRAME) == 0 &&   // (amb marc no: Place l'ha de tornar a treure)
             GetWindowRect(h, out var r) && r.L == screen.Left && r.T == screen.Top && r.R == screen.Right && r.B == screen.Bottom;
 
+        /// <summary>
+        /// (Pere 2026-12-09, FF) X-Plane manté la proporció de cada pop-out (les pantalles del FF són quadrades): si l'app
+        /// la col·loca amb una altra proporció, X-Plane la torna a ajustar (queda més estreta, amb una franja de l'escriptori
+        /// a la dreta, i les dues es barallen: pampallugues). Rectangle amb la proporció actual de la finestra que tapa tot
+        /// el forat, centrat (el que sobresurt queda amagat darrere del panell de l'app).
+        /// </summary>
+        public static System.Drawing.Rectangle CoverKeepAspect(IntPtr h, System.Drawing.Rectangle hole)
+        {
+            double a = GetWindowRect(h, out var r) && r.R - r.L > 20 && r.B - r.T > 20 ? (r.R - r.L) / (double)(r.B - r.T) : 1.0;
+            double ha = hole.Width / (double)Math.Max(1, hole.Height);
+            int w = hole.Width, ht = hole.Height;
+            if (ha > a) ht = (int)Math.Ceiling(hole.Width / a); else w = (int)Math.Ceiling(hole.Height * a);
+            return new System.Drawing.Rectangle(hole.X + (hole.Width - w) / 2, hole.Y + (hole.Height - ht) / 2, w, ht);
+        }
+
         public static void Place(IntPtr h, System.Drawing.Rectangle screen, IntPtr behind)
         {
             if (!Responds(h)) return;   // simulador penjat: no es toca (l'app no s'hi ha de quedar esperant)

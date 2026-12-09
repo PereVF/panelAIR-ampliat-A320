@@ -2942,7 +2942,7 @@ namespace panelAIR1000
         {
             Id = id; _cx = cx; _cy = cy; _n = positions; Index = index; Style = style; _sz = size;
             _pos = TargetPos;
-            float hw = style == ToggleStyle.Land ? size * 1.25f : size * 1.1f;
+            float hw = style == ToggleStyle.Land ? size * 1.3f : size * 1.1f;
             Bounds = new RectangleF(cx - hw, cy - size * 1.7f, hw * 2, size * 3.4f);
         }
         /// <summary>
@@ -3180,10 +3180,12 @@ namespace panelAIR1000
                 }
                 case ToggleStyle.Land:
                 {
-                    float L = R * 0.8f;
+                    // (Pere 2026-12-09) 25% més grans i 25% més inclinades
+                    const float k = 1.25f;
+                    float L = R * 0.8f * k;
                     float tipY = _cy + _pos * L;
-                    Shaft(g, R * 0.3f, R * 0.34f, tipY, Color.FromArgb(10, 10, 12), Color.FromArgb(70, 70, 74));
-                    float pw = R * 1.9f, ph = R * (0.62f + 0.25f * ext);
+                    Shaft(g, R * 0.3f * k, R * 0.34f * k, tipY, Color.FromArgb(10, 10, 12), Color.FromArgb(70, 70, 74));
+                    float pw = R * 1.9f * k, ph = R * (0.62f + 0.25f * ext) * k;
                     var pill = new RectangleF(_cx - pw / 2, tipY - ph / 2, pw, ph);
                     using (var pp = Oh.RoundRect(pill, ph / 2))
                     {
