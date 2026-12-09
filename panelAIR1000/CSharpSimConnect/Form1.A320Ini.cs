@@ -483,14 +483,19 @@ namespace SimConnect3
         // (Pere 2026-12-09) l'ACP de l'overhead del v2 transmet amb L:INI_STBY_TRANSMIT_CHANNEL (TRANSMIT_VAR de "Radio_Overhead"),
         // no amb INI_COM3_TRANSMIT_CHANNEL: abans les tecles de l'app no feien res i els LED no seguien el VC
         static string IniTxVar(int u) => u == 3 ? "L:INI_STBY_TRANSMIT_CHANNEL" : $"L:INI_{IniAcpSide(u)}_TRANSMIT_CHANNEL";
-        const string IniRmp3State = "L:INI_RMP3_STATE";   // (a la lectura de l'overhead: la principal és plena)
+        const string IniRmp3State = "L:INI_RMP3_STATE";
+        // (Pere 2026-12-09) el rotatiu HF 2 de l'overhead del v2 és TYPE "HF2" (L:INI_HF2_2_VOLUME_COM3, XMLVAR_HF2_2_COM3_Switch_Down)
+        static string IniAcpK(int u, string app, string k) => u == 3 && app == "HF2" ? "HF2_2" : k;
+        // (Pere 2026-12-09) INT / RAD: l'interruptor de l'overhead del v2 escriu i llegeix L:INI_CPT_INT_RAD_SWITCH (el mateix que el
+        // del capità); RAD (2) és momentani: torna al mig (1)
+        static string IniIntRadVar(int u) => $"L:INI_{(u == 3 ? "CPT" : IniAcpSide(u))}_INT_RAD_SWITCH";   // (a la lectura de l'overhead: la principal és plena)
         static IEnumerable<string> IniAcpSpecs()
         {
             for (int u = 1; u <= 3; u++)
             {
                 string s = IniAcpSide(u);
-                foreach (var (_, k) in IniAcpKnobs) { yield return $"L:INI_{k}_VOLUME_{s}"; yield return $"L:XMLVAR_{k}_{s}_Switch_Down"; }
-                yield return IniTxVar(u); yield return $"L:INI_{s}_INT_RAD_SWITCH";
+                foreach (var (a, k0) in IniAcpKnobs) { string k = IniAcpK(u, a, k0); yield return $"L:INI_{k}_VOLUME_{s}"; yield return $"L:XMLVAR_{k}_{s}_Switch_Down"; }
+                yield return IniTxVar(u); yield return IniIntRadVar(u);
             }
         }
 
@@ -503,9 +508,10 @@ namespace SimConnect3
             string key = id[(p.Length + 1)..];
             if (key.StartsWith("VOL_"))
             {
-                foreach (var (a, k) in IniAcpKnobs)
+                foreach (var (a, k0) in IniAcpKnobs)
                     if (a == key[4..])
                     {
+                        string k = IniAcpK(u, a, k0);
                         int steps = panelAIR1000.OhAcpVol.Steps;
                         // (Pere 2026-12-08) els rotatius de baix (VOR1 … ADF2, PA) del v2 són INI_AIRLINER_Radio_Volume_Knob_Template_NEW:
                         // el pom del VC només rellegeix el volum quan canvia L:__ACP_<costat>_<nom>_VOL_KNOB (el de dalt vigila el
@@ -526,7 +532,11 @@ namespace SimConnect3
                 return;
             }
             if (key == "INT_RAD" && cmd.StartsWith("POS:") && int.TryParse(cmd.AsSpan(4), out int ir))
-                IniSend($"{Math.Clamp(ir, 0, 2)} (>L:INI_{s}_INT_RAD_SWITCH)");
+            {
+                ir = Math.Clamp(ir, 0, 2);
+                IniSend($"{ir} (>{IniIntRadVar(u)})");
+                if (ir == 2) IniSendLater($"1 (>{IniIntRadVar(u)})", 350);   // (RAD momentani, com al VC)
+            }
             // (Pere 2026-12-08) tecla PA: al v2 és INI_Push_Held, momentània (L:INI_PA_CAPTAIN / _FO / _STBY a 1 mentre es
             // prem; el LED la segueix). L'app només envia PUSH: 1 i, 0,3 s després, 0 (abans es quedava premuda)
             if (key == "PA" && cmd == "PUSH") { string v = IniPaVar(u); IniSend($"1 (>{v})"); IniSendLater($"0 (>{v})", 300); }
@@ -542,9 +552,9 @@ namespace SimConnect3
                 string s = IniAcpSide(u), p = IniAcpPrefix(u);
                 // LED dels rotatius com el VC (Radio_Channel_Template): (estirat o ANN LT TEST) i AC ESS i L:INI_RMP<n>_STATE
                 bool rmpOn = (u == 3 ? (_iniOv.V is double[] ovv ? IniG(_iniOv, ovv, IniRmp3State) : 0) : G($"L:INI_RMP{u}_STATE")) > 0.5;
-                foreach (var (app, k) in IniAcpKnobs)
+                foreach (var (app, k0) in IniAcpKnobs)
                 {
-                    string id = $"{p}_VOL_{app}";
+                    string id = $"{p}_VOL_{app}", k = IniAcpK(u, app, k0);
                     ov.SetPosition(id + "#VOL", (int)Math.Round(Math.Clamp(G($"L:INI_{k}_VOLUME_{s}"), 0, 1) * panelAIR1000.OhAcpVol.Steps));
                     bool pulled = G($"L:XMLVAR_{k}_{s}_Switch_Down") > 0.5;
                     ov.SetPosition(id, pulled ? 1 : 0);
@@ -552,7 +562,7 @@ namespace SimConnect3
                 }
                 int ch = (int)Math.Round(G(IniTxVar(u)));
                 for (int i = 0; i < IniAcpTx.Length; i++) ov.SetLight($"{p}_CALL_{IniAcpTx[i]}", pw && (ch == i + 1 || test));
-                ov.SetPosition(p + "_INT_RAD", (int)Math.Clamp(Math.Round(G($"L:INI_{s}_INT_RAD_SWITCH")), 0, 2));
+                ov.SetPosition(p + "_INT_RAD", (int)Math.Clamp(Math.Round(G(IniIntRadVar(u))), 0, 2));
                 ov.SetLight(p + "_PA", pw && (G(IniPaVar(u)) > 0.5 || test));
             }
         }
