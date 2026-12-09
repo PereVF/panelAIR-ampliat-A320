@@ -87,7 +87,8 @@ namespace SimConnect3
             new("EVAC_HORN_SHUTOFF", TlK.Mom, "model/controls/evac_horn_shutoff>0.5", null, null, null, null, null),
             TlPos("EVAC_CAPT_PURS", "model/controls/evac_capt_purs", TlU1),
             new("RCDR_GND_CTL", TlK.Lat, "model/controls/rcdr_gnd_ctl>0.5", null, Fo("RecorderGndCtlOn"), null, null, null),
-            TlMom("RCDR_CVR_ERASE", null), TlMom("RCDR_CVR_TEST", null),
+            new("RCDR_CVR_ERASE", TlK.Mom, "model/controls/rcdr_cvr_erase>0.5", null, null, null, null, null),
+            new("RCDR_CVR_TEST", TlK.Mom, "model/controls/rcdr_cvr_test>0.5", null, null, null, null, null),
             // ── GPWS (1 = OFF, polsador fora; LDG FLAP 3: 1 = ON) ──
             FPb("GPWS_TERR", "GPWS_Terr", "GPWS_TerrFault", "GPWS_TerrOff", inv: true),
             FPb("GPWS_SYS", "GPWS_System", "GPWS_SystemFault", "GPWS_SystemOff", inv: true),
