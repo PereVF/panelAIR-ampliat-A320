@@ -1,0 +1,75 @@
+# A320: el que no hem pogut arreglar
+
+Llista viva: s'hi afegeix cada cosa que no es pot arreglar (o que queda a mitges) en algun dels 5 avions.
+Servirà per fer la taula final de què va i què no va. Primera versió: 9 de desembre del 2026.
+
+Avions: **FBW** (A32NX, MSFS) · **Fenix** (MSFS) · **ToLiss** (X-Plane 12) · **FF** (FlightFactor, X-Plane 12) · **v2** (A320neo d'iniBuilds, per defecte a l'MSFS).
+
+Tipus:
+- **Avió**: l'avió no ho simula o no ho deixa fer des de fora; no té arreglo a l'app.
+- **VC**: error del propi avió a la cabina 3D; l'app mostra l'estat real.
+- **App**: limitació o decisió de l'app.
+
+## Tots els avions
+
+| Què | Tipus | Detall |
+|---|---|---|
+| ANN LT a TEST encén totes les llegendes de l'app | App | Fins i tot amb l'avió sense corrent. Pere: no és greu, es deixa així. |
+| Pop-outs restaurades en tancar l'app | App | Només una idea, no s'ha fet. |
+
+## FBW
+
+| Què | Tipus | Detall |
+|---|---|---|
+| Tapes IDG, EMER GEN TEST, MAN ON, RAT MAN ON, MASK MAN ON, EVAC COMMAND | Avió | No tenen cap variable: a l'app només es mouen a l'app. |
+| Tapes amb `_LOCK` | Avió | Canvien a cada clic: si l'app les escriu, es poden desajustar del VC. |
+| Polsadors ANTI ICE WING / ENG, PROBE HEAT, APU START | Avió | Des de l'app funcionen, però al VC el polsador no s'enfonsa. |
+| Palanca MAN V/S | Avió | Funciona, però la palanca 3D del VC no es mou. |
+| ACP3 | Avió | Inoperatiu al FBW: a l'app no fa res. |
+| PA i CARGO AFT ISOL | Avió | No simulats. |
+| INT / RAD de l'ACP | Avió | No fa res. |
+| Pas de 0,1 per clic del RUD TRIM | Pendent | Sense comprovar. |
+| SQUIB / DISCH de FIRE | Pendent | Acceptats amb un error que després es va corregir: cal tornar-los a mirar. |
+
+## Fenix
+
+| Què | Tipus | Detall |
+|---|---|---|
+| PA SYS i CKPT DOOR BKUP | Avió | No són als fitxers del Fenix. |
+| Pas de 0,1 per clic del RUD TRIM | Pendent | Sense comprovar. |
+| SQUIB / DISCH de FIRE | Pendent | Com al FBW: cal tornar-los a mirar. |
+
+## ToLiss
+
+| Què | Tipus | Detall |
+|---|---|---|
+| RCDR GND CTL | Avió | No s'hi pot escriure; no se sap quina és la llum. |
+| VOICE, RESET i PA de l'ACP | Avió | Inoperatius al ToLiss: a l'app no es poden prémer. |
+| Rètols de l'ACP3 (LS / MLS, sense VOICE / RESET) | Pendent | No en vam tornar a parlar. |
+
+## FF
+
+| Què | Tipus | Detall |
+|---|---|---|
+| Tot | Pendent | Fet sense provar: Pere encara no l'ha repassat (overhead, main ni pedestal). |
+| Pantalles amb output.cfg | Avió | Surten negres a X-Plane 12 amb Vulkan: es fan servir les pop-out del FF. |
+
+## v2 (A320neo d'iniBuilds)
+
+Des de fora, l'app no pot enviar els esdeveniments `B:` del v2 (no fan res); només funcionen les variables `L:`. Tot el que al VC només es mou amb `B:` no ho pot moure l'app.
+
+| Què | Tipus | Detall |
+|---|---|---|
+| Tapes EMER GEN TEST, MAN ON, MASK MAN ON, EMER de CALLS | Avió | No funcionen al v2: a l'app quietes (decisió del Pere). |
+| GRAVITY GEAR | Avió | No fa res al v2, ni des del VC: a l'app sense funció. |
+| Pom ELEVN del WXR | Avió | Decoratiu al v2. L'app el gira quan el gires al VC, però des de l'app no el pot girar. |
+| Palanca de la porta | Avió | La funció va (UNLOCK desbloqueja), però la palanca del VC no es mou quan la mou l'app. |
+| Llums NAV, ADF del F/O i SEL de l'RMP | VC | No s'encenen mai al VC; l'app mostra l'estat real. |
+| Rotatiu i XFER de l'RMP amb VHF3 | Avió | Des de l'app no fan res (amb VHF1 / VHF2 sí). Pendent de veure si al VC funcionen. |
+| Finestra STBY/CRS en mode curs ("C-000") | Avió | El v2 no publica quan la mostra: l'app no la sap reproduir. |
+| Codi de l'XPDR | Avió | El v2 només el publica sencer (4 xifres). Mentre s'escriu, l'app imita el VC i després fa cas del v2. Pendent: dos CLR seguits i una xifra sense CLR. |
+| CHR / ET del rellotge | Avió | El v2 no publica els temps: els compta l'app (pot diferir del v2). L'app no pot engegar l'ET del v2. |
+| Valor del trim de timó | Avió | El v2 no el publica: l'app el calcula de la posició del timó (× 30), com el VC. |
+| Trim de timó lent | Avió | Uns 0,08° per segon: és el v2. |
+| Clic curt a la palanca de la porta | Pendent | Arreglat el 8 de desembre; cal tornar-ho a provar. |
+| Diagnosi | App | Treure abans de distribuir: ini_cmd.flag, ini_state.txt, ini_names_*.txt, ini_cmd_log.txt, *_render.flag. |
