@@ -8367,6 +8367,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
 
         static readonly Color G = Oh.SilkGreen;
         static readonly float[] TempAngles = { -120, -90, -60, -30, 0, 30, 60, 90, 120 };
+        static readonly float[] TempAnglesWide = Enumerable.Range(0, 9).Select(k => -135f + 33.75f * k).ToArray();
 
         T Add<T>(T el) where T : OhElement
         {
@@ -9030,7 +9031,8 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                 Box(tl[i], tk[i], 775, 7f);
                 if (FenixOvhd) { _silk.Add(new OhDial(tk[i], 822, 26, new float[] { -135, -90, -45, 45, 90, 135 }, null, 5f) { Arc = true, ArcFrom = -135, ArcTo = 135 }); Arrow(tk[i], 786, 270); }
                 else _silk.Add(new OhArcDial(tk[i], 822, 26, -125, 125, new float[] { -125, -75, -25, 25, 75, 125 }, true));
-                Knob(tid[i], tk[i], 822, FenixOvhd ? 23 : 20, 4, TempAngles);
+                // (Pere 2026-12-10) Fenix / FF: als extrems, el rotatiu arriba a les marques de ±135° de la serigrafia
+                Knob(tid[i], tk[i], 822, FenixOvhd ? 23 : 20, 4, FenixOvhd ? TempAnglesWide : TempAngles);
                 L("COLD", tk[i] - 27, 851, 6.5f); L("HOT", tk[i] + 25, 851, 6.5f);
                 if (FenixOvhd) LnW(2.9f, tk[i], 849, tk[i], 860); else Ln(tk[i], 849, tk[i], 860);
             }

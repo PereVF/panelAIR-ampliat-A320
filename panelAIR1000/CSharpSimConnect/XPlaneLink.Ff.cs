@@ -122,8 +122,9 @@ namespace SimConnect3
             FHeld("HYD_RAT_MAN_ON", "HydRAT", cover: "HydRAT_Prot", holdMs: 1000),
             // ── FUEL (bombes 1 … 6: L1, L2, CTR L, CTR R, R1, R2) ──
             FPb("FUEL_L_TK_PUMP1", "FuelPump1", "FuelPump1_Fault", "FuelPump1_Off"), FPb("FUEL_L_TK_PUMP2", "FuelPump2", "FuelPump2_Fault", "FuelPump2_Off"),
-            FPb("FUEL_CTR_TK_L_XFR", "FuelPump3", "FuelPump3_Fault", "FuelPump3_Off"), FPb("FUEL_CTR_TK_R_XFR", "FuelPump4", "FuelPump4_Fault", "FuelPump4_Off"),
-            FPb("FUEL_R_TK_PUMP1", "FuelPump5", "FuelPump5_Fault", "FuelPump5_Off"), FPb("FUEL_R_TK_PUMP2", "FuelPump6", "FuelPump6_Fault", "FuelPump6_Off"),
+            // (Pere 2026-12-10) al FF, FuelPump3 / 4 = R TK 1 / 2 i FuelPump5 / 6 = CTR TK (L / R XFR): estaven canviats
+            FPb("FUEL_CTR_TK_L_XFR", "FuelPump5", "FuelPump5_Fault", "FuelPump5_Off"), FPb("FUEL_CTR_TK_R_XFR", "FuelPump6", "FuelPump6_Fault", "FuelPump6_Off"),
+            FPb("FUEL_R_TK_PUMP1", "FuelPump3", "FuelPump3_Fault", "FuelPump3_Off"), FPb("FUEL_R_TK_PUMP2", "FuelPump4", "FuelPump4_Fault", "FuelPump4_Off"),
             FPb("FUEL_MODE_SEL", "FuelMode", "FuelModeFault", "FuelModeMan"),
             FPb("FUEL_XFEED", "FuelXFeed", "FuelXFeedOpen", "FuelXFeedOn"),
             // ── AIR COND (PACK FLOW 0 LO … 2 HI, X BLEED 0 SHUT … 2 OPEN; temperatures 0 … 32) ──
