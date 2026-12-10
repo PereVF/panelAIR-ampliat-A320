@@ -438,7 +438,13 @@ namespace SimConnect3
             var cmds = new HashSet<string>(FfCommands());
             // publish.txt del FF: hi afegeix les variables de l'avió que l'app necessita (només les veu després de reiniciar X-Plane)
             var need = reads.Concat(writes).Where(n => n.StartsWith("a320/Aircraft/") && !n.EndsWith("/Intensity")).ToList();
-            _ = Task.Run(() => { if (FfEnsurePublish(need) > 0) Post(() => FfPublishAdded?.Invoke()); });
+            _ = Task.Run(() =>
+            {
+                var denied = new List<(string file, string content)>();
+                int added = FfEnsurePublish(need, denied);
+                if (denied.Count > 0) Post(() => FfPublishNeedsAdmin?.Invoke(denied));
+                else if (added > 0) Post(() => FfPublishAdded?.Invoke());
+            });
             // (el FF té milers de datarefs: una sola petició per a tots, i una altra per als commands)
             using (var resp = await _http.GetAsync(RestBase + "datarefs?fields=id,name", ct))
             {
@@ -500,13 +506,18 @@ namespace SimConnect3
         /// L'app ha afegit línies al publish.txt del FF: cal reiniciar X-Plane perquè el FF les publiqui.
         /// </summary>
         public event Action? FfPublishAdded;
+        /// <summary>
+        /// No s'ha pogut escriure el publish.txt (carpeta protegida, p.ex. Program Files): fitxers i contingut complet que
+        /// hi hauria d'anar (l'app els pot copiar amb permís d'administrador).
+        /// </summary>
+        public event Action<List<(string file, string content)>>? FfPublishNeedsAdmin;
 
         /// <summary>
         /// (Pere 2026-12-10) Afegeix al publish.txt del FF (a l'arrel de l'avió i a data/) les variables que hi falten.
         /// La carpeta d'X-Plane surt del programa en marxa o de %LOCALAPPDATA%\x-plane_install_12.txt; el FF és la carpeta
         /// d'Aircraft (fins a 3 nivells) amb A320.acf i data/a320cockpit.ini. Retorna quantes línies ha afegit en total.
         /// </summary>
-        static int FfEnsurePublish(IList<string> need)
+        static int FfEnsurePublish(IList<string> need, List<(string file, string content)> denied)
         {
             int added = 0;
             try
@@ -526,8 +537,8 @@ namespace SimConnect3
                             var sb = new StringBuilder(txt);
                             if (sb.Length > 0 && txt[^1] != '\n') sb.Append("\r\n");
                             foreach (var n in add) sb.Append(n).Append("\r\n");
-                            System.IO.File.WriteAllText(file, sb.ToString());
-                            added += add.Count;
+                            try { System.IO.File.WriteAllText(file, sb.ToString()); added += add.Count; }
+                            catch (UnauthorizedAccessException) { denied.Add((file, sb.ToString())); }
                         }
                         catch (Exception ex) { TolErr("FF publish.txt " + file, ex); }
                     }

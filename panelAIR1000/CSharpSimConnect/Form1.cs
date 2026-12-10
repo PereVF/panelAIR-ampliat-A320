@@ -5380,11 +5380,16 @@ namespace SimConnect3
             // (FF) l'app ha completat el publish.txt de l'avió: el FF només el llegeix en engegar X-Plane
             _xp.FfPublishAdded += () =>
             {
+                ShowFfRestartNotice();
+            };
+            // (FF) carpeta protegida: es demana permís d'administrador per copiar-hi el publish.txt
+            _xp.FfPublishNeedsAdmin += files =>
+            {
                 _mainOverlayMsgLbl.Text =
-                    "FlightFactor A320: panelAIR has updated the aircraft's publish.txt file so that all panel controls can work.\n\n" +
-                    "Please restart X-Plane to apply the change.";
-                _mainOverlayPrimaryBtn.Text = "OK";
-                _mainOverlayOnPrimaryClick = null;
+                    "FlightFactor A320: panelAIR needs to add some lines to the aircraft's publish.txt file, but the X-Plane folder " +
+                    "is protected.\n\nPress 'Update' and accept the Windows permission prompt.";
+                _mainOverlayPrimaryBtn.Text = "Update";
+                _mainOverlayOnPrimaryClick = () => { if (CopyFilesAsAdmin(files)) ShowFfRestartNotice(); };
                 _mainOverlayCard.Visible = true;
                 _mainOverlayCard.BringToFront();
             };
@@ -7102,6 +7107,43 @@ namespace SimConnect3
                 _mainOverlayCard.Visible = true;
                 _mainOverlayCard.BringToFront();
             }
+        }
+
+        /// <summary>(FF) Avís: el publish.txt de l'avió s'ha completat; el FF el llegeix en engegar X-Plane.</summary>
+        private void ShowFfRestartNotice()
+        {
+            _mainOverlayMsgLbl.Text =
+                "FlightFactor A320: panelAIR has updated the aircraft's publish.txt file.\n\n" +
+                "Please restart X-Plane when convenient to complete the setup of all FlightFactor panel functions.";
+            _mainOverlayPrimaryBtn.Text = "OK";
+            _mainOverlayOnPrimaryClick = null;
+            _mainOverlayCard.Visible = true;
+            _mainOverlayCard.BringToFront();
+        }
+
+        /// <summary>
+        /// Escriu fitxers en una carpeta protegida: els prepara a la carpeta temporal i els copia amb una ordre de Windows
+        /// executada com a administrador (Windows demana permís). true si ha anat bé.
+        /// </summary>
+        private static bool CopyFilesAsAdmin(List<(string file, string content)> files)
+        {
+            try
+            {
+                var cmds = new List<string>();
+                foreach (var (file, content) in files)
+                {
+                    string tmp = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "panelAIR_publish_" + Guid.NewGuid().ToString("N") + ".txt");
+                    System.IO.File.WriteAllText(tmp, content);
+                    cmds.Add($"copy /y \"{tmp}\" \"{file}\"");
+                }
+                var psi = new System.Diagnostics.ProcessStartInfo("cmd.exe", "/c " + string.Join(" && ", cmds))
+                { Verb = "runas", UseShellExecute = true, WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden };
+                using var p = System.Diagnostics.Process.Start(psi);
+                if (p == null) return false;
+                p.WaitForExit(30000);
+                return p.HasExited && p.ExitCode == 0;
+            }
+            catch { return false; }   // (p.ex. l'usuari no dona permís)
         }
 
         private void UpdateRotAIRStatus()

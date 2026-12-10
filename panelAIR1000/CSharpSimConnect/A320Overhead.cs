@@ -3034,7 +3034,9 @@ namespace panelAIR1000
 
         public override void Tick(float dt)
         {
-            if (PullOut)
+            // (Pere 2026-12-10) sense canvi de mida (PullScale 0) l'estirada no es veu i només endarreria el moviment
+            // (CAPT & PURS semblava que no anés i el segon toc el tornava enrere): es mou com les altres
+            if (PullOut && PullScale > 0)
             {
                 // primer s'estira, després es mou i, quan arriba, torna a entrar
                 if (Math.Abs(_pos - TargetPos) > 0.001f) { _pull = Approach(_pull, 1f, dt * 6f); if (_pull > 0.97f) _pos = Approach(_pos, TargetPos, dt * 4f); }
