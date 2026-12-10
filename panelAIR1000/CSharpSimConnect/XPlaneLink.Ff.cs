@@ -725,8 +725,9 @@ namespace SimConnect3
                 bool bpow = Enumerable.Range(1, 5).Any(i => FDig(P($"EFIS_BaroDigit{i}L")) != 0);
                 bool hg = FV(FPn + "EFIS_BaroTypeL") < 0.5;
                 double raw = FV(FcuP + "BaroL"), val = hg ? raw / 100.0 : raw;
-                // (Pere 2026-12-10) BaroModeL: 0 STD, 1 QNH, 2 QFE (el polsador de la VC commuta QNH / QFE)
-                var baro = (bpow, (int)Math.Clamp(Math.Round(FV(FcuP + "BaroModeL")), 0, 2), val, hg);
+                // (Pere 2026-12-10) BaroModeL: 0 STD, 1 QFE, 2 QNH (segons Pere, la VC ho mostra així; l'app: 1 QNH, 2 QFE)
+                int bm = (int)Math.Clamp(Math.Round(FV(FcuP + "BaroModeL")), 0, 2);
+                var baro = (bpow, bm == 0 ? 0 : 3 - bm, val, hg);
                 if (_lastBaro != baro) { _lastBaro = baro; Post(() => BaroChanged?.Invoke(baro.Item1, baro.Item2, baro.Item3, baro.Item4)); }
             }
         }
