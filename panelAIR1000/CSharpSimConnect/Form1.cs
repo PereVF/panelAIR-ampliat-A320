@@ -5376,6 +5376,7 @@ namespace SimConnect3
             _xp.SpeedBrakeChanged += (pos, armed) => { _xpSpdBrk = (pos, armed); _a320Overhead?.SetSpeedBrake(pos, armed); };
             _xp.A320Changed += on => { if (!on) _xpSpdBrk = null; };
             _xp.A320Changed += on => UpdateOvhdVariant();   // (overhead nou del ToLiss)
+            _xp.A320Changed += on => { if (on) _a320HolesKey = ""; else UpdateHoleBlocker(null, ""); };   // (capa que es menja els tocs als forats)
             _xp.XpRunningChanged += on => RefreshFsConn();   // (FS CONNECTION: X-Plane 12)
             // (FF) l'app ha completat el publish.txt de l'avió: el FF només el llegeix en engegar X-Plane
             _xp.FfPublishAdded += () =>
@@ -6165,7 +6166,7 @@ namespace SimConnect3
                 if (_xp == null || !_xp.A320Loaded) { _a320Overhead?.SetMcdu(1, new panelAIR1000.McduScreen()); _a320Overhead?.SetMcdu(2, new panelAIR1000.McduScreen()); }
             }
             // (les pantalles de les MCDU les dibuixa sempre l'app: mai es fan servir les pop-out de les MCDU)
-            if (_a320Active) ApplyA320Region();
+            if (_a320Active) ApplyA320Region(); else UpdateHoleBlocker(null, "");
             PlaceMsfsScreens();   // MSFS + FlyByWire (no fa res si no és el cas)
             // (FF) forats de les pantalles amb la proporció de les seves finestres; amb els altres avions, el vidre sencer
             if (_a320Overhead != null) _a320Overhead.GlassAspect = _xp != null && _xp.A320Loaded && _xp.IsFf ? FfScreenAspect : 0;
@@ -6521,13 +6522,14 @@ namespace SimConnect3
         private void ApplyA320Region()
         {
             using var holes = _a320Overhead != null && _a320Overhead.Visible ? _a320Overhead.ScreenHoles() : null;
-            if (holes == null) { if (this.Region != null) this.Region = null; _a320HolesKey = ""; _a320RegionSet = null; return; }
+            if (holes == null) { if (this.Region != null) this.Region = null; _a320HolesKey = ""; _a320RegionSet = null; UpdateHoleBlocker(null, ""); return; }
             // control → coordenades del Form
             var off = this.PointToClient(_a320Overhead!.PointToScreen(Point.Empty));
             holes.Translate(off.X, off.Y);
             string key;
             using (var m = new System.Drawing.Drawing2D.Matrix())
                 key = string.Join(";", holes.GetRegionScans(m).Select(r => $"{r.X},{r.Y},{r.Width},{r.Height}"));
+            UpdateHoleBlocker(holes, key);
             // (si una altra part de l'app ha canviat la regió de la finestra, es torna a posar la de l'A320)
             if (key == _a320HolesKey && _a320RegionSet != null && ReferenceEquals(this.Region, _a320RegionSet)) return;
             _a320HolesKey = key;
@@ -6538,6 +6540,58 @@ namespace SimConnect3
         }
         private string _a320HolesKey = "";
         private Region? _a320RegionSet;
+
+        /// <summary>
+        /// (Pere 2026-12-10) Amb X-Plane, els forats de les pantalles no han de rebre tocs: un toc a una pop-out d'X-Plane la
+        /// deixa encallada. Una capa gairebé transparent (1%) tapa exactament els forats (la mateixa regió: on hi ha
+        /// l'overhead, el pedestal o un mòdul, no hi és) i es menja els tocs sense agafar el focus.
+        /// </summary>
+        private sealed class HoleBlocker : Form
+        {
+            public HoleBlocker()
+            {
+                FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual;
+                BackColor = Color.Black; Opacity = 0.01;
+            }
+            protected override bool ShowWithoutActivation => true;
+            protected override CreateParams CreateParams
+            {
+                get { var cp = base.CreateParams; cp.ExStyle |= 0x08000000 | 0x80; return cp; }   // WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW
+            }
+            protected override void WndProc(ref Message m)
+            {
+                if (m.Msg == 0x21) { m.Result = (IntPtr)3; return; }   // WM_MOUSEACTIVATE → MA_NOACTIVATE
+                base.WndProc(ref m);
+            }
+        }
+        private HoleBlocker? _holeBlocker;
+        private string _holeBlockerKey = "";
+
+        /// <summary>Posa (o treu) la capa que es menja els tocs als forats; holes en coordenades del Form.</summary>
+        private void UpdateHoleBlocker(Region? holes, string holesKey)
+        {
+            try
+            {
+                bool on = holes != null && _xp != null && _xp.A320Loaded && this.Visible && this.WindowState != FormWindowState.Minimized;
+                if (!on)
+                {
+                    if (_holeBlocker != null && _holeBlocker.Visible) _holeBlocker.Hide();
+                    _holeBlockerKey = "";
+                    return;
+                }
+                var b = this.Bounds;
+                var co = this.PointToScreen(Point.Empty);
+                string key = $"{b}|{co}|{holesKey}";
+                if (key == _holeBlockerKey && _holeBlocker != null && _holeBlocker.Visible) return;
+                _holeBlockerKey = key;
+                if (_holeBlocker == null || _holeBlocker.IsDisposed) { _holeBlocker = new HoleBlocker(); _holeBlocker.Show(this); }
+                // la capa ocupa la zona de client del Form; la regió, els forats
+                _holeBlocker.Bounds = new Rectangle(co, this.ClientSize);
+                _holeBlocker.Region = holes!.Clone();
+                if (!_holeBlocker.Visible) _holeBlocker.Show(this);
+            }
+            catch { }
+        }
 
         /// <summary>
         /// Ordres del panell A320 cap a l'avió (FlyByWire). L'estat que es veu al panell torna sempre des
@@ -6609,6 +6663,7 @@ namespace SimConnect3
             if (calibrationMode) return;
             if (_a320Active == active) { UpdateCockpitModeButtons(); return; }
             _a320Active = active;
+            if (!active) UpdateHoleBlocker(null, "");
             if (active)
             {
                 if (_a320Overhead == null)
