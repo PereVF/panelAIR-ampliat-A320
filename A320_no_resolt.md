@@ -52,7 +52,7 @@ Tipus:
 | Què | Tipus | Detall |
 |---|---|---|
 | Tot | Pendent | Repàs en curs (des del 9 de desembre): main panel i mòdul inferior central de l'overhead, fets; la resta, pendent. |
-| Tapa d'EVAC COMMAND, EVAC HORN SHUT OFF i CAPT & PURS | Avió | Al FF són només animacions de la VC: les variables (model/controls/evac_*) són de només lectura i no hi ha cap command. Van de la VC a l'app, però des de l'app no es poden moure. |
+| publish.txt del FF | App | EVAC (tapa, COMMAND, HORN, CAPT & PURS) i RCDR (GND CTL, CVR ERASE, CVR TEST) només van de l'app a la VC si el publish.txt de l'avió (arrel i data/) té les línies a320/Aircraft/Cockpit/Overhead/<objecte>/Target (afegides a mà el 10 de desembre; cal reiniciar X-Plane). Abans de distribuir: que l'app les afegeixi sola o explicar-ho. |
 | Pantalles amb output.cfg | Avió | Surten negres a X-Plane 12 amb Vulkan: es fan servir les pop-out del FF. |
 
 ## v2 (A320neo d'iniBuilds)
