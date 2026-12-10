@@ -8709,7 +8709,17 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                 // (ToLiss, captures HD del Pere 2026-12-05: panell de dalt sense PA, només un forat fosc on hi hauria el
                 //  COCKPIT DOOR VIDEO; l'ADIRS just a sota, els ADR en un panell a part, i el panell buit abans del FLT CTL)
                 Panel(26, 14, 282, 94);
-                _silk.Add(new OhDarkWindow(new RectangleF(233, 60, 40, 41)));
+                if (FfOv)
+                {
+                    // (FF, Pere 2026-12-10) PA i COCKPIT DOOR VIDEO amb un separador, com la VC; al FF no funcionen: polsadors
+                    // negres sense llegenda que no fan res
+                    L("PA", 140, 32, 11f);
+                    PB("PA_SYS", 140, 50, "", "");
+                    WLn(223, 24, 223, 98);
+                    L("COCKPIT", 253, 30, 7f); L("DOOR VIDEO", 253, 39, 7f);
+                    PB("COCKPIT_DOOR_VIDEO", 253, 50, "", "");
+                }
+                else _silk.Add(new OhDarkWindow(new RectangleF(233, 60, 40, 41)));
                 FenixScrew(51, 91); FenixScrew(282, 44);
                 Panel(26, 114, 282, 194); Panel(26, 314, 282, 72); Panel(26, 392, 282, 70);
                 FenixScrew(270, 415);

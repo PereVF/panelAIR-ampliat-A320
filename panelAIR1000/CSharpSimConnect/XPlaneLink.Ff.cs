@@ -57,6 +57,7 @@ namespace SimConnect3
             // ── ELEC ──
             FPb("ELEC_BAT1", "ElecBat1", "ElecBat1_Fault", "ElecBat1_Off"), FPb("ELEC_BAT2", "ElecBat2", "ElecBat2_Fault", "ElecBat2_Off"),
             TlLight("ELEC_COMMERCIAL", null),   // (el FF no té COMMERCIAL)
+            TlLight("PA_SYS", null), TlLight("COCKPIT_DOOR_VIDEO", null),   // (al FF no funcionen: només la imatge)
             FPb("ELEC_GALLEY", "ElecGalley", "ElecGalleyFault", "ElecGalleyOff"),
             FPb("ELEC_GEN1", "ElecGen1", "ElecGen1_Fault", "ElecGen1_Off"), FPb("ELEC_GEN2", "ElecGen2", "ElecGen2_Fault", "ElecGen2_Off"),
             FPb("ELEC_APU_GEN", "ElecAPU", "ElecAPU_Fault", "ElecAPU_Off"),
