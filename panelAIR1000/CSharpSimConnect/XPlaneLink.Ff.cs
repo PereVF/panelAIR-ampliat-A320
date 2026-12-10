@@ -286,7 +286,8 @@ namespace SimConnect3
                 string p = AcpP(u), x = $"c:a320/ACP{u}/";
                 string[] tr = { "VHF1", "VHF2", "VHF3", "HF1", "HF2", "INT", "CAB" };
                 for (int i = 0; i < tr.Length; i++) m[(p + "CALL_" + tr[i], "PUSH")] = x + $"Tran{i + 1}_button";
-                m[(p + "PA", "PUSH")] = x + "StatePA_button"; m[(p + "VOICE", "PUSH")] = x + "OnVoice_button"; m[(p + "RESET", "PUSH")] = x + "Reset_button";
+                m[(p + "PA", "PUSH")] = x + "StatePA_button"; m[(p + "VOICE", "PUSH")] = $"a320/ACP{u}/OnVoice=!"; m[(p + "RESET", "PUSH")] = x + "Reset_button";
+                // (VOICE enclavada: s'escriu OnVoice; l'ordre OnVoice_button només és un toc momentani)
             }
             return m;
         }
@@ -345,9 +346,10 @@ namespace SimConnect3
         /// <summary>Selectors: element → interruptor del FF i valor per a cada posició de l'app.</summary>
         static readonly (string id, string dr, double[] map)[] FfPos =
         {
-            // (Pere 2026-12-10) INT / RAD de l'ACP: a320/ACPn/Mode, 0 INT, 1 al mig, 2 RAD (RAD momentani: SendFf el torna al mig)
-            ("ACP_INT_RAD", "a320/ACP3/Mode", new double[] { 0, 1, 2 }),
-            ("PED_ACP1_INT_RAD", "a320/ACP1/Mode", new double[] { 0, 1, 2 }), ("PED_ACP2_INT_RAD", "a320/ACP2/Mode", new double[] { 0, 1, 2 }),
+            // (Pere 2026-12-10) INT / RAD de l'ACP: a320/ACPn/Mode, 1 INT, 0 al mig, −1 RAD (comprovat amb l'animació de la VC;
+            // RAD momentani: SendFf el torna al mig)
+            ("ACP_INT_RAD", "a320/ACP3/Mode", new double[] { 1, 0, -1 }),
+            ("PED_ACP1_INT_RAD", "a320/ACP1/Mode", new double[] { 1, 0, -1 }), ("PED_ACP2_INT_RAD", "a320/ACP2/Mode", new double[] { 1, 0, -1 }),
             ("MIP_ND_MODE", FPn + "EFIS_NavModeL", new double[] { 0, 1, 2, 3, 4 }),     // LS, VOR, NAV, ARC, PLAN
             ("MIP_ND_RANGE", FPn + "EFIS_NavRangeL", new double[] { 0, 1, 2, 3, 4, 5 }),
             ("MIP_EFIS_ADFVOR1", FPn + "EFIS_NavReciver1L", new double[] { 0, 1, 2 }),  // ADF, OFF, VOR
@@ -884,8 +886,8 @@ namespace SimConnect3
                     if (id.EndsWith("INT_RAD") && pos == 2)
                     {
                         string mdr = FfPos.First(p => p.id == id).dr;
-                        TlRun(mdr + "=2");
-                        _ = Task.Delay(350).ContinueWith(_ => TlRun(mdr + "=1"));
+                        TlRun(mdr + "=-1");
+                        _ = Task.Delay(350).ContinueWith(_ => TlRun(mdr + "=0"));
                         return;
                     }
                     foreach (var (pid, dr, map) in FfPos)
