@@ -253,12 +253,13 @@ namespace SimConnect3
                 m[("PED_ECP_" + ecp[i], "PUSH")] = $"c:{FPd}ECAM_Button{i + 1}_button";
                 m[("PED_ECP_" + ecp[i], "DOWN")] = $"c+:{FPd}ECAM_Button{i + 1}_button"; m[("PED_ECP_" + ecp[i], "UP")] = $"c-:{FPd}ECAM_Button{i + 1}_button";
             }
-            // MCDU: Line1 … 6 = LSK esquerres, 7 … 12 = dretes; Page1 … 16; Num1 … 9, 10 ".", 11 "0", 12 "+/−"; Key1 … 26 = A … Z,
+            // MCDU: Line1 … 12 = LSK intercalades (1L, 1R, 2L, 2R …); Page1 … 16; Num1 … 9, 10 ".", 11 "0", 12 "+/−"; Key1 … 26 = A … Z,
             // 27 "/", 28 SP, 29 OVFY, 30 CLR (comprovat amb el scratchpad)
             for (int u = 1; u <= 2; u++)
             {
                 string a = "PED_MCDU" + u + "_", x = $"c:a320/MCDU{u}/";
-                for (int i = 1; i <= 6; i++) { m[(a + "LSK" + i + "L", "PUSH")] = x + $"Line{i}_button"; m[(a + "LSK" + i + "R", "PUSH")] = x + $"Line{i + 6}_button"; }
+                // (Pere 2026-12-10) intercalades: Line1 = 1L, Line2 = 1R, Line3 = 2L … Line12 = 6R
+                for (int i = 1; i <= 6; i++) { m[(a + "LSK" + i + "L", "PUSH")] = x + $"Line{2 * i - 1}_button"; m[(a + "LSK" + i + "R", "PUSH")] = x + $"Line{2 * i}_button"; }
                 string[] pg = { "DIR", "PROG", "PERF", "INIT", "DATA", "FPLN", "RADNAV", "FUELPRED", "SECFPLN", "ATCCOMM", "MCDUMENU", "AIRPORT", "PREV", "UP", "NEXT", "DOWN" };
                 for (int i = 0; i < pg.Length; i++) m[(a + pg[i], "PUSH")] = x + $"Page{i + 1}_button";
                 m[(a + "BRT", "PUSH")] = x + "Brt_button"; m[(a + "DIM", "PUSH")] = x + "Dim_button";
