@@ -4,8 +4,11 @@ using System.Drawing;
 namespace panelAIR1000;
 
 /// <summary>Tecla de l'ACP: CALL / MECH / ATT / PA (llum de tres ratlles i rètol apagat) o VOICE / RESET (rètol blanc gruixut).</summary>
-internal sealed class OhAcpKey : OhElement
+internal sealed class OhAcpKey : OhElement, IOhSetIndex
 {
+    /// <summary>(FF, Pere 2026-12-10) VOICE enclavat al simulador: queda enfonsada (SetIndex 1) fins que el simulador la treu.</summary>
+    bool _in;
+    public bool SetIndex(int index) { bool n = index == 1; if (n == _in) return false; _in = n; return true; }
     public readonly string Label; readonly string? _small; readonly bool _text;
     /// <summary>Llum encès (tecles CALL: verd; VOICE: la llegenda ON).</summary>
     public bool Lit;
@@ -32,10 +35,11 @@ internal sealed class OhAcpKey : OhElement
     }
     public override void Draw(Graphics g)
     {
-        var r = _hold > 0 ? RectangleF.Inflate(Bounds, -0.4f, -0.4f) : Bounds;
+        bool down = _hold > 0 || _in;
+        var r = down ? RectangleF.Inflate(Bounds, -0.4f, -0.4f) : Bounds;
         if (_text) A320OverheadControl.AcpTextKey(g, r, Label, _small, Lit);
         else A320OverheadControl.AcpCallKey(g, r, Label, Lit, CallLit);
-        if (_hold > 0) using (var db = new SolidBrush(Color.FromArgb(50, 0, 0, 0))) g.FillRectangle(db, r);
+        if (down) using (var db = new SolidBrush(Color.FromArgb(50, 0, 0, 0))) g.FillRectangle(db, r);
     }
 }
 

@@ -345,6 +345,9 @@ namespace SimConnect3
         /// <summary>Selectors: element → interruptor del FF i valor per a cada posició de l'app.</summary>
         static readonly (string id, string dr, double[] map)[] FfPos =
         {
+            // (Pere 2026-12-10) INT / RAD de l'ACP: a320/ACPn/Mode, 0 INT, 1 al mig, 2 RAD (RAD momentani: SendFf el torna al mig)
+            ("ACP_INT_RAD", "a320/ACP3/Mode", new double[] { 0, 1, 2 }),
+            ("PED_ACP1_INT_RAD", "a320/ACP1/Mode", new double[] { 0, 1, 2 }), ("PED_ACP2_INT_RAD", "a320/ACP2/Mode", new double[] { 0, 1, 2 }),
             ("MIP_ND_MODE", FPn + "EFIS_NavModeL", new double[] { 0, 1, 2, 3, 4 }),     // LS, VOR, NAV, ARC, PLAN
             ("MIP_ND_RANGE", FPn + "EFIS_NavRangeL", new double[] { 0, 1, 2, 3, 4, 5 }),
             ("MIP_EFIS_ADFVOR1", FPn + "EFIS_NavReciver1L", new double[] { 0, 1, 2 }),  // ADF, OFF, VOR
@@ -394,6 +397,7 @@ namespace SimConnect3
             for (int u = 1; u <= 3; u++)
                 for (int i = 1; i <= 15; i++) { yield return $"a320/ACP{u}/Recv{i}"; yield return $"a320/ACP{u}/RecvVolume{i}"; }
             for (int u = 1; u <= 3; u++) yield return $"a320/RMP{u}/Power";
+            for (int u = 1; u <= 3; u++) yield return $"a320/ACP{u}/OnVoice";
             for (int u = 1; u <= 3; u++) yield return $"a320/RMP{u}/NavProt";
         }
         const string FfMcduP = "a320/Aircraft/FMGS/MCDU";
@@ -783,6 +787,9 @@ namespace SimConnect3
             }
             // ACP: rotatius (Recv 0 = estirat, s'escolta), volum 0 … 27; ordre Recv1 … 15: VHF1, VHF2, VHF3, HF1, HF2, INT, CAB,
             // PA, VOR1, VOR2, MKR, ILS, MLS, ADF1, ADF2
+            // VOICE de l'ACP: al FF queda enfonsada (OnVoice = 1) fins que es torna a prémer
+            for (int u = 1; u <= 3; u++)
+                if (_values.TryGetValue($"a320/ACP{u}/OnVoice", out var ov)) PubPos(AcpP(u) + "VOICE", ov > 0.5 ? 1 : 0);
             for (int u = 1; u <= 3; u++)
                 for (int i = 0; i < FfAcpKnobs.Length; i++)
                 {
@@ -873,6 +880,14 @@ namespace SimConnect3
                 // selectors
                 if ((cmd.StartsWith("POS:") || cmd.StartsWith("HOLD:")) && int.TryParse(cmd.AsSpan(cmd.IndexOf(':') + 1), out int pos))
                 {
+                    // INT / RAD: RAD és momentani (torna al mig als 350 ms)
+                    if (id.EndsWith("INT_RAD") && pos == 2)
+                    {
+                        string mdr = FfPos.First(p => p.id == id).dr;
+                        TlRun(mdr + "=2");
+                        _ = Task.Delay(350).ContinueWith(_ => TlRun(mdr + "=1"));
+                        return;
+                    }
                     foreach (var (pid, dr, map) in FfPos)
                         if (pid == id && pos >= 0 && pos < map.Length) { TlRun($"{dr}={map[pos].ToString("0.####", CultureInfo.InvariantCulture)}"); return; }
                 }
