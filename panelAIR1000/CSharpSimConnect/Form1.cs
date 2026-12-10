@@ -5377,6 +5377,17 @@ namespace SimConnect3
             _xp.A320Changed += on => { if (!on) _xpSpdBrk = null; };
             _xp.A320Changed += on => UpdateOvhdVariant();   // (overhead nou del ToLiss)
             _xp.XpRunningChanged += on => RefreshFsConn();   // (FS CONNECTION: X-Plane 12)
+            // (FF) l'app ha completat el publish.txt de l'avió: el FF només el llegeix en engegar X-Plane
+            _xp.FfPublishAdded += () =>
+            {
+                _mainOverlayMsgLbl.Text =
+                    "FlightFactor A320: panelAIR has updated the aircraft's publish.txt file so that all panel controls can work.\n\n" +
+                    "Please restart X-Plane to apply the change.";
+                _mainOverlayPrimaryBtn.Text = "OK";
+                _mainOverlayOnPrimaryClick = null;
+                _mainOverlayCard.Visible = true;
+                _mainOverlayCard.BringToFront();
+            };
             // (diagnosi ToLiss, TREURE abans de distribuir) tol_cmd.flag: línies "ID ORDRE" que s'envien com si es toqués l'overhead;
             // ovhd_render.flag: dibuix de l'overhead amb l'estat del ToLiss (toliss_ovhd.png)
             var tolDiag = new System.Windows.Forms.Timer { Interval = 300 };

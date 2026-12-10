@@ -52,7 +52,7 @@ Tipus:
 | Què | Tipus | Detall |
 |---|---|---|
 | Tot | Pendent | Repàs en curs (des del 9 de desembre): main panel i mòdul inferior central de l'overhead, fets; la resta, pendent. |
-| publish.txt del FF | App | EVAC (tapa, COMMAND, HORN, CAPT & PURS) i RCDR (GND CTL, CVR ERASE, CVR TEST) només van de l'app a la VC si el publish.txt de l'avió (arrel i data/) té les línies a320/Aircraft/Cockpit/Overhead/<objecte>/Target (afegides a mà el 10 de desembre; cal reiniciar X-Plane). Abans de distribuir: que l'app les afegeixi sola o explicar-ho. |
+| publish.txt del FF | App | EVAC i RCDR només van de l'app a la VC amb les línies …/Target al publish.txt del FF. L'app les afegeix sola en connectar (arrel i data/) i avisa que cal reiniciar X-Plane (10 de desembre). Si la carpeta d'X-Plane és protegida (p.ex. Program Files), no podrà escriure-hi. |
 | Pantalles amb output.cfg | Avió | Surten negres a X-Plane 12 amb Vulkan: es fan servir les pop-out del FF. |
 
 ## v2 (A320neo d'iniBuilds)

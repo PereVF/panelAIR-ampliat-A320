@@ -436,6 +436,9 @@ namespace SimConnect3
             var reads = new HashSet<string>(FfSpecs().Select(TlBase).Concat(FfMcduReads()));
             var writes = new HashSet<string>(FfWrites());
             var cmds = new HashSet<string>(FfCommands());
+            // publish.txt del FF: hi afegeix les variables de l'avió que l'app necessita (només les veu després de reiniciar X-Plane)
+            var need = reads.Concat(writes).Where(n => n.StartsWith("a320/Aircraft/") && !n.EndsWith("/Intensity")).ToList();
+            _ = Task.Run(() => { if (FfEnsurePublish(need) > 0) Post(() => FfPublishAdded?.Invoke()); });
             // (el FF té milers de datarefs: una sola petició per a tots, i una altra per als commands)
             using (var resp = await _http.GetAsync(RestBase + "datarefs?fields=id,name", ct))
             {
@@ -490,6 +493,89 @@ namespace SimConnect3
             {
                 _ws = null;
                 try { if (ws.State == WebSocketState.Open) await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "", CancellationToken.None); } catch { }
+            }
+        }
+
+        /// <summary>
+        /// L'app ha afegit línies al publish.txt del FF: cal reiniciar X-Plane perquè el FF les publiqui.
+        /// </summary>
+        public event Action? FfPublishAdded;
+
+        /// <summary>
+        /// (Pere 2026-12-10) Afegeix al publish.txt del FF (a l'arrel de l'avió i a data/) les variables que hi falten.
+        /// La carpeta d'X-Plane surt del programa en marxa o de %LOCALAPPDATA%\x-plane_install_12.txt; el FF és la carpeta
+        /// d'Aircraft (fins a 3 nivells) amb A320.acf i data/a320cockpit.ini. Retorna quantes línies ha afegit en total.
+        /// </summary>
+        static int FfEnsurePublish(IList<string> need)
+        {
+            int added = 0;
+            try
+            {
+                foreach (var dir in FfAircraftDirs())
+                {
+                    var files = new[] { System.IO.Path.Combine(dir, "publish.txt"), System.IO.Path.Combine(dir, "data", "publish.txt") };
+                    foreach (var file in files)
+                    {
+                        try
+                        {
+                            var have = System.IO.File.Exists(file) ? System.IO.File.ReadAllLines(file) : Array.Empty<string>();
+                            var set = new HashSet<string>(have.Select(l => l.Trim()), StringComparer.Ordinal);
+                            var add = need.Where(n => !set.Contains(n)).Distinct().ToList();
+                            if (add.Count == 0) continue;
+                            string txt = System.IO.File.Exists(file) ? System.IO.File.ReadAllText(file) : "";
+                            var sb = new StringBuilder(txt);
+                            if (sb.Length > 0 && txt[^1] != '\n') sb.Append("\r\n");
+                            foreach (var n in add) sb.Append(n).Append("\r\n");
+                            System.IO.File.WriteAllText(file, sb.ToString());
+                            added += add.Count;
+                        }
+                        catch (Exception ex) { TolErr("FF publish.txt " + file, ex); }
+                    }
+                }
+            }
+            catch (Exception ex) { TolErr("FF publish.txt", ex); }
+            return added;
+        }
+
+        /// <summary>Carpetes del FF A320 dins d'Aircraft (vegeu FfEnsurePublish).</summary>
+        static IEnumerable<string> FfAircraftDirs()
+        {
+            var roots = new List<string>();
+            try
+            {
+                foreach (var p in System.Diagnostics.Process.GetProcessesByName("X-Plane"))
+                    try { if (p.MainModule?.FileName is string exe) roots.Add(System.IO.Path.GetDirectoryName(exe)!); } catch { }
+            }
+            catch { }
+            try
+            {
+                string cfg = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "x-plane_install_12.txt");
+                if (System.IO.File.Exists(cfg))
+                    foreach (var l in System.IO.File.ReadAllLines(cfg)) if (l.Trim().Length > 0) roots.Add(l.Trim());
+            }
+            catch { }
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var r in roots)
+            {
+                string ac = System.IO.Path.Combine(r, "Aircraft");
+                if (!System.IO.Directory.Exists(ac)) continue;
+                var level = new List<string> { ac };
+                for (int depth = 0; depth < 3 && level.Count > 0; depth++)
+                {
+                    var next = new List<string>();
+                    foreach (var d in level)
+                    {
+                        string[] subs;
+                        try { subs = System.IO.Directory.GetDirectories(d); } catch { continue; }
+                        foreach (var sd in subs)
+                        {
+                            if (System.IO.File.Exists(System.IO.Path.Combine(sd, "A320.acf")) && System.IO.File.Exists(System.IO.Path.Combine(sd, "data", "a320cockpit.ini")))
+                            { if (seen.Add(System.IO.Path.GetFullPath(sd))) yield return sd; }
+                            else next.Add(sd);
+                        }
+                    }
+                    level = next;
+                }
             }
         }
 
