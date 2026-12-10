@@ -6124,7 +6124,7 @@ namespace SimConnect3
         /// <summary>(FF) proporció amplada / alçada de les finestres pop-out de les 4 pantalles (X-Plane les manté quadrades).</summary>
         private const double FfScreenAspect = 1.0;
         /// <summary>Lloc de la pantalla de l'ISIS dins la finestra "isis" del FF (que porta el marc): fraccions mesurades.</summary>
-        private const double FfIsisL = 0.1564, FfIsisT = 0.1564, FfIsisW = 0.710, FfIsisH = 0.697, FfIsisOver = 0.03;
+        private const double FfIsisL = 0.1564, FfIsisT = 0.1564, FfIsisW = 0.710, FfIsisH = 0.697, FfIsisOver = 0.03, FfIsisDown = 0.012;
         private readonly bool[] _xpScreenAsked = new bool[4];
         /// <summary>Finestra pop-out de l'ISIS del ToLiss (comprovat) i quant creix per cada costat (fracció del forat).</summary>
         private const string XpIsisTitle = "ToLiss ISI";
@@ -6190,7 +6190,8 @@ namespace SimConnect3
                         // la pantalla de l'ISIS del FF (dins el seu marc) cobreix el forat i en sobresurt una mica
                         double sw = hr.Width * (1 + 2 * FfIsisOver), sh = hr.Height * (1 + 2 * FfIsisOver);
                         double ww = sw / FfIsisW, wh = sh / FfIsisH;
-                        double sx = hr.X - hr.Width * FfIsisOver, sy = hr.Y - hr.Height * FfIsisOver;
+                        // (Pere 2026-12-10: la finestra quedava 0,5 mm massa alta i SET/SELECT es retallava per baix)
+                        double sx = hr.X - hr.Width * FfIsisOver, sy = hr.Y - hr.Height * FfIsisOver + hr.Height * FfIsisDown;
                         ir = new Rectangle((int)Math.Round(sx - FfIsisL * ww), (int)Math.Round(sy - FfIsisT * wh),
                                            (int)Math.Round(ww), (int)Math.Round(wh));
                     }
