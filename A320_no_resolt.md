@@ -53,6 +53,8 @@ Tipus:
 |---|---|---|
 | Tot | Pendent | Repàs en curs (des del 9 de desembre): main panel i mòdul inferior central de l'overhead, fets; la resta, pendent. |
 | publish.txt del FF | App | EVAC i RCDR només van de l'app a la VC amb les línies …/Target al publish.txt del FF. L'app les afegeix sola en connectar (arrel i data/) i avisa que cal reiniciar X-Plane (10 de desembre). Si la carpeta d'X-Plane és protegida (p.ex. Program Files), no podrà escriure-hi. |
+| Llum OVRD de VENT EXTRACT | VC | El FF el publica encès (polsador fora) i l'app l'encén, com a l'avió real; la VC del FF no l'encén mai (Pere, 10 de desembre). |
+| CARGO SMOKE: SMOKE s'apaga més tard a l'app | Pendent | Amb un clic a TEST, la VC l'apaga abans que l'app. L'app segueix la intensitat del llum del FF (0 / 1, sense retard). Afegits State / Target / Scale d'aquests llums al publish.txt per comparar-los després del pròxim reinici d'X-Plane. |
 | Pantalles amb output.cfg | Avió | Surten negres a X-Plane 12 amb Vulkan: es fan servir les pop-out del FF. |
 
 ## v2 (A320neo d'iniBuilds)
