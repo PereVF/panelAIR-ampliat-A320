@@ -5875,12 +5875,14 @@ namespace panelAIR1000
                 if (h is not OhSpeedBrakeModule sm || sm.Shown) Redraw(h.DirtyBounds);
                 if (sb.Animating) { _animating.Add(h); StartAnim(); }
             }
+            if (!_isOverlay) _pedSpdBrk = (pos, armed);
             _ped?.SetSpeedBrake(pos, armed);
         }
 
         /// <summary>Trim de profunditat llegit del simulador (graus de l'indicador: + UP, − DN). És al pedestal.</summary>
         public void SetTrim(float deg)
         {
+            if (!_isOverlay) _pedTrim = deg;
             _ped?.SetTrim(deg);
             if (!_byId.TryGetValue("PED_TRIM", out var e) || e is not OhTrimWheels tw) return;
             // arrossegant la roda, el temporitzador no salta fins que el dit para (els moviments del dit passen davant):
@@ -6169,9 +6171,16 @@ namespace panelAIR1000
             foreach (var kv in _pedHidden) _ped.SetKeyHidden(kv.Key, kv.Value);
             foreach (var kv in _pedLabel) _ped.SetKeyLabel(kv.Key, kv.Value);
             foreach (var kv in _pedLeg) _ped.SetLegend(kv.Key, kv.Value.u, kv.Value.l);
+            // (Pere 2026-12-11) palanques que ja havien arribat: sense això, en obrir el pedestal per primer cop es veien a zero
+            if (_pedSpdBrk is var (sbp, sba)) _ped.SetSpeedBrake(sbp, sba);
+            if (_pedThr is var (thl, thr)) _ped.SetThrottle(thl, thr);
+            if (_pedTrim is float ptr) _ped.SetTrim(ptr);
             BeginInvoke(new Action(() => { if (_ped != null && !_ped.IsDisposed) _ped.EnsureBitmap(); }));
         }
         readonly McduScreen?[] _mcduCache = new McduScreen?[2];
+        (float pos, bool armed)? _pedSpdBrk;
+        (float l, float r)? _pedThr;
+        float? _pedTrim;
         readonly Dictionary<string, string> _pedDisp = new();
         readonly Dictionary<string, bool> _pedLight = new();
         readonly Dictionary<string, int> _pedPos = new();
@@ -7500,6 +7509,7 @@ namespace panelAIR1000
         /// <summary>Posició de les palanques de gas llegida del simulador (-1 REV FULL … 0 ralentí … 1 TO GA).</summary>
         public void SetThrottle(float left, float right)
         {
+            if (!_isOverlay) _pedThr = (left, right);
             _ped?.SetThrottle(left, right);   // el quadrant del pedestal és el mateix element (MIP_THROTTLE)
             if (_throttle == null) return;
             // el simulador pot enviar posicions desenes de cops per segon: es guarda només l'última i es dibuixa
