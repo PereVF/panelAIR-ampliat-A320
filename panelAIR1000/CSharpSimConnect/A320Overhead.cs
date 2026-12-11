@@ -5576,7 +5576,8 @@ namespace panelAIR1000
         /// Forats de les pantalles PFD, ND i ECAM (coordenades de client d'aquest control): el vidre de cada pantalla,
         /// menys la part que tapa l'overhead quan és obert. null si no n'hi ha (overhead a pantalla completa, etc.).
         /// </summary>
-        public Region? ScreenHoles()
+        /// <param name="only">Només el vidre amb aquest índex (4 = ISIS), sense les MCDU pop-out.</param>
+        public Region? ScreenHoles(int only = -1)
         {
             if (_isOverlay || _page != 1 || _screenGlass.Count == 0 || Width <= 0) return null;
             float s = _s > 0 ? _s : Width / LW;
@@ -5585,6 +5586,7 @@ namespace panelAIR1000
             for (int gi = 0; gi < _screenGlass.Count; gi++)
             {
                 if (gi == 4 && IsisDrawn) continue;   // (v2: l'ISIS la pinta l'app)
+                if (only >= 0 && gi != only) continue;
                 var gl = _screenGlass[gi];
                 var gr = Rectangle.FromLTRB(
                     (int)Math.Round(_offX + gl.Left * s), (int)Math.Round(_offY - _scrollY + (gl.Top - sh) * s),
@@ -5603,7 +5605,7 @@ namespace panelAIR1000
                         (int)Math.Ceiling(_offX + m.Box.Right * s), (int)Math.Ceiling(_offY - _scrollY + (m.Box.Bottom - sh) * s)));
             // (A320neo v2) MCDU amb pop-out: forat al vidre de la MCDU del pedestal, o del mòdul MCDU del panell principal
             // (menys el que tapi l'overhead)
-            if (_pedMcduPopoutMask != 0)
+            if (_pedMcduPopoutMask != 0 && only < 0)
                 for (int side = 0; side < 2; side++)
                     if ((_pedMcduPopoutMask & (1 << side)) != 0 && McduPopoutClientRect(side) is Rectangle mr)
                     {

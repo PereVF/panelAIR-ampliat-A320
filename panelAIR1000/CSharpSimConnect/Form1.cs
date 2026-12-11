@@ -6529,7 +6529,17 @@ namespace SimConnect3
             string key;
             using (var m = new System.Drawing.Drawing2D.Matrix())
                 key = string.Join(";", holes.GetRegionScans(m).Select(r => $"{r.X},{r.Y},{r.Width},{r.Height}"));
-            UpdateHoleBlocker(holes, key);
+            // (Pere 2026-12-11) la capa que es menja els tocs, només a l'ISIS
+            using (var isis = _a320Overhead.ScreenHoles(4))
+            {
+                if (isis == null) UpdateHoleBlocker(null, "");
+                else
+                {
+                    isis.Translate(off.X, off.Y);
+                    using var m2 = new System.Drawing.Drawing2D.Matrix();
+                    UpdateHoleBlocker(isis, string.Join(";", isis.GetRegionScans(m2).Select(r => $"{r.X},{r.Y},{r.Width},{r.Height}")));
+                }
+            }
             // (si una altra part de l'app ha canviat la regió de la finestra, es torna a posar la de l'A320)
             if (key == _a320HolesKey && _a320RegionSet != null && ReferenceEquals(this.Region, _a320RegionSet)) return;
             _a320HolesKey = key;
@@ -6564,9 +6574,9 @@ namespace SimConnect3
                 base.WndProc(ref m);
             }
         }
-        /// <summary>(Pere 2026-12-11) APAGAT: amb la capa activa X-Plane s'ha penjat 3 cops en mitja hora (assert de Zink, libgallium_wgl);
+        /// <summary>(Pere 2026-12-11) Amb la capa a tots els forats X-Plane s'ha penjat 3 cops en mitja hora (assert de Zink, libgallium_wgl);
         /// abans no passava. Es deixa el codi per si es vol tornar a provar.</summary>
-        const bool HoleBlockerOn = false;
+        const bool HoleBlockerOn = true;   // (2026-12-11: tornada a posar, només a l'ISIS; Pere ha tret el Zink plugin bridge d'X-Plane)
         private HoleBlocker? _holeBlocker;
         private string _holeBlockerKey = "";
 
