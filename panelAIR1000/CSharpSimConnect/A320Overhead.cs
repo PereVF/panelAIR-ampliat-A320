@@ -956,8 +956,8 @@ namespace panelAIR1000
             if (!_on) return;
             // com a l'avió: QNH petit a la dreta i QFE a l'esquerra, a dalt; dígits baixos i amples, sense segments apagats
             // (mode 3: prova de llums, ANN LT a TEST: 8.8.8.8. i els dos rètols)
-            if (_mode == 3) { Oh.Text(g, "QFE", _r.X + _r.Width * 0.40f, _r.Y + _r.Height * 0.2f, _r.Height * 0.24f, Color.FromArgb(240, 242, 244)); Oh.Text(g, "QNH", _r.X + _r.Width * 0.70f, _r.Y + _r.Height * 0.2f, _r.Height * 0.24f, Color.FromArgb(240, 242, 244)); }
-            else if (_mode != 0) Oh.Text(g, _mode == 2 ? "QFE" : "QNH", _r.X + _r.Width * (_mode == 2 ? 0.40f : 0.70f), _r.Y + _r.Height * 0.2f, _r.Height * 0.24f, Color.FromArgb(240, 242, 244));
+            if (_mode == 3) { Oh.Text(g, "QFE", _r.X + _r.Width * 0.30f, _r.Y + _r.Height * 0.2f, _r.Height * 0.24f, Color.FromArgb(240, 242, 244)); Oh.Text(g, "QNH", _r.X + _r.Width * 0.70f, _r.Y + _r.Height * 0.2f, _r.Height * 0.24f, Color.FromArgb(240, 242, 244)); }
+            else if (_mode != 0) Oh.Text(g, _mode == 2 ? "QFE" : "QNH", _r.X + _r.Width * (_mode == 2 ? 0.30f : 0.70f), _r.Y + _r.Height * 0.2f, _r.Height * 0.24f, Color.FromArgb(240, 242, 244));
             var cells = new List<(char c, bool dp)>();
             foreach (char ch in _val)
             {

@@ -208,6 +208,9 @@ namespace SimConnect3
             {
                 [("MIP_BARO", "INC")] = "c:" + FPn + "EFIS_BaroL_switch+", [("MIP_BARO", "DEC")] = "c:" + FPn + "EFIS_BaroL_switch-",
                 [("MIP_BARO", "PUSH")] = "c:" + FPn + "EFIS_BaroModeL_switch_push", [("MIP_BARO", "PULL")] = "c:" + FPn + "EFIS_BaroModeL_switch_pull",
+                // (Pere 2026-12-11) escriure a320/Pedestal/ParkBrake no mou res: es mou el control de la cabina
+                // (Target; publish.txt l'afegeix l'app i cal reiniciar X-Plane). La posició es llegeix de ParkBrake.
+                [("PED_PARK_BRK", "POS:0")] = FCK + "Pedestal/ParkBrake/Target=0", [("PED_PARK_BRK", "POS:1")] = FCK + "Pedestal/ParkBrake/Target=1",
                 [("MIP_BARO", "INHG")] = FPn + "EFIS_BaroTypeL=0", [("MIP_BARO", "HPA")] = FPn + "EFIS_BaroTypeL=1",
                 [("MIP_FCU_ALT", "STEP100")] = FPn + "FCU_AltitudeStep=0", [("MIP_FCU_ALT", "STEP1000")] = FPn + "FCU_AltitudeStep=1",
                 [("MIP_FCU_SPD_MACH", "PUSH")] = "c:" + FPn + "FCU_Mach_button",
