@@ -565,9 +565,7 @@ namespace SimConnect3
             _ws = ws;
             try
             {
-                var subs = new List<object>();
-                foreach (var id in _drNames.Keys) subs.Add(new { id });
-                if (subs.Count > 0) await SendAsync(new { req_id = NextReq(), type = "dataref_subscribe_values", @params = new { datarefs = subs } });
+                await SubscribeValidAsync(ws, ct);
                 SetLoaded(true);
 
                 using var sessionCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -1461,6 +1459,57 @@ namespace SimConnect3
         }
 
         int NextReq() => Interlocked.Increment(ref _reqId) & 0x7FFFFFFF;
+
+        /// <summary>
+        /// (Pere 2026-12-11) Subscriu tots els datarefs de _drNames. Si un id ja no existeix (la llista de l'API pot tenir
+        /// datarefs que l'avió ha deixat de publicar, p.ex. el FF després de crear un vol nou), X-Plane rebutja TOTA la
+        /// subscripció i l'app no rep res: es treu l'id dolent i es torna a provar. Retorna els noms que s'han tret.
+        /// S'ha de cridar abans del bucle de lectura (llegeix ell mateix les respostes).
+        /// </summary>
+        async Task<List<string>> SubscribeValidAsync(ClientWebSocket ws, CancellationToken ct)
+        {
+            var dropped = new List<string>();
+            var ids = _drNames.Keys.ToList();
+            var buf = new byte[64 * 1024];
+            for (int round = 0; round < 3000 && ids.Count > 0; round++)
+            {
+                int rq = NextReq();
+                await SendAsync(new { req_id = rq, type = "dataref_subscribe_values", @params = new { datarefs = ids.Select(id => (object)new { id }).ToList() } });
+                long? bad = null; bool done = false;
+                using var to = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                to.CancelAfter(5000);
+                var msg = new System.IO.MemoryStream();
+                try
+                {
+                    while (!done)
+                    {
+                        var r = await ws.ReceiveAsync(new ArraySegment<byte>(buf), to.Token);
+                        if (r.MessageType == WebSocketMessageType.Close) return dropped;
+                        msg.Write(buf, 0, r.Count);
+                        if (!r.EndOfMessage) continue;
+                        using (var doc = JsonDocument.Parse(msg.ToArray()))
+                        {
+                            var root = doc.RootElement;
+                            if (root.TryGetProperty("type", out var t) && t.GetString() == "result" && root.TryGetProperty("req_id", out var q) && q.GetInt32() == rq)
+                            {
+                                done = true;
+                                if (!(root.TryGetProperty("success", out var ok) && ok.ValueKind == JsonValueKind.True)
+                                    && root.TryGetProperty("error_message", out var em))
+                                {
+                                    var m = System.Text.RegularExpressions.Regex.Match(em.GetString() ?? "", @"id (\d+)");
+                                    if (m.Success && long.TryParse(m.Groups[1].Value, out var b)) bad = b;
+                                }
+                            }
+                        }
+                        msg.SetLength(0);
+                    }
+                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return dropped; }   // (sense resposta: es deixa com està)
+                if (bad is not long bid || !ids.Remove(bid)) return dropped;
+                if (_drNames.Remove(bid, out var bn)) { _drIds.Remove(bn); dropped.Add(bn); }
+            }
+            return dropped;
+        }
 
         async Task SendAsync(object payload)
         {

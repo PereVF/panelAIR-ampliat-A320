@@ -490,8 +490,9 @@ namespace SimConnect3
             _ws = ws;
             try
             {
-                var subs = _drNames.Keys.Select(id => (object)new { id }).ToList();
-                if (subs.Count > 0) await SendAsync(new { req_id = NextReq(), type = "dataref_subscribe_values", @params = new { datarefs = subs } });
+                var gone = await SubscribeValidAsync(ws, ct);
+                if (gone.Count > 0)
+                    try { System.IO.File.AppendAllText("ff_missing.txt", $"\r\n{DateTime.Now:HH:mm:ss}  {gone.Count} a la llista de l'API però ja no existeixen (no subscrits)\r\n" + string.Join("\r\n", gone)); } catch { }
                 SetLoaded(true);
                 using var sessionCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 var watch = WatchAircraftAsync(sessionCts.Token, FfProbe);
