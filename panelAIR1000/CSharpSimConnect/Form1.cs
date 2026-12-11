@@ -2500,6 +2500,29 @@ namespace SimConnect3
             };
             knobZonesLbl.Click += (s, e) => _knobZonesSw.PerformClickToggle();
             _overlayPanel.Controls.Add(knobZonesLbl);
+            // (Pere 2026-12-11) FlightFactor A320: DDRMI al panell principal (al forat de sota l'ISIS)
+            var ddrmiSw = new panelAIR1000.AuxToggle { Location = new Point(420, 138), Size = new Size(92, 46) };
+            ddrmiSw.SetInitial(AppSettings.Instance.A320FfDdrmi);
+            ddrmiSw.Enabled2 = () => !calibrationMode;
+            ddrmiSw.Toggled += on =>
+            {
+                AppSettings.Instance.A320FfDdrmi = on;
+                try { AppSettings.Instance.Save(); } catch { }
+                UpdateDdrmiVisible();
+            };
+            _overlayPanel.Controls.Add(ddrmiSw);
+            var ddrmiLbl = new Label
+            {
+                Text = "Show DDRMI (FlightFactor)",
+                Location = new Point(528, 134),
+                Size = new Size(360, 54),
+                TextAlign = ContentAlignment.MiddleLeft,
+                Font = new Font("Segoe UI Emoji", 24f, FontStyle.Bold, GraphicsUnit.Pixel),
+                ForeColor = Color.White,
+                BackColor = Color.FromArgb(40, 40, 40)
+            };
+            ddrmiLbl.Click += (s, e) => ddrmiSw.PerformClickToggle();
+            _overlayPanel.Controls.Add(ddrmiLbl);
             UpdateCockpitModeButtons();
 
             _thrQuadrantBtn = new System.Windows.Forms.Button
@@ -6171,6 +6194,7 @@ namespace SimConnect3
             PlaceMsfsScreens();   // MSFS + FlyByWire (no fa res si no és el cas)
             // (FF) forats de les pantalles amb la proporció de les seves finestres; amb els altres avions, el vidre sencer
             if (_a320Overhead != null) _a320Overhead.GlassAspect = _xp != null && _xp.A320Loaded && _xp.IsFf ? FfScreenAspect : 0;
+            UpdateDdrmiVisible();
             if (_xp == null || !_xp.A320Loaded || !_a320Active || _a320Overhead == null || !_a320Overhead.Visible) { _xpSettle.Title = null; return; }
             if (DateTime.UtcNow < _fxPauseUntil) return;   // s'està prement / animant la palanca del tren
             bool ff = _xp.IsFf;   // FlightFactor: altres títols, l'ISIS amb el marc i cap ordre per obrir les pantalles
@@ -6582,6 +6606,13 @@ namespace SimConnect3
         private string _holeBlockerKey = "";
 
         /// <summary>Posa (o treu) la capa que es menja els tocs als forats; holes en coordenades del Form.</summary>
+        /// <summary>(Pere 2026-12-11) DDRMI del panell principal: només amb el FlightFactor A320 carregat i l'opció activada.</summary>
+        private void UpdateDdrmiVisible()
+        {
+            if (_a320Overhead == null) return;
+            _a320Overhead.DdrmiVisible = AppSettings.Instance.A320FfDdrmi && _xp != null && _xp.A320Loaded && _xp.IsFf;
+        }
+
         private void UpdateHoleBlocker(Region? holes, string holesKey)
         {
             try

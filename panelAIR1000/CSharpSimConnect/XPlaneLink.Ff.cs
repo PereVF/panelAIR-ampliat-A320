@@ -412,6 +412,9 @@ namespace SimConnect3
             "sim/cockpit2/controls/gear_handle_down", "sim/cockpit2/controls/flap_handle_request_ratio", "sim/cockpit2/controls/speedbrake_ratio",
             "sim/cockpit2/controls/rudder_trim", "sim/cockpit2/engine/actuators/throttle_ratio", FfVirtThr,
             "model/controls/brake_accum", "model/controls/brake_apply1", "model/controls/brake_apply2",
+            // DDRMI (vegeu PublishFfMisc)
+            "model/controls/nav_heading", "model/controls/nav_course1", "model/controls/nav_course2",
+            "model/controls/nav_fault1", "model/controls/nav_fault2", "model/controls/nav_fault_heading",
             TailDr,
             // (Pere 2026-12-11) palanques pròpies del FF (publish.txt): per calibrar-les i deixar les genèriques d'X-Plane
             FCK + "Pedestal/EngineLever1", FCK + "Pedestal/EngineLever2", FCK + "Pedestal/FlapsLever", FCK + "Pedestal/SpoilersLever",
@@ -427,6 +430,7 @@ namespace SimConnect3
             for (int i = 1; i <= 4; i++) yield return FSt("Pedestal", $"ATC_CodeDigit{i}");
             for (int i = 1; i <= 5; i++) { yield return FSt("Pedestal", $"TrimmDigit{i}"); yield return FSt("Overhead", $"ElecBat1_Digit{i}"); yield return FSt("Overhead", $"ElecBat2_Digit{i}"); }
             for (int u = 1; u <= 3; u++) for (int i = 1; i <= 11; i++) { yield return FSt($"RMP{u}", $"DigitC{i}"); yield return FSt($"RMP{u}", $"DigitS{i}"); }
+            for (int u = 1; u <= 2; u++) for (int i = 1; i <= 5; i++) yield return FSt("Panel", $"NavDist{u}_Digit{i}");   // DME del DDRMI
             for (int u = 1; u <= 3; u++)
                 for (int i = 1; i <= 15; i++) { yield return $"a320/ACP{u}/Recv{i}"; yield return $"a320/ACP{u}/RecvVolume{i}"; }
             for (int u = 1; u <= 3; u++) yield return $"a320/RMP{u}/Power";
@@ -808,6 +812,26 @@ namespace SimConnect3
                 if (_lastDisp.TryGetValue(id, out var old) && old == txt) return;
                 _lastDisp[id] = txt;
                 Post(() => DisplayChanged?.Invoke(id, txt));
+            }
+            // (Pere 2026-12-11) DDRMI: rosa = nav_heading·360 (el rumb que queda a dalt); agulles: angle a la pantalla (horari des de
+            // dalt) = −nav_course·360 (comprovat amb la captura de la VC: rumb 243,6, agulla 1 a 228°); DME: NavDist{1,2}_Digit1…5
+            // (1 … 10 = 0 … 9, 15 = punt). Un sol text cap a l'element MIP_DDRMI: "rumb;agulla1;agulla2;banderes;dme1;dme2".
+            if (_values.TryGetValue("model/controls/nav_heading", out var nh))
+            {
+                string Dme(int u)
+                {
+                    var sb = new StringBuilder();
+                    for (int i = 1; i <= 5; i++)
+                    {
+                        int c = FDig(FSt("Panel", $"NavDist{u}_Digit{i}"));
+                        sb.Append(c is >= 1 and <= 10 ? (char)('0' + c - 1) : c == 15 ? '.' : c == 11 ? '-' : ' ');
+                    }
+                    return sb.ToString();
+                }
+                int fl = (FV("model/controls/nav_fault1") > 0.5 ? 1 : 0) | (FV("model/controls/nav_fault2") > 0.5 ? 2 : 0) | (FV("model/controls/nav_fault_heading") > 0.5 ? 4 : 0);
+                var ci = CultureInfo.InvariantCulture;
+                Disp("MIP_DDRMI", string.Join(";", (nh * 360).ToString("0.0", ci), (FV("model/controls/nav_course1") * 360).ToString("0.0", ci),
+                    (FV("model/controls/nav_course2") * 360).ToString("0.0", ci), fl.ToString(ci), Dme(1), Dme(2)));
             }
             // codi ATC
             if (_values.ContainsKey(FSt("Pedestal", "ATC_CodeDigit1")))

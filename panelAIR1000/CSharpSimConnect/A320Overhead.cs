@@ -6539,6 +6539,7 @@ namespace panelAIR1000
 
         public void SetDisplay(string id, string text)
         {
+            if (id == "MIP_DDRMI") { SetDdrmi(text); return; }   // (FF) DDRMI: només el panell principal
             if (_byId.TryGetValue(id, out var el) && el is OhSeg7 s && s.Text != text) { s.Text = text; Redraw(TopDirty(el)); }   // (TopDirty: també dins un mòdul, com l'RMP del panell principal)
             else if (_byId.TryGetValue(id, out var el2) && el2 is OhAtcDisplay ad && ad.Text != text) { ad.Text = text; Redraw(TopDirty(ad)); }
             else if (_byId.TryGetValue(id, out var el3) && el3 is OhLcdDisplay ld && ld.Text != text) { ld.Text = text; Redraw(TopDirty(ld)); }
@@ -9752,6 +9753,8 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                 const float l = 1038, r = 1226, t = 729, b = 944, c = 22;
                 _silk.Add(new OhRecess(new[] { Pt(l + c, t), Pt(r - c, t), Pt(r, t + c), Pt(r, b - c), Pt(r - c, b), Pt(l + c, b), Pt(l, b - c), Pt(l, t + c) }, 2.2f * k));
             }
+            // (Pere 2026-12-11) DDRMI del FF dins el forat (només amb el FF i l'opció activada; vegeu A320Ddrmi.cs)
+            _ddrmi = Add(new OhDdrmi("MIP_DDRMI", R(1050, 738, 1214, 936)) { Shown = _ddrmiShown });
 
             // DCDU (pantalla negra amb tecles laterals)
             // (21 unitats més a la dreta: centrat entre la vora de la planxa i el marc de l'ECAM; text de les tecles més gran)

@@ -44,6 +44,8 @@ namespace SimConnect3
         public float[]? A320ThBox { get; set; }
         /// <summary>A320: en tocar un rotatiu se'n mostren les zones de toc (menú AUX, OPTIONS). Per defecte sí.</summary>
         public bool A320KnobZones { get; set; } = true;
+        /// <summary>(FlightFactor A320) es pinta el DDRMI al panell principal (menú AUX, OPTIONS).</summary>
+        public bool A320FfDdrmi { get; set; } = true;
 
         private static readonly string SettingsDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "panelAIR");
