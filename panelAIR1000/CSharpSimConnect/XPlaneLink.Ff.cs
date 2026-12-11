@@ -385,9 +385,10 @@ namespace SimConnect3
         // pantalles i lectures
         const string FcuP = "a320/Aircraft/FMGS/FCU1/";
         static string FSt(string area, string n) => $"{FCK}{area}/{n}/State";
-        /// <summary>(Pere 2026-12-11) Gasos del FF (throttle_ratio) ↔ app: ralentí 0, CL 0,53 (comprovat amb la palanca a CL a la VC),
-        /// TO GA 1. FLX MCT encara sense comprovar (lineal entre CL i TO GA). La reversa encara no.</summary>
-        static readonly double[] FfThrSim = { 0, 0.53, 1 }, FfThrApp = { 0, 0.58, 1 };
+        /// <summary>(Pere 2026-12-11) Gasos del FF: TLA de l'A320 (REV FULL -20°, ralentí 0°, CL 25°, FLX MCT 35°, TO GA 45°) ↔ app
+        /// (-1, 0, 0,58, 0,8, 1). Els topalls encara s'han de comprovar amb la VC. FfThrSim: throttle_ratio (si no hi ha EngineLever).</summary>
+        static readonly double[] FfTla = { -20, 0, 25, 35, 45 }, FfThrApp = { -1, 0, 0.58, 0.8, 1 };
+        static readonly double[] FfThrSim = { -1, 0, 0.58, 0.8, 1 };
         static readonly string[] FfReadsExtra =
         {
             FcuP + "Speed", FcuP + "SpeedIsMach", FcuP + "Lateral", FcuP + "Mode", FcuP + "Altitude", FcuP + "BaroL", FcuP + "BaroTypeL", FcuP + "BaroModeL",
@@ -854,19 +855,30 @@ namespace SimConnect3
                 var b = ((float)Math.Round(ba * 3, 2), (float)Math.Round(bl * 3, 2), (float)Math.Round(br * 3, 2));
                 if (_lastBrakes != b) { _lastBrakes = b; Post(() => BrakesChanged?.Invoke(b.Item1, b.Item2, b.Item3)); }
             }
-            if (_values.TryGetValue("sim/cockpit2/controls/flap_handle_request_ratio", out var fr))
+            // (Pere 2026-12-11) primer la palanca del FF (FlapsLever 0 … 4, comprovat: 1 amb l'animació a 0,25); si no hi és, la d'X-Plane
+            bool ffFl = _values.TryGetValue(FCK + "Pedestal/FlapsLever", out var ffl);
+            if (ffFl || _values.TryGetValue("sim/cockpit2/controls/flap_handle_request_ratio", out ffl))
             {
-                int fi = (int)Math.Round(Math.Clamp(fr, 0, 1) * 4);
+                int fi = ffFl ? (int)Math.Round(Math.Clamp(ffl, 0, 4)) : (int)Math.Round(Math.Clamp(ffl, 0, 1) * 4);
                 if (_lastFlaps != fi) { _lastFlaps = fi; Post(() => PositionChanged?.Invoke("PED_FLAPS", fi)); }
             }
-            if (_values.TryGetValue("sim/cockpit2/controls/speedbrake_ratio", out var sbv))
+            // (Pere 2026-12-11) primer la palanca del FF (SpoilersLever: -1 armat, comprovat amb speedbrake_ratio -0,5; 0 recollit)
+            bool ffSb = _values.TryGetValue(FCK + "Pedestal/SpoilersLever", out var sbv);
+            if (ffSb || _values.TryGetValue("sim/cockpit2/controls/speedbrake_ratio", out sbv))
             {
-                bool armed = sbv < -0.25;
+                bool armed = ffSb ? sbv < -0.5 : sbv < -0.25;
                 var sb2 = (armed ? 0f : (float)Math.Round(Math.Clamp(sbv, 0, 1), 3), armed);
                 if (_lastSpdBrk != sb2) { _lastSpdBrk = sb2; Post(() => SpeedBrakeChanged?.Invoke(sb2.Item1, sb2.Item2)); }
             }
             const string Thr = "sim/cockpit2/engine/actuators/throttle_ratio";
-            if (_values.TryGetValue(Thr + "[0]", out var t0) && _values.TryGetValue(Thr + "[1]", out var t1))
+            // (Pere 2026-12-11) palanques del FF: EngineLever 0 … 65 = TLA + 20 (20 ralentí; l'animació de la VC és EngineLever / 65).
+            // throttle_ratio d'X-Plane no val per al FF (0,58 amb les palanques a ralentí).
+            if (_values.TryGetValue(FCK + "Pedestal/EngineLever1", out var el1) && _values.TryGetValue(FCK + "Pedestal/EngineLever2", out var el2))
+            {
+                var thr = ((float)Math.Round(MapLin(el1 - 20, FfTla, FfThrApp), 3), (float)Math.Round(MapLin(el2 - 20, FfTla, FfThrApp), 3));
+                if (_lastThr != thr) { _lastThr = thr; Post(() => ThrottleChanged?.Invoke(thr.Item1, thr.Item2)); }
+            }
+            else if (_values.TryGetValue(Thr + "[0]", out var t0) && _values.TryGetValue(Thr + "[1]", out var t1))
             {
                 var thr = ((float)Math.Round(MapLin(Math.Clamp(t0, 0, 1), FfThrSim, FfThrApp), 3), (float)Math.Round(MapLin(Math.Clamp(t1, 0, 1), FfThrSim, FfThrApp), 3));
                 if (_lastThr != thr) { _lastThr = thr; Post(() => ThrottleChanged?.Invoke(thr.Item1, thr.Item2)); }

@@ -527,7 +527,7 @@ namespace SimConnect3
                     var probe = await LookupId("datarefs", ToLissProbe, ct);
                     SetRunning(true);   // (X-Plane respon, hi hagi o no un ToLiss)
                     if (probe is long) { IsFf = false; await SessionAsync(ct); }
-                    else if (await LookupId("datarefs", FfProbe, ct) is long) { IsFf = true; await FfSessionAsync(ct); }   // (FlightFactor A320, XPlaneLink.Ff.cs)
+                    else if (await LookupId("datarefs", FfProbe, ct) is long && await AcfIsA32xAsync(ct)) { IsFf = true; await FfSessionAsync(ct); }   // (FlightFactor A320, XPlaneLink.Ff.cs)
                 }
                 catch { SetRunning(false); /* X-Plane no respon o s'ha tancat: es torna a provar */ }
                 SetLoaded(false);
@@ -598,7 +598,7 @@ namespace SimConnect3
             while (!ct.IsCancellationRequested)
             {
                 try { await Task.Delay(5000, ct); } catch { return; }
-                try { if (await LookupId("datarefs", probe, ct) is not long) return; }
+                try { if (await LookupId("datarefs", probe, ct) is not long) return; if (probe == FfProbe && !await AcfIsA32xAsync(ct)) return; }
                 catch (OperationCanceledException) { return; }
                 catch { return; }
             }
@@ -1523,6 +1523,27 @@ namespace SimConnect3
         }
 
         /// <summary>ID d'un dataref o command pel nom (REST); null si no existeix.</summary>
+        /// <summary>
+        /// (Pere 2026-12-11) L'avió carregat és un A319 / A320 / A321 (sim/aircraft/view/acf_ICAO). Amb un vol nou amb un altre
+        /// avió (p.ex. l'A330 de Laminar), alguns datarefs del FF (a320/Overhead/…) continuen existint i l'app es pensava que
+        /// hi havia el FF. Si no es pot llegir, true (no es bloqueja res).
+        /// </summary>
+        async Task<bool> AcfIsA32xAsync(CancellationToken ct)
+        {
+            try
+            {
+                if (await LookupId("datarefs", "sim/aircraft/view/acf_ICAO", ct) is not long id) return true;
+                using var resp = await _http.GetAsync($"{RestBase}datarefs/{id}/value", ct);
+                if (!resp.IsSuccessStatusCode) return true;
+                using var doc = JsonDocument.Parse(await resp.Content.ReadAsByteArrayAsync(ct));
+                if (!doc.RootElement.TryGetProperty("data", out var d) || d.ValueKind != JsonValueKind.String) return true;
+                string icao = Encoding.ASCII.GetString(Convert.FromBase64String(d.GetString() ?? "")).Split(' ')[0].Trim().ToUpperInvariant();
+                return icao.Length == 0 || icao.StartsWith("A31") || icao.StartsWith("A32");
+            }
+            catch (OperationCanceledException) { throw; }
+            catch { return true; }
+        }
+
         async Task<long?> LookupId(string kind, string name, CancellationToken ct)
         {
             using var resp = await _http.GetAsync($"{RestBase}{kind}?filter%5Bname%5D={Uri.EscapeDataString(name)}&fields=id,name", ct);
