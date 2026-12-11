@@ -385,6 +385,9 @@ namespace SimConnect3
         // pantalles i lectures
         const string FcuP = "a320/Aircraft/FMGS/FCU1/";
         static string FSt(string area, string n) => $"{FCK}{area}/{n}/State";
+        /// <summary>(Pere 2026-12-11) Gasos del FF (throttle_ratio) ↔ app: ralentí 0, CL 0,53 (comprovat amb la palanca a CL a la VC),
+        /// TO GA 1. FLX MCT encara sense comprovar (lineal entre CL i TO GA). La reversa encara no.</summary>
+        static readonly double[] FfThrSim = { 0, 0.53, 1 }, FfThrApp = { 0, 0.58, 1 };
         static readonly string[] FfReadsExtra =
         {
             FcuP + "Speed", FcuP + "SpeedIsMach", FcuP + "Lateral", FcuP + "Mode", FcuP + "Altitude", FcuP + "BaroL", FcuP + "BaroTypeL", FcuP + "BaroModeL",
@@ -393,6 +396,9 @@ namespace SimConnect3
             "sim/cockpit2/controls/rudder_trim", "sim/cockpit2/engine/actuators/throttle_ratio",
             "model/controls/brake_accum", "model/controls/brake_apply1", "model/controls/brake_apply2",
             TailDr,
+            // (Pere 2026-12-11) palanques pròpies del FF (publish.txt): per calibrar-les i deixar les genèriques d'X-Plane
+            FCK + "Pedestal/EngineLever1", FCK + "Pedestal/EngineLever2", FCK + "Pedestal/FlapsLever", FCK + "Pedestal/SpoilersLever",
+            FCK + "Panel/GearsLever/Position", FCK + "Pedestal/RudderTrimm/Position",
         };
         static IEnumerable<string> FfDigitReads()
         {
@@ -862,7 +868,7 @@ namespace SimConnect3
             const string Thr = "sim/cockpit2/engine/actuators/throttle_ratio";
             if (_values.TryGetValue(Thr + "[0]", out var t0) && _values.TryGetValue(Thr + "[1]", out var t1))
             {
-                var thr = ((float)Math.Round(Math.Clamp(t0, 0, 1), 3), (float)Math.Round(Math.Clamp(t1, 0, 1), 3));
+                var thr = ((float)Math.Round(MapLin(Math.Clamp(t0, 0, 1), FfThrSim, FfThrApp), 3), (float)Math.Round(MapLin(Math.Clamp(t1, 0, 1), FfThrSim, FfThrApp), 3));
                 if (_lastThr != thr) { _lastThr = thr; Post(() => ThrottleChanged?.Invoke(thr.Item1, thr.Item2)); }
             }
             if (_values.TryGetValue("sim/cockpit2/controls/rudder_trim", out var rv2))
@@ -951,7 +957,7 @@ namespace SimConnect3
                 {
                     int colon = cmd.IndexOf(':');
                     if (colon < 0 || !double.TryParse(cmd.AsSpan(colon + 1), NumberStyles.Float, CultureInfo.InvariantCulture, out double p)) return;
-                    string v = Math.Clamp(p, 0, 1).ToString("0.###", CultureInfo.InvariantCulture), which = cmd[..colon];
+                    string v = MapLin(Math.Clamp(p, 0, 1), FfThrApp, FfThrSim).ToString("0.###", CultureInfo.InvariantCulture), which = cmd[..colon];
                     if (which != "RIGHT") TlRun($"sim/cockpit2/engine/actuators/throttle_ratio[0]={v}");
                     if (which != "LEFT") TlRun($"sim/cockpit2/engine/actuators/throttle_ratio[1]={v}");
                     return;

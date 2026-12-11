@@ -1984,7 +1984,7 @@ namespace panelAIR1000
     {
         readonly float _cx, _top, _bot, _hw, _y0, _y1, _gw, _gh;
         public float Pos; public bool Armed;
-        float _arm; bool _grab, _moved; float _grabDy, _startPos; double _lastSend;
+        float _arm; bool _grab, _moved; float _grabDy, _startPos; double _lastSend = double.NegativeInfinity;   // (no 0: el rellotge comença amb el panell i les lectures dels primers 0,6 s es perdien)
         public OhSpeedBrake(string id, float cx, float slotTop, float slotBot, float slotHalfW, float gripY0, float gripY1, float gripW, float gripH)
         {
             Id = id; _cx = cx; _top = slotTop; _bot = slotBot; _hw = slotHalfW; _y0 = gripY0; _y1 = gripY1; _gw = gripW; _gh = gripH;
@@ -2272,7 +2272,7 @@ namespace panelAIR1000
         public override void Tick(float dt) => _y = Approach(_y, _det[Index], dt * 260f);
         // tota l'àrea de la palanca és seva: un toc-i-arrossegar a qualsevol lloc d'aquesta àrea no mou el pedestal
         public bool Grabbing => _grab || _hold;
-        bool _hold; float _holdY; double _lastSend;
+        bool _hold; float _holdY; double _lastSend = double.NegativeInfinity;   // (no 0: veure OhSpeedBrake)
         public override void PressStart(PointF p)
         {
             _grab = RectangleF.Inflate(Grip(_y), 4, 4).Contains(p);
