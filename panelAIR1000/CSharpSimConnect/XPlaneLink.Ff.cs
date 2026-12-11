@@ -389,12 +389,28 @@ namespace SimConnect3
         /// (-1, 0, 0,58, 0,8, 1). Els topalls encara s'han de comprovar amb la VC. FfThrSim: throttle_ratio (si no hi ha EngineLever).</summary>
         static readonly double[] FfTla = { -20, 0, 25, 35, 45 }, FfThrApp = { -1, 0, 0.58, 0.8, 1 };
         static readonly double[] FfThrSim = { -1, 0, 0.58, 0.8, 1 };
+        // (2026-12-11, mesurat) les palanques de la VC del FF es mouen amb model/virtual_input_throttle[0/1] (l'eix que arrossega el
+        // ratolí). El FF només hi reacciona quan el valor canvia. Endavant: EngineLever = 20 + 45·v (v 0 … 1 = ralentí … TO GA);
+        // enrere: EngineLever = 14 + 14·v (v -1 … 0 = REV FULL … REV IDLE). Zona morta |v| < 0,05 = ralentí.
+        const string FfVirtThr = "model/virtual_input_throttle";
+        const double FfRevIdleEl = 14, FfVirtDead = 0.06;
+        readonly bool[] _ffThrJig = new bool[2];
+        /// <summary>EngineLever del FF → posició de l'app (-1 … 1).</summary>
+        static double FfElToApp(double el) =>
+            el >= 20 ? MapLin(el - 20, FfTla, FfThrApp) : el >= FfRevIdleEl ? 0 : Math.Max(-1, (el - FfRevIdleEl) / FfRevIdleEl);
+        /// <summary>Posició de l'app (-1 … 1) → model/virtual_input_throttle del FF (invers de FfElToApp).</summary>
+        static double FfAppToVirt(double p)
+        {
+            if (p > 0.004) return Math.Max(FfVirtDead, MapLin(Math.Min(p, 1), FfThrApp, FfTla) / 45.0);
+            if (p < -0.004) return Math.Min(-FfVirtDead, Math.Max(p, -1));
+            return 0;
+        }
         static readonly string[] FfReadsExtra =
         {
             FcuP + "Speed", FcuP + "SpeedIsMach", FcuP + "Lateral", FcuP + "Mode", FcuP + "Altitude", FcuP + "BaroL", FcuP + "BaroTypeL", FcuP + "BaroModeL",
             FPn + "FCU_AltitudeStep", FPn + "EFIS_BaroTypeL",
             "sim/cockpit2/controls/gear_handle_down", "sim/cockpit2/controls/flap_handle_request_ratio", "sim/cockpit2/controls/speedbrake_ratio",
-            "sim/cockpit2/controls/rudder_trim", "sim/cockpit2/engine/actuators/throttle_ratio",
+            "sim/cockpit2/controls/rudder_trim", "sim/cockpit2/engine/actuators/throttle_ratio", FfVirtThr,
             "model/controls/brake_accum", "model/controls/brake_apply1", "model/controls/brake_apply2",
             TailDr,
             // (Pere 2026-12-11) palanques pròpies del FF (publish.txt): per calibrar-les i deixar les genèriques d'X-Plane
@@ -852,7 +868,8 @@ namespace SimConnect3
             }
             if (_values.TryGetValue("model/controls/brake_accum", out var ba) && _values.TryGetValue("model/controls/brake_apply1", out var bl) && _values.TryGetValue("model/controls/brake_apply2", out var br))
             {
-                var b = ((float)Math.Round(ba * 3, 2), (float)Math.Round(bl * 3, 2), (float)Math.Round(br * 3, 2));
+                // (Pere 2026-12-11) ACCU: brake_accum 0 … 1 = escala sencera 0 … 4 (0,75 = 3000 PSI, com la VC); BRAKES 0 … 1 = 0 … 3
+                var b = ((float)Math.Round(ba * 4, 2),(float)Math.Round(bl * 3, 2), (float)Math.Round(br * 3, 2));
                 if (_lastBrakes != b) { _lastBrakes = b; Post(() => BrakesChanged?.Invoke(b.Item1, b.Item2, b.Item3)); }
             }
             // (Pere 2026-12-11) primer la palanca del FF (FlapsLever 0 … 4, comprovat: 1 amb l'animació a 0,25); si no hi és, la d'X-Plane
@@ -875,7 +892,7 @@ namespace SimConnect3
             // throttle_ratio d'X-Plane no val per al FF (0,58 amb les palanques a ralentí).
             if (_values.TryGetValue(FCK + "Pedestal/EngineLever1", out var el1) && _values.TryGetValue(FCK + "Pedestal/EngineLever2", out var el2))
             {
-                var thr = ((float)Math.Round(MapLin(el1 - 20, FfTla, FfThrApp), 3), (float)Math.Round(MapLin(el2 - 20, FfTla, FfThrApp), 3));
+                var thr = ((float)Math.Round(FfElToApp(el1), 3), (float)Math.Round(FfElToApp(el2), 3));
                 if (_lastThr != thr) { _lastThr = thr; Post(() => ThrottleChanged?.Invoke(thr.Item1, thr.Item2)); }
             }
             else if (_values.TryGetValue(Thr + "[0]", out var t0) && _values.TryGetValue(Thr + "[1]", out var t1))
@@ -969,9 +986,18 @@ namespace SimConnect3
                 {
                     int colon = cmd.IndexOf(':');
                     if (colon < 0 || !double.TryParse(cmd.AsSpan(colon + 1), NumberStyles.Float, CultureInfo.InvariantCulture, out double p)) return;
-                    string v = MapLin(Math.Clamp(p, 0, 1), FfThrApp, FfThrSim).ToString("0.###", CultureInfo.InvariantCulture), which = cmd[..colon];
-                    if (which != "RIGHT") TlRun($"sim/cockpit2/engine/actuators/throttle_ratio[0]={v}");
-                    if (which != "LEFT") TlRun($"sim/cockpit2/engine/actuators/throttle_ratio[1]={v}");
+                    string which = cmd[..colon];
+                    double vt = FfAppToVirt(Math.Clamp(p, -1, 1));
+                    for (int e = 0; e < 2; e++)
+                    {
+                        if ((e == 0 && which == "RIGHT") || (e == 1 && which == "LEFT")) continue;
+                        // el FF només reacciona si el valor canvia: si ja hi és (p. ex. la palanca s'ha mogut per una altra via),
+                        // s'hi suma una engruna alternada (1e-4 = 0,005° de palanca) perquè hi torni
+                        double cur; lock (_values) cur = _values.TryGetValue($"{FfVirtThr}[{e}]", out var cv) ? cv : double.NaN;
+                        double x = vt;
+                        if (!double.IsNaN(cur) && Math.Abs(cur - x) < 5e-5) { _ffThrJig[e] = !_ffThrJig[e]; x += _ffThrJig[e] ? 1e-4 : -1e-4; }
+                        TlRun($"{FfVirtThr}[{e}]={x.ToString("0.#####", CultureInfo.InvariantCulture)}");
+                    }
                     return;
                 }
             }
