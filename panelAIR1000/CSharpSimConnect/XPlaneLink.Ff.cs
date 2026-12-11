@@ -31,6 +31,9 @@ namespace SimConnect3
         public bool IsFf { get; private set; }
         /// <summary>Durada d'un toc d'un command del FF (s).</summary>
         const double FfTapS = 0.2;
+        /// <summary>(Pere 2026-12-11) Toc d'un rotatiu del FF (_switch+ / _switch-): mantenint el dit l'app n'envia 10 per segon i,
+        /// amb 0,2 s, es trepitjaven (el FCU saltava de 10 a 270 en 2 s).</summary>
+        const double FfKnobTapS = 0.05;
 
         const string FO = "a320/Overhead/", FPn = "a320/Panel/", FPd = "a320/Pedestal/", FCK = "a320/Aircraft/Cockpit/";
         /// <summary>Llum del FF encès (expressió de TlEval).</summary>

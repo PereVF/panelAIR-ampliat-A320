@@ -455,8 +455,9 @@ namespace SimConnect3
                     string kind = a[..k], c = a[(k + 1)..];
                     if (!_cmdIds.TryGetValue(c, out var cid)) continue;
                     // c: un toc; c+: / c-: es manté activa fins que es deixa anar
-                    // (FF: el toc ha de durar una mica, sinó alguns commands, p.ex. les tecles de la MCDU, no responen)
-                    object cmdObj = kind == "c" ? new { id = cid, is_active = true, duration = IsFf ? FfTapS : 0.0 } : new { id = cid, is_active = kind == "c+" };
+                    // (FF: el toc ha de durar una mica, sinó alguns commands, p.ex. les tecles de la MCDU, no responen;
+                    //  els rotatius (_switch±) amb un toc curt: si els tocs es trepitgen, el FF ho pren com a rotatiu mantingut i accelera)
+                    object cmdObj = kind == "c" ? new { id = cid, is_active = true, duration = IsFf ? (c.EndsWith("_switch+") || c.EndsWith("_switch-") ? FfKnobTapS : FfTapS) : 0.0 } : new { id = cid, is_active = kind == "c+" };
                     _ = SendAsync(new { req_id = NextReq(), type = "command_set_is_active", @params = new { commands = new[] { cmdObj } } });
                     continue;
                 }
