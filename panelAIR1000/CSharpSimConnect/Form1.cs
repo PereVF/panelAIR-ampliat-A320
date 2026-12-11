@@ -6564,6 +6564,9 @@ namespace SimConnect3
                 base.WndProc(ref m);
             }
         }
+        /// <summary>(Pere 2026-12-11) APAGAT: amb la capa activa X-Plane s'ha penjat 3 cops en mitja hora (assert de Zink, libgallium_wgl);
+        /// abans no passava. Es deixa el codi per si es vol tornar a provar.</summary>
+        const bool HoleBlockerOn = false;
         private HoleBlocker? _holeBlocker;
         private string _holeBlockerKey = "";
 
@@ -6572,7 +6575,7 @@ namespace SimConnect3
         {
             try
             {
-                bool on = holes != null && _xp != null && _xp.A320Loaded && this.Visible && this.WindowState != FormWindowState.Minimized;
+                bool on = HoleBlockerOn && holes != null && _xp != null && _xp.A320Loaded && this.Visible && this.WindowState != FormWindowState.Minimized;
                 if (!on)
                 {
                     if (_holeBlocker != null && _holeBlocker.Visible) _holeBlocker.Hide();
