@@ -495,7 +495,11 @@ namespace SimConnect3
                     try { System.IO.File.AppendAllText("ff_missing.txt", $"\r\n{DateTime.Now:HH:mm:ss}  {gone.Count} a la llista de l'API però ja no existeixen (no subscrits)\r\n" + string.Join("\r\n", gone)); } catch { }
                 SetLoaded(true);
                 using var sessionCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                var watch = WatchAircraftAsync(sessionCts.Token, FfProbe);
+                // (moltes: el FF ha perdut el que publica; cal reiniciar X-Plane: avís)
+                if (gone.Count >= 20) Post(() => FfDataLost?.Invoke());
+                Task watch = WatchAircraftAsync(sessionCts.Token, FfProbe);
+                // (si n'hi ha que el FF ha deixat de publicar, quan tornin es torna a començar la sessió per subscriure-les)
+                if (gone.Count > 0) watch = Task.WhenAny(watch, FfWatchBackAsync(gone.Contains(FcuP + "Speed") ? FcuP + "Speed" : gone[0], sessionCts.Token));
                 var buf = new byte[256 * 1024];
                 var msg = new System.IO.MemoryStream();
                 while (ws.State == WebSocketState.Open && !ct.IsCancellationRequested && !watch.IsCompleted)
@@ -522,6 +526,8 @@ namespace SimConnect3
         /// L'app ha afegit línies al publish.txt del FF: cal reiniciar X-Plane perquè el FF les publiqui.
         /// </summary>
         public event Action? FfPublishAdded;
+        /// <summary>El FF ha deixat de publicar molts dels seus datarefs (vol nou sense reiniciar X-Plane).</summary>
+        public event Action? FfDataLost;
         /// <summary>
         /// No s'ha pogut escriure el publish.txt (carpeta protegida, p.ex. Program Files): fitxers i contingut complet que
         /// hi hauria d'anar (l'app els pot copiar amb permís d'administrador).
@@ -603,6 +609,26 @@ namespace SimConnect3
                     }
                     level = next;
                 }
+            }
+        }
+
+        /// <summary>
+        /// (Pere 2026-12-11) Després de crear un vol nou sense reiniciar X-Plane, el FF deixa de publicar els seus datarefs
+        /// (a320/Aircraft/…: llums, FCU, MCDU). Cada 10 s es mira si n'ha tornat un; si és així, acaba (la sessió es refà).
+        /// </summary>
+        async Task FfWatchBackAsync(string name, CancellationToken ct)
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                try { await Task.Delay(10000, ct); } catch { return; }
+                try
+                {
+                    if (await LookupId("datarefs", name, ct) is long id)
+                        using (var r = await _http.GetAsync(RestBase + $"datarefs/{id}/value", ct))
+                            if (r.IsSuccessStatusCode) return;
+                }
+                catch (OperationCanceledException) { return; }
+                catch { }
             }
         }
 

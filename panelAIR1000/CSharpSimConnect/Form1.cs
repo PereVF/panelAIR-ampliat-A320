@@ -5379,6 +5379,7 @@ namespace SimConnect3
             _xp.A320Changed += on => { if (on) _a320HolesKey = ""; else UpdateHoleBlocker(null, ""); };   // (capa que es menja els tocs als forats)
             _xp.XpRunningChanged += on => RefreshFsConn();   // (FS CONNECTION: X-Plane 12)
             // (FF) l'app ha completat el publish.txt de l'avió: el FF només el llegeix en engegar X-Plane
+            _xp.FfDataLost += () => { if (_ffDataLostShown) return; _ffDataLostShown = true; ShowFfDataLostNotice(); };
             _xp.FfPublishAdded += () =>
             {
                 ShowFfRestartNotice();
@@ -7180,6 +7181,20 @@ namespace SimConnect3
         }
 
         /// <summary>(FF) Avís: el publish.txt de l'avió s'ha completat; el FF el llegeix en engegar X-Plane.</summary>
+        /// <summary>(Pere 2026-12-11) El FF ha deixat de publicar les seves dades (vol nou sense reiniciar X-Plane).</summary>
+        private bool _ffDataLostShown;
+        private void ShowFfDataLostNotice()
+        {
+            _mainOverlayMsgLbl.Text =
+                "FlightFactor A320: X-Plane is no longer providing part of the aircraft data (lights, FCU, MCDU). " +
+                "This happens after starting a new flight without restarting X-Plane.\n\n" +
+                "Please restart X-Plane to restore all FlightFactor panel functions.";
+            _mainOverlayPrimaryBtn.Text = "OK";
+            _mainOverlayOnPrimaryClick = null;
+            _mainOverlayCard.Visible = true;
+            _mainOverlayCard.BringToFront();
+        }
+
         private void ShowFfRestartNotice()
         {
             _mainOverlayMsgLbl.Text =
