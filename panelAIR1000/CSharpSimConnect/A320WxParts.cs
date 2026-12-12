@@ -39,6 +39,9 @@ internal sealed class OhWxKnob : OhElement, IOhSetIndex, IOhAutoZones
     public float AutoHalfW { get; set; }
     readonly PointF _c; readonly float _rs, _rk, _rt; readonly float[] _angles; readonly bool _mode;
     public int Index; float _ang;
+    /// <summary>(FlightFactor carregat) angles propis del FF; si és null, els de sempre.</summary>
+    public float[]? FfAngles;
+    float[] A => OhWxToggle.Ff && FfAngles != null ? FfAngles : _angles;
     public OhWxKnob(string id, PointF c, float rs, float rk, float rt, float[] angles, int index, bool mode)
     {
         Id = id; _c = c; _rs = rs; _rk = rk; _rt = rt; _angles = angles; Index = index; _mode = mode; _ang = angles[index];
@@ -53,8 +56,8 @@ internal sealed class OhWxKnob : OhElement, IOhSetIndex, IOhAutoZones
     public override int ZoneSign(int index) => index == 0 ? -1 : 1;
     public override RectangleF DirtyBounds => RectangleF.Inflate(Bounds, _rs * 0.16f + 3, _rs * 0.16f + 3);
     public override int State => Index;
-    public override bool Animating => Math.Abs(_ang - _angles[Index]) > 0.05f;
-    public override void Tick(float dt) => _ang = Approach(_ang, _angles[Index], dt * 120f);   // a poc a poc: que es vegi girar l'estriat
+    public override bool Animating => Math.Abs(_ang - A[Index]) > 0.05f;
+    public override void Tick(float dt) => _ang = Approach(_ang, A[Index], dt * 120f);   // a poc a poc: que es vegi girar l'estriat
     public override void Tap(PointF p)
     {
         int ni = Math.Clamp(Index + (p.X < _c.X ? -1 : 1), 0, _angles.Length - 1);
@@ -79,10 +82,16 @@ internal sealed class OhWxToggle : OhElement, IOhSetIndex
         Id = id; _c = c; _rb = rb; _n = n; Index = index; _d = Dir;
         Bounds = RectangleF.FromLTRB(c.X - rb * 1.8f, c.Y - rb * 1.25f, c.X + rb * 1.8f, c.Y + rb * 1.25f);
     }
-    float Dir => Index * 2f / (_n - 1) - 1f;
+    /// <summary>Hi ha el FlightFactor carregat (A320OverheadControl.SetWxFf).</summary>
+    public static bool Ff;
+    /// <summary>(MULTISCAN, GCS, PWS) al FF no fan res: palanca quieta al mig, sense zona de toc ni ordres.</summary>
+    public bool FfFrozen;
+    bool Frozen => Ff && FfFrozen;
+    public override bool HitTest(PointF p) => !Frozen && base.HitTest(p);
+    float Dir => Frozen ? 0 : Index * 2f / (_n - 1) - 1f;
     public override IEnumerable<RectangleF> HitAreas
     {
-        get { var z = Bounds; yield return RectangleF.FromLTRB(z.Left, z.Top, _c.X, z.Bottom); yield return RectangleF.FromLTRB(_c.X, z.Top, z.Right, z.Bottom); }
+        get { if (Frozen) yield break; var z = Bounds; yield return RectangleF.FromLTRB(z.Left, z.Top, _c.X, z.Bottom); yield return RectangleF.FromLTRB(_c.X, z.Top, z.Right, z.Bottom); }
     }
     public override int ZoneSign(int index) => index == 0 ? -1 : 1;
     public override RectangleF DirtyBounds => RectangleF.Inflate(Bounds, _rb * 0.2f + 3, _rb * 0.6f + 3);
@@ -100,6 +109,7 @@ internal sealed class OhWxToggle : OhElement, IOhSetIndex
     }
     public override void Tap(PointF p)
     {
+        if (Frozen) return;
         if (Spring) { if (Index == 1) { Index = 0; Owner.RaiseCommand(Id, "POS:0"); } _spring = SpringTime; Changed(); return; }
         int ni = _n == 2 ? 1 - Index : Math.Clamp(Index + (p.X < _c.X ? -1 : 1), 0, _n - 1);
         if (ni == Index) return;

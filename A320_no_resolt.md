@@ -63,8 +63,8 @@ Tipus:
 | Roda del trim: 2°/volta a l'app, ~2,2°/volta a la VC | Avió | La roda de la VC del FF té un pas una mica diferent: les dues rodes no giren exactament igual; l'indicador sí que coincideix (12 de desembre). |
 | Llum FAIL de l'ATC | Avió | El FF la publica encesa (1) mentre a la VC es veu apagada: a l'app no està connectada (12 de desembre). |
 | AIDS PRINT, DFDR EVENT | Avió | El FF no hi té cap ordre: a l'app no fan res (12 de desembre). |
-| MULTISCAN, GCS, PWS del radar | Avió | No fan res al FF (12 de desembre). |
-| TILT del radar | Avió | El FF va de 1,5° en 1,5° (21 posicions) i l'app d'1° en 1° (31): cada toc de l'app mou un pas del FF i l'app mostra la posició més propera (12 de desembre). |
+| MULTISCAN, GCS, PWS del radar | Avió | No fan res al FF (12 de desembre). Amb el FF, l'app els deixa quiets al mig i no responen al toc. |
+| TILT del radar | Avió | El FF va de 1,5° en 1,5° (21 posicions) i l'app d'1° en 1° (31): cada toc de l'app mou un pas del FF i l'app mostra la posició més propera (12 de desembre). El pom de la VC gira igual a cada pas i la serigrafia no és regular: entre 0 i 15 no apunta al grau exacte; l'app el copia. |
 | GRAVITY GEAR EXTN | Avió | Al FF és un sol clic: en prémer la maneta, el FF fa sol l'animació (tomba la maneta i 3 voltes, ~5 s) i la manovella de l'app la segueix (12 de desembre). |
 | Codi de l'XPDR | Avió | Al FF (com a la VC) una xifra només entra si hi ha lloc: per posar un codi nou cal prémer CLR (esborra l'última xifra) fins a buidar-lo. Un codi a mitges el FF el torna a l'anterior al cap d'uns segons (12 de desembre). |
 | Xifra de dècimes del RUD TRIM | Avió | Si el trim queda just entre dues dècimes (p. ex. 3,75), el FF canvia la xifra sol (3,7 ↔ 3,8); l'app copia el que mostra el FF (12 de desembre). |

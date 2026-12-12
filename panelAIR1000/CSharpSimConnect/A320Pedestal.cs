@@ -567,12 +567,12 @@ namespace panelAIR1000
                 // radar nou (A320WxProposal.cs / A320WxParts.cs); els mateixos Id que l'antic
                 _silk.Add(new OhWxSilk());
                 Add(new OhWxKnob("PED_WX_GAIN", WxGainC, WxRs, 57 * WxL, 44 * WxL, WxGainA, 5, false));
-                Add(new OhWxKnob("PED_WX_TILT", WxTiltC, WxRs, 57 * WxL, 44 * WxL, WxTiltA, 15, false));
+                Add(new OhWxKnob("PED_WX_TILT", WxTiltC, WxRs, 57 * WxL, 44 * WxL, WxTiltA, 15, false) { FfAngles = WxTiltFfA });
                 Add(new OhWxKnob("PED_WX_MODE", WxModeC, WxRs, 52 * WxL, 40 * WxL, WxModeA, 2, true));
-                Add(new OhWxToggle("PED_WX_MULTISCAN", WxP(461, 102.5f), WxRb, 2, 1));   // 0 MAN, 1 AUTO
-                Add(new OhWxToggle("PED_WX_GCS", WxP(712, 101), WxRb, 2, 1) { Spring = true });   // 0 OFF, 1 AUTO; amb molla (torna a AUTO)
+                Add(new OhWxToggle("PED_WX_MULTISCAN", WxP(461, 102.5f), WxRb, 2, 1) { FfFrozen = true });   // 0 MAN, 1 AUTO
+                Add(new OhWxToggle("PED_WX_GCS", WxP(712, 101), WxRb, 2, 1) { Spring = true, FfFrozen = true });   // 0 OFF, 1 AUTO; amb molla (torna a AUTO)
                 Add(new OhWxToggle("PED_WX_SYS", WxP(366, 423.8f), WxRb, 3, 1));        // 0 SYS 1, 1 OFF, 2 SYS 2
-                Add(new OhWxToggle("PED_WX_PWS", WxP(823.8f, 420), WxRb, 2, 0));        // 0 OFF, 1 AUTO
+                Add(new OhWxToggle("PED_WX_PWS", WxP(823.8f, 420), WxRb, 2, 0) { FfFrozen = true });        // 0 OFF, 1 AUTO
                 _wxFxEls.AddRange(_els.Skip(wxE0)); _wxFxSilk.AddRange(_silk.Skip(wxS0));   // (el d'ara: el que SetWxV2 treu amb el v2)
             }
             else
@@ -620,16 +620,16 @@ namespace panelAIR1000
                 // panell nou (A320AtcProposal.cs / A320AtcParts.cs); els mateixos Id que l'antic
                 _silk.Add(new OhAtcSilk());
                 Add(new OhAtcLamp("PED_ATC_FAIL", AtcP(441, 39), 22.5f * AtcL));
-                Add(new OhAtcKnob("PED_ATC_MODE", AtcP(179, 92), 41 * AtcL, new float[] { -40, 0, 40 }, 1, false));      // STBY, AUTO, ON
-                Add(new OhAtcKnob("PED_ATC_SYS", AtcP(181, 219), 41 * AtcL, new float[] { -30, 30 }, 0, false));         // 1, 2
-                Add(new OhAtcKnob("PED_ATC_ALT_RPTG", AtcP(181, 348), 41 * AtcL, new float[] { -30, 30 }, 1, false));    // OFF, ON
+                Add(new OhAtcKnob("PED_ATC_MODE", AtcP(179, 92), 41 * AtcL, AtcModeA, 1, false));      // STBY, AUTO, ON
+                Add(new OhAtcKnob("PED_ATC_SYS", AtcP(181, 219), 41 * AtcL, AtcSysA, 0, false));         // 1, 2
+                Add(new OhAtcKnob("PED_ATC_ALT_RPTG", AtcP(181, 348), 41 * AtcL, AtcAltA, 1, false));    // OFF, ON
                 string[] ak = { "1", "2", "3", "4", "5", "6", "7", "0", "CLR" };
                 float[] akx = { 325, 443, 562 }, aky = { 126, 243, 360 };
                 for (int i = 0; i < 9; i++) { var p = AtcP(akx[i % 3], aky[i / 3]); Add(new OhRoundKey("PED_ATC_KEY_" + ak[i], p.X, p.Y, 40 * AtcL, ak[i])); }
                 Add(new OhAtcDisplay("PED_ATC_CODE", "2000"));
                 Add(new OhAtcIdent("PED_ATC_IDENT", AtcP(761, 230), 31 * AtcL));
-                Add(new OhAtcKnob("PED_TCAS_TRAFFIC", AtcP(731, 372), 33 * AtcL, new float[] { -60, -20, 20, 60 }, 2, true));   // THRT, ALL, ABV, BLW
-                Add(new OhAtcKnob("PED_TCAS_MODE", AtcP(957, 380), 33 * AtcL, new float[] { -40, 0, 40 }, 2, true));           // STBY, TA, TA/RA
+                Add(new OhAtcKnob("PED_TCAS_TRAFFIC", AtcP(731, 372), 33 * AtcL, TcasTrafA, 2, true));   // THRT, ALL, ABV, BLW
+                Add(new OhAtcKnob("PED_TCAS_MODE", AtcP(957, 380), 33 * AtcL, TcasModeA, 2, true));           // STBY, TA, TA/RA
                 _atcFxEls.AddRange(_els.Skip(atcE0)); _atcFxSilk.AddRange(_silk.Skip(atcS0));   // (el d'ara: el que SetAtcToliss treu amb el ToLiss)
             }
             else

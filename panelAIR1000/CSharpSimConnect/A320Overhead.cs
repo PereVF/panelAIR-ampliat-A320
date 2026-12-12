@@ -6452,6 +6452,14 @@ namespace panelAIR1000
         PageData? _atcPage;
         bool _atcTl, _pedAtcTl;
 
+        /// <summary>Radar amb el FlightFactor: TILT amb el gir del FF i MULTISCAN, GCS i PWS quiets al mig (allà no fan res).</summary>
+        public void SetWxFf(bool on)
+        {
+            OhWxToggle.Ff = on;   // (es crida cada segon: les peces que no són on toca, també les d'un panell acabat de crear, hi van)
+            foreach (var e in _wxFxEls) if (e.Animating && e.Owner != null && !_animating.Contains(e)) { _animating.Add(e); StartAnim(); }
+            _ov?.SetWxFf(on); _ped?.SetWxFf(on);
+        }
+
         /// <summary>Posa el panell XPDR / TCAS del ToLiss (true) o el d'ara (false), al pedestal i al panell principal.</summary>
         public void SetAtcToliss(bool on)
         {

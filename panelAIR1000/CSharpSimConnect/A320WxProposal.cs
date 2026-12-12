@@ -28,6 +28,10 @@ public sealed partial class A320OverheadControl
         float up = i0 >= 10 ? WxTiltUp[10] : WxTiltUp[i0] + f * (WxTiltUp[i0 + 1] - WxTiltUp[i0]);
         return t < 0 ? -180 - up : up;
     }).ToArray();
+    /// <summary>TILT del FF: el pom de la VC gira sempre igual a cada pas d'1,5° (model/controls/wr_tilt, lineal) encara que
+    /// la serigrafia no ho sigui; els 31 graus de l'app passats a aquest gir, amb els extrems a les marques de 15.</summary>
+    internal static readonly float[] WxTiltFfA = Enumerable.Range(-15, 31).Select(t =>
+        -90 + Math.Clamp((float)Math.Round(t / 1.5, MidpointRounding.AwayFromZero), -10, 10) * 12.06f).ToArray();
     internal static readonly float[] WxModeA = { -90, -54, 0, 53 };   // WX, WX+T, WX+T+HZD, MAP
     internal const float WxRs = 92.5f * WxL, WxRb = 31 * WxL;
 

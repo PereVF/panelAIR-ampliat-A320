@@ -14,6 +14,10 @@ public sealed partial class A320OverheadControl
     internal static PointF AtcP(float px, float py) => new((1662.5f + (px - 574f) * 0.458f) * PedK, (1806f + (py - 219.5f) * 0.53f) * PedK);   // (en vertical, una mica més separat: la planxa de l'app és més alta que la captura)
     const float AtcL = 0.458f * PedK;   // px de la captura → unitats lògiques
 
+    // angles dels rotatius: la punta de dins de cada ratlleta de la serigrafia (DrawAtcSilk) vista des del centre del pom
+    static readonly float[] AtcModeA = { -20, 0, 27.6f }, AtcSysA = { -17.5f, 25 }, AtcAltA = { -14.6f, 22.8f },
+        TcasTrafA = { -39, -14, 11.4f, 35.6f }, TcasModeA = { -22.5f, -2.6f, 19.6f };
+
     internal static void DrawAtcProposal(Graphics g)
     {
         const float k = PedK;
@@ -23,10 +27,10 @@ public sealed partial class A320OverheadControl
         AtcLamp(g, AtcP(441, 39), 22.5f * AtcL, false);   // (llum ATC FAIL de la captura, no el LED de l'app)
         // rotatius de barra (MODE a AUTO, SYS a 1, ALT RPTG a ON) i els del TCAS (ABV, TA/RA)
         AtcBarKnob(g, AtcP(179, 92), 41 * AtcL, 0);
-        AtcBarKnob(g, AtcP(181, 219), 41 * AtcL, -30);
-        AtcBarKnob(g, AtcP(181, 348), 41 * AtcL, 30);
-        AtcPointerKnob(g, AtcP(731, 372), 33 * AtcL, 20);
-        AtcPointerKnob(g, AtcP(957, 380), 33 * AtcL, 40);
+        AtcBarKnob(g, AtcP(181, 219), 41 * AtcL, AtcSysA[0]);
+        AtcBarKnob(g, AtcP(181, 348), 41 * AtcL, AtcAltA[1]);
+        AtcPointerKnob(g, AtcP(731, 372), 33 * AtcL, TcasTrafA[2]);
+        AtcPointerKnob(g, AtcP(957, 380), 33 * AtcL, TcasModeA[2]);
         // teclat: tecles rodones negres de l'app
         string[] keys = { "1", "2", "3", "4", "5", "6", "7", "0", "CLR" };
         float[] kx = { 325, 443, 562 }, ky = { 126, 243, 360 };
