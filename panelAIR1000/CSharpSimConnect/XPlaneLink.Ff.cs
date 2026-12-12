@@ -888,7 +888,8 @@ namespace SimConnect3
                     for (int i = 1; i <= 11; i++)
                     {
                         string n = FSt($"RMP{u}", $"Digit{k}{i}");
-                        if (i % 2 == 1) sb.Append(Cell(n)); else if (FDig(n) != 0) sb.Append('.');
+                        // (Pere 2026-12-12) rumb del VOR / ILS a la STBY/CRS: "C-245" = 11 "C", 12 "-"
+                        if (i % 2 == 1) sb.Append(FDig(n) switch { 11 => "C", 12 => "-", _ => Cell(n) }); else if (FDig(n) != 0) sb.Append('.');
                     }
                     Disp(id, sb.ToString().Trim());
                 }
