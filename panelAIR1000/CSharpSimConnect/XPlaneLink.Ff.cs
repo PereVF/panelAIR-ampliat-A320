@@ -236,6 +236,9 @@ namespace SimConnect3
                 [("MIP_ISIS_PLUS", "PUSH")] = "c:" + FPn + "InstInc_button", [("MIP_ISIS_MINUS", "PUSH")] = "c:" + FPn + "InstDec_button",
                 [("MIP_ISIS_RST", "PUSH")] = "c:" + FPn + "InstReset_button",
                 [("MIP_ISIS_BARO", "INC")] = "c:" + FPn + "InstBaro_switch+", [("MIP_ISIS_BARO", "DEC")] = "c:" + FPn + "InstBaro_switch-",
+                // (Pere 2026-12-12, provat) prémer el pom de l'ISIS: STD / QNH (SET / SELECT a BUGS, sense confirmar). El FF no en té cap ordre:
+                // InstBaroMode = 1 i, en deixar-lo anar, 0 (SendFf); commuta a cada premuda
+                [("MIP_ISIS_BARO", "PUSH")] = FPn + "InstBaroMode=1",
                 [("MIP_CLK_CHR", "PUSH")] = "c:" + FPn + "ClockChrono_button", [("MIP_CLK_RST", "PUSH")] = "c:" + FPn + "ClockReset_button",
                 [("MIP_CLK_DATE", "PUSH")] = "c:" + FPn + "ClockSet_button",
                 [("MIP_CLK_DATE", "DOWN")] = "c+:" + FPn + "ClockSet_button", [("MIP_CLK_DATE", "UP")] = "c-:" + FPn + "ClockSet_button",
@@ -1030,7 +1033,12 @@ namespace SimConnect3
             {
                 if (TrySendTl(FfById, id, cmd, false)) return;
                 if (SendRudTrimHold(id, cmd)) return;
-                if (FfActs.TryGetValue((id, cmd), out var act)) { TlRun(act); return; }
+                if (FfActs.TryGetValue((id, cmd), out var act))
+                {
+                    TlRun(act);
+                    if (id == "MIP_ISIS_BARO" && cmd == "PUSH") _ = Task.Delay(200).ContinueWith(_ => TlRun(FPn + "InstBaroMode=0"));   // (es deixa anar)
+                    return;
+                }
                 if (id == "PED_TRIM") { FfTrimCmd(cmd); return; }
                 // GRAVITY GEAR (vegeu FfGrav): estendre o tornar, i el FF fa les voltes
                 if (id == "PED_GRAVITY_GEAR")
