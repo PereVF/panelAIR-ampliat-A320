@@ -51,7 +51,7 @@ Tipus:
 
 | Què | Tipus | Detall |
 |---|---|---|
-| Tot | Pendent | Repàs en curs (des del 9 de desembre): main panel i mòdul inferior central de l'overhead, fets; la resta, pendent. |
+| Tot | Pendent | Repàs en curs (des del 9 de desembre): main panel i mòdul inferior central de l'overhead, fets; pedestal repassat sencer el 12 de desembre (tot va des de l'app, excepte el que surt en aquesta llista); la resta, pendent. |
 | publish.txt del FF | App | EVAC i RCDR només van de l'app a la VC amb les línies …/Target al publish.txt del FF. L'app les afegeix sola en connectar (arrel i data/) i avisa que cal reiniciar X-Plane (10 de desembre). Si la carpeta d'X-Plane és protegida (p.ex. Program Files), no podrà escriure-hi. |
 | Tecles NAV … BFO de l'RMP | Avió | Al VC del FF no fan res (cap llum; amb la tapa NAV oberta, la tecla del VC no va). Des de l'app el FF les accepta i s'enfonsen (Pere, 10 de desembre). |
 | DISCH d'AGENT 2 de l'ENG 2 encès a l'app | VC | Després d'estirar i tornar els FIRE, el FF publica aquest DISCH encès (0,95) i l'app l'encén; al VC es veu apagat (Pere, 10 de desembre). |
@@ -59,6 +59,15 @@ Tipus:
 | Llum OVRD de VENT EXTRACT | VC | El FF el publica encès (polsador fora) i l'app l'encén, com a l'avió real; la VC del FF no l'encén mai (Pere, 10 de desembre). |
 | CARGO SMOKE: SMOKE s'apaga més tard a l'app | Pendent | Amb un clic a TEST, la VC l'apaga abans que l'app. L'app segueix la intensitat del llum del FF (0 / 1, sense retard). Afegits State / Target / Scale d'aquests llums al publish.txt per comparar-los després del pròxim reinici d'X-Plane. |
 | Pantalles amb output.cfg | Avió | Surten negres a X-Plane 12 amb Vulkan: es fan servir les pop-out del FF. |
+| Velocitat del trim de profunditat | Avió | El FF va com a molt a ~2°/s (només es mou girant la roda de la VC). Si el dit gira més de pressa, el FF arriba més tard, però s'atura a l'objectiu sense passar-se'n. A prop de l'objectiu va més a poc a poc (la lectura del FF arriba cada ~140 ms) (12 de desembre). |
+| Roda del trim: 2°/volta a l'app, ~2,2°/volta a la VC | Avió | La roda de la VC del FF té un pas una mica diferent: les dues rodes no giren exactament igual; l'indicador sí que coincideix (12 de desembre). |
+| Llum FAIL de l'ATC | Avió | El FF la publica encesa (1) mentre a la VC es veu apagada: a l'app no està connectada (12 de desembre). |
+| AIDS PRINT, DFDR EVENT | Avió | El FF no hi té cap ordre: a l'app no fan res (12 de desembre). |
+| MULTISCAN, GCS, PWS del radar | Avió | No fan res al FF (12 de desembre). |
+| TILT del radar | Avió | El FF va de 1,5° en 1,5° (21 posicions) i l'app d'1° en 1° (31): cada toc de l'app mou un pas del FF i l'app mostra la posició més propera (12 de desembre). |
+| GRAVITY GEAR EXTN | Avió | Al FF és un sol clic: en prémer la maneta, el FF fa sol l'animació (tomba la maneta i 3 voltes, ~5 s) i la manovella de l'app la segueix (12 de desembre). |
+| Codi de l'XPDR | Avió | Al FF (com a la VC) una xifra només entra si hi ha lloc: per posar un codi nou cal prémer CLR (esborra l'última xifra) fins a buidar-lo. Un codi a mitges el FF el torna a l'anterior al cap d'uns segons (12 de desembre). |
+| Xifra de dècimes del RUD TRIM | Avió | Si el trim queda just entre dues dècimes (p. ex. 3,75), el FF canvia la xifra sol (3,7 ↔ 3,8); l'app copia el que mostra el FF (12 de desembre). |
 
 ## v2 (A320neo d'iniBuilds)
 

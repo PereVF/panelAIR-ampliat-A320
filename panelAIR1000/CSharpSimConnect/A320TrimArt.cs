@@ -426,8 +426,16 @@ internal sealed class OhTrimWheels : OhElement, IOhDraggable
     {
         _grab = HitTest(p);
         _y0 = p.Y; _w0 = WheelDeg;
+        _trim0 = _reachPending ? _reachTarget : Trim;
         if (_grab) Owner.RaiseCommand(Id, "BEGIN");
     }
+    /// <summary>
+    /// (FlightFactor, 2026-12-12) El simulador va més lent que el dit (el FF, ~1,7°/s): en deixar la roda, el trim encara es mou
+    /// uns segons cap a on l'ha deixat el dit. Mentrestant, aquest moviment és el de la mateixa roda i no l'ha de tornar a girar.
+    /// Només per al FF (Form1 ho activa), perquè als altres avions no canviï res.
+    /// </summary>
+    public static bool WaitSimReach;
+    float _trim0, _reachTarget; bool _reachPending; double _reachUntil;
     /// <summary>Graus de trim girats des que s'ha començat a arrossegar (1 volta = 2°); el simulador hi suma el seu punt de partida.</summary>
     float Delta => (WheelDeg - _w0) / WheelPerTrim;
     public void DragTo(PointF p)
@@ -454,6 +462,12 @@ internal sealed class OhTrimWheels : OhElement, IOhDraggable
         if (_bTrim != Trim) Changed();   // (el con s'havia quedat enrere per no alentir la roda)
         Send();
         _hold = OhThrottle.Now + 2.0;   // fins 2 s després, el que canvia el simulador ho ha demanat aquesta roda
+        if (WaitSimReach)
+        {
+            _reachTarget = Math.Clamp(_trim0 + Delta, TrimMin, TrimMax);
+            _reachPending = Math.Abs(_reachTarget - Trim) > 0.03f;
+            _reachUntil = OhThrottle.Now + 12.0;
+        }
     }
     /// <summary>Trim llegit del simulador. Retorna true si cal repintar.
     /// La roda segueix els canvis del simulador (roda de la cabina 3D, joystick...) girant el mateix que ha canviat el trim
@@ -463,7 +477,8 @@ internal sealed class OhTrimWheels : OhElement, IOhDraggable
     {
         bool ch = Math.Abs(deg - Trim) > 0.005f;
         Trim = deg;
-        if (!_grab && OhThrottle.Now >= _hold && !float.IsNaN(_simRef))
+        if (_reachPending && (!WaitSimReach || OhThrottle.Now >= _reachUntil || Math.Abs(deg - _reachTarget) <= 0.03f)) _reachPending = false;
+        if (!_grab && OhThrottle.Now >= _hold && !_reachPending && !float.IsNaN(_simRef))
         {
             float dw = (deg - _simRef) * WheelPerTrim;
             if (Math.Abs(dw) > 0.2f) { WheelDeg += dw; ch = true; _simRef = deg; }

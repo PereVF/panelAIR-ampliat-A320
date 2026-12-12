@@ -1129,8 +1129,24 @@ namespace SimConnect3
             // RMP abans que res (el bloc general de "POS:n" acaba sempre amb return i l'interruptor ON/OFF no hi arribava)
             if ((id.StartsWith("PED_RMP") || id.StartsWith("RMP_")) && SendRmp(id, cmd)) return;
             if (SendAcp(id, cmd)) return;
-            // RUD TRIM: mentre és a L / R es manté l'ordre activa (com el pom de la VC, que la segueix); al mig, es deixa anar,
-            // però com a mínim RudTapMs després de prémer (un toc = 0,1°)
+            if (SendRudTrimHold(id, cmd)) return;
+            // GCS del radar (palanca amb molla): mentre l'app la té a OFF (POS:0) es manté AirbusFBW/WX_GCS_HoldToOff; en tornar a
+            // AUTO (POS:1) es deixa anar
+            if (id == "PED_WX_GCS" && cmd.StartsWith("POS:"))
+            {
+                if (_cmdIds.TryGetValue(GcsCmd, out var gcsid))
+                    _ = SendAsync(new { req_id = NextReq(), type = "command_set_is_active", @params = new { commands = new[] { new { id = gcsid, is_active = cmd == "POS:0" } } } });
+                return;
+            }
+            SendCommandRest(id, cmd);
+        }
+
+        /// <summary>
+        /// RUD TRIM (ToLiss i FF, ordres genèriques d'X-Plane): mentre el pom és a L / R es manté l'ordre activa (com el pom de la
+        /// VC, que la segueix); al mig, es deixa anar, però com a mínim RudTapMs després de prémer (un toc = 0,1°).
+        /// </summary>
+        bool SendRudTrimHold(string id, string cmd)
+        {
             if (id == "PED_RUD_TRIM" && cmd.StartsWith("POS:"))
             {
                 string? want = cmd == "POS:0" ? CommandMap[(id, "#L")] : cmd == "POS:2" ? CommandMap[(id, "#R")] : null;
@@ -1158,22 +1174,20 @@ namespace SimConnect3
                             if (_cmdIds.TryGetValue(held, out var hid))
                                 _ = SendAsync(new { req_id = NextReq(), type = "command_set_is_active", @params = new { commands = new[] { new { id = hid, is_active = false } } } });
                         }));
-                        return;
+                        return true;
                     }
                     Off(_rudHold);
                 }
                 _rudHold = want;
                 if (cmds.Count > 0) _ = SendAsync(new { req_id = NextReq(), type = "command_set_is_active", @params = new { commands = cmds } });
-                return;
+                return true;
             }
-            // GCS del radar (palanca amb molla): mentre l'app la té a OFF (POS:0) es manté AirbusFBW/WX_GCS_HoldToOff; en tornar a
-            // AUTO (POS:1) es deixa anar
-            if (id == "PED_WX_GCS" && cmd.StartsWith("POS:"))
-            {
-                if (_cmdIds.TryGetValue(GcsCmd, out var gcsid))
-                    _ = SendAsync(new { req_id = NextReq(), type = "command_set_is_active", @params = new { commands = new[] { new { id = gcsid, is_active = cmd == "POS:0" } } } });
-                return;
-            }
+            return false;
+        }
+
+        /// <summary>Resta d'ordres del ToLiss (vegeu SendCommand).</summary>
+        void SendCommandRest(string id, string cmd)
+        {
             // GRAVITY GEAR: la maneta a 3 voltes (1060°) o a 0
             if (id == "PED_GRAVITY_GEAR" && (cmd == "DOWN" || cmd == "UP"))
             {

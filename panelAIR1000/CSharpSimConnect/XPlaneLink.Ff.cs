@@ -242,8 +242,12 @@ namespace SimConnect3
                 [("PED_ATC_IDENT", "PUSH")] = "c:" + FPd + "ATC_Ident_button",
                 [("PED_ATC_KEY_0", "PUSH")] = "c:" + FPd + "ATC_Num8_button", [("PED_ATC_KEY_CLR", "PUSH")] = "c:" + FPd + "ATC_Num9_button",
                 [("PED_RUD_TRIM_RESET", "PUSH")] = "c:" + FPd + "RudderTrimmReset_button",
-                [("PED_RUD_TRIM", "POS:0")] = FPd + "RudderTrimm=-1", [("PED_RUD_TRIM", "POS:1")] = FPd + "RudderTrimm=0", [("PED_RUD_TRIM", "POS:2")] = FPd + "RudderTrimm=1",
+                // (Pere 2026-12-12, provat) escriure a320/Pedestal/RudderTrimm no fa res (torna a 0): el pom es fa amb les ordres
+                // genèriques d'X-Plane mantingudes (com el ToLiss, SendRudTrimHold), ~1°/s; aquí només perquè se'n busquin els ids
+                [("PED_RUD_TRIM", "#L")] = "c:sim/flight_controls/rudder_trim_left", [("PED_RUD_TRIM", "#R")] = "c:sim/flight_controls/rudder_trim_right",
                 [("PED_ECP_EMERCANC_GUARD", "OPEN")] = FPd + "ECAM_CancProt=1", [("PED_ECP_EMERCANC_GUARD", "CLOSE")] = FPd + "ECAM_CancProt=0",
+                // (2026-12-12) VIDEO de la porta: polsador del FF
+                [("PED_COCKPIT_DOOR_VIDEO", "PUSH")] = "c:" + FPd + "ECAMCameraSelect_button",
             };
             // rotatius del FCU: girar (switch+ / −), prémer / estirar (…Mode_switch_push / pull)
             foreach (var (app, ff) in new[] { ("SPD", "Speed"), ("HDG", "Lateral"), ("ALT", "Altitude"), ("VS", "Vertical") })
@@ -376,6 +380,12 @@ namespace SimConnect3
             ("PED_ATC_ALT_RPTG", FPd + "ATC_Alt", new double[] { 0, 1 }),
             ("PED_TCAS_TRAFFIC", FPd + "TCAS_Show", new double[] { 0, 1, 2, 3 }), ("PED_TCAS_MODE", FPd + "TCAS_Traffic", new double[] { 0, 1, 2 }),
             ("PED_ECP_EMERCANC_GUARD", FPd + "ECAM_CancProt", new double[] { 0, 1 }),
+            // (2026-12-12, comprovat a la VC) porta: −1 UNLOCK, 0 NORM, 1 LOCK (l'app: 0 UNLOCK, 1 NORM, 2 LOCK)
+            ("PED_COCKPIT_DOOR_SW", FPd + "CockpitDoorSwitch", new double[] { -1, 0, 1 }),
+            // (2026-12-12, comprovat a la VC) radar: MODE 0 WX … 3 MAP; SYS 0 = 1, 1 OFF, 2 = 2; GAIN 0 MIN … 5 CAL … 9 MAX
+            // (les mateixes posicions que l'app). TILT va a part (FfTilt). MULTISCAN, GCS i PWS no fan res al FF.
+            ("PED_WX_MODE", FPd + "WR_WX", new double[] { 0, 1, 2, 3 }), ("PED_WX_SYS", FPd + "WR_POWER", new double[] { 0, 1, 2 }),
+            ("PED_WX_GAIN", FPd + "WR_GAIN", new double[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 }),
             // rotatius de lluminositat (0 … 27), posicions de l'app 0 … 8
             ("PED_FLOOD_LT_MAIN", FPd + "LightFlood1", Lin(9, 0, 27)), ("PED_INTEG_LT_MAIN", FPd + "LightInteg", Lin(9, 0, 27)),
             ("PED_FLOOD_LT_PED", FPd + "LightFlood2", Lin(9, 0, 27)),
@@ -405,6 +415,34 @@ namespace SimConnect3
             if (p < -0.004) return Math.Min(-FfVirtDead, Math.Max(p, -1));
             return 0;
         }
+        // (2026-12-12, mesurat amb el FF a terra) TRIM DE PROFUNDITAT
+        // · Indicador de la VC: model/controls/pitch_scale (0 … 1, l'escala que gira: 13,5 UP a 0, 4 DN a 35/36) →
+        //   graus = 13,5 − 18 · pitch_scale (+ UP). Comprovat amb la VC (0 i ~1,7 UP). Els TrimmDigit1…5 NO són el trim de
+        //   profunditat: són la pantalla del RUD TRIM.
+        // · Roda de la VC: el ratolí escriu a320/trimComm (manipulador drag_axis). El FF fa un pas cada cop que el valor canvia,
+        //   cap amunt = DN, sigui quina sigui la mida del canvi; el pas creix si els canvis arriben seguits (acceleració):
+        //   un canvi aïllat = 0,0068°, un per fotograma (~25 ms) ≈ 0,042° (1,7°/s, el mateix sostre que pitch_trim_up/down).
+        //   Escriure elevator_trim no fa res. Si l'app es penja no queda res "premut" (a diferència d'una ordre mantinguda).
+        const string FfPitchScale = "model/controls/pitch_scale", FfTrimComm = "a320/trimComm";
+        static double FfThs(double ps) => 13.5 - 18.0 * ps;
+        /// <summary>(2026-12-12, comprovat a la VC) TILT del radar del FF: a320/Pedestal/WR_TILT 0 … 20, 10 = 0°, 20 = 15 UP
+        /// (passos d'1,5°); l'app en té 31 d'1° (0 = 15 DN, 15 = 0, 30 = 15 UP).</summary>
+        const string FfTilt = FPd + "WR_TILT";
+        static int FfTiltIx(double v) => Math.Clamp((int)Math.Round((v - 10) * 1.5, MidpointRounding.AwayFromZero) + 15, 0, 30);
+        double? _ffTrimTarget; long _ffTrimTicks; double _ffTrimBase = double.NaN; int _ffTrimRun;
+        /// <summary>
+        /// (2026-12-12, provat a terra) GRAVITY GEAR del FF: a320/Pedestal/GearsGravity només val 0 o 1 (1 = estès); el FF fa sol
+        /// l'animació (maneta fora i 3 voltes en ~5 s, model/controls/gears_gravity 0 … 1; la maneta es tomba entre 0 i 0,0168).
+        /// Un clic a la VC ho fa tot: l'app també (treure la manovella o girar-la endavant = 1; guardar-la o girar enrere = 0) i
+        /// la manovella de l'app segueix la del FF.
+        /// </summary>
+        const string FfGrav = FPd + "GearsGravity", FfGravAnim = "model/controls/gears_gravity";
+        static readonly double[] FfGravK = { 0, 0.016841145, 0.036868453, 0.063723251, 0.096722789, 0.13518432, 0.1784251, 0.2257624, 0.27651346,
+            0.32999551, 0.38552582, 0.44242164, 0.50000018, 0.55757874, 0.61447453, 0.67000479, 0.72348678, 0.77423781, 0.82157505, 0.86481577,
+            0.90327728, 0.93627679, 0.96313155, 0.98315883, 0.99567592, 1 };
+        static readonly double[] FfGravDeg = { 0, 0, 45, 90, 135, 180, 225, 270, 315, 360, 405, 450, 495, 540, 585, 630, 675, 720, 765, 810, 855, 900,
+            945, 990, 1035, 1080 };
+
         static readonly string[] FfReadsExtra =
         {
             FcuP + "Speed", FcuP + "SpeedIsMach", FcuP + "Lateral", FcuP + "Mode", FcuP + "Altitude", FcuP + "BaroL", FcuP + "BaroTypeL", FcuP + "BaroModeL",
@@ -412,6 +450,8 @@ namespace SimConnect3
             "sim/cockpit2/controls/gear_handle_down", "sim/cockpit2/controls/flap_handle_request_ratio", "sim/cockpit2/controls/speedbrake_ratio",
             "sim/cockpit2/controls/rudder_trim", "sim/cockpit2/engine/actuators/throttle_ratio", FfVirtThr,
             "model/controls/brake_accum", "model/controls/brake_apply1", "model/controls/brake_apply2",
+            // trim de profunditat (indicador i roda de la VC) i TILT del radar (vegeu FfTiltIx)
+            FfPitchScale, FfTrimComm, FfTilt, FfGrav, FfGravAnim,
             // DDRMI (vegeu PublishFfMisc)
             "model/controls/nav_heading", "model/controls/nav_course1", "model/controls/nav_course2",
             "model/controls/nav_fault1", "model/controls/nav_fault2", "model/controls/nav_fault_heading",
@@ -464,7 +504,7 @@ namespace SimConnect3
             FfOvhd.SelectMany(TlAllActions).Concat(FfActs.Values.SelectMany(TlActions));
         static IEnumerable<string> FfWrites() =>
             FfAllActions().Where(a => !TlIsCmd(a)).Select(a => TlBase(a[..a.IndexOf('=')]))
-                .Concat(FfPos.Select(p => p.dr)).Concat(new[] { "sim/cockpit2/controls/flap_handle_request_ratio", "sim/cockpit2/controls/speedbrake_ratio", "sim/cockpit2/engine/actuators/throttle_ratio" })
+                .Concat(FfPos.Select(p => p.dr)).Concat(new[] { "sim/cockpit2/controls/flap_handle_request_ratio", "sim/cockpit2/controls/speedbrake_ratio", "sim/cockpit2/engine/actuators/throttle_ratio", FfTrimComm, FfTilt })
                 .Concat(Enumerable.Range(1, 3).SelectMany(u => Enumerable.Range(1, 15).Select(i => $"a320/ACP{u}/RecvVolume{i}"))).Distinct();
         static IEnumerable<string> FfCommands() =>
             FfAllActions().Where(TlIsCmd).Select(a => a[(a.IndexOf(':') + 1)..])
@@ -863,13 +903,32 @@ namespace SimConnect3
                 for (int i = 1; i <= 5; i++) { string n = FSt("Overhead", $"ElecBat{b}_Digit{i}"); int c = FDig(n); if (c is >= 1 and <= 10) sb.Append((char)('0' + c - 1)); else if (c == 11) sb.Append('.'); }
                 Disp(b == 1 ? "ELEC_BAT1_V" : "ELEC_BAT2_V", sb.ToString());
             }
-            // trim de profunditat (pantalla del pedestal: 11 UP / 12 DN, xifres a les cel·les 2, 3 i 5)
+            // trim de profunditat: l'indicador de la VC (vegeu FfPitchScale)
+            if (_values.TryGetValue(FfPitchScale, out var pscale))
+            {
+                float tr = (float)Math.Round(FfThs(pscale), 3);
+                if (_lastTrim != tr) { _lastTrim = tr; Post(() => TrimChanged?.Invoke(tr)); }
+            }
+            // (2026-12-12, comprovat a la VC: "L 1.1" = 11 0 2 13 2) pantalla del RUD TRIM: TrimmDigit1 = 11 L / 12 R, 2 desenes,
+            // 3 unitats, 4 punt, 5 dècimes (1 … 10 = 0 … 9, 0 = buida)
             if (_values.ContainsKey(FSt("Pedestal", "TrimmDigit1")))
             {
                 string Tn(int i) => FSt("Pedestal", $"TrimmDigit{i}");
-                double tv = Math.Max(0, FNum(Tn(2))) * 10 + Math.Max(0, FNum(Tn(3))) + Math.Max(0, FNum(Tn(5))) / 10.0;
-                float tr = (float)Math.Round(FDig(Tn(1)) == 12 ? -tv : tv, 3);
-                if (_lastTrim != tr) { _lastTrim = tr; Post(() => TrimChanged?.Invoke(tr)); }
+                bool any = Enumerable.Range(1, 5).Any(i => FDig(Tn(i)) != 0);
+                int side = FDig(Tn(1)), tens = FNum(Tn(2)), units = FNum(Tn(3)), tenths = FNum(Tn(5));
+                string rt = !any ? "" : (side == 11 ? "L" : side == 12 ? "R" : " ") + (tens > 0 ? (char)('0' + tens) : ' ')
+                    + (units >= 0 ? (char)('0' + units) : ' ') + (FDig(Tn(4)) != 0 ? "." : "") + (tenths >= 0 ? (char)('0' + tenths) : ' ');
+                Disp("PED_RUD_TRIM_DISP", rt);
+            }
+            if (_values.TryGetValue(FfTilt, out var tiltv)) PubPos("PED_WX_TILT", FfTiltIx(tiltv));
+            // GRAVITY GEAR: manovella (fora / guardada i voltes) de l'animació del FF
+            if (_values.TryGetValue(FfGravAnim, out var ga))
+            {
+                ga = Math.Clamp(ga, 0, 1);
+                bool dep = ga >= FfGravK[1] * 0.5;
+                double turns = MapLin(ga, FfGravK, FfGravDeg) / 360.0;
+                PubPos("PED_GRAVITY_CRANK", (dep ? 1000 : 0) + (int)Math.Round(turns * 100));
+                PubPos("PED_GRAVITY_GEAR", ga >= 0.999 ? 1 : 0);
             }
             // ACP: rotatius (Recv 0 = estirat, s'escolta), volum 0 … 27; ordre Recv1 … 15: VHF1, VHF2, VHF3, HF1, HF2, INT, CAB,
             // PA, VOR1, VOR2, MKR, ILS, MLS, ADF1, ADF2
@@ -924,12 +983,7 @@ namespace SimConnect3
                 var thr = ((float)Math.Round(MapLin(Math.Clamp(t0, 0, 1), FfThrSim, FfThrApp), 3), (float)Math.Round(MapLin(Math.Clamp(t1, 0, 1), FfThrSim, FfThrApp), 3));
                 if (_lastThr != thr) { _lastThr = thr; Post(() => ThrottleChanged?.Invoke(thr.Item1, thr.Item2)); }
             }
-            if (_values.TryGetValue("sim/cockpit2/controls/rudder_trim", out var rv2))
-            {
-                double deg = rv2 * 30, a = Math.Round(Math.Abs(deg), 1);
-                string rt = (a < 0.05 ? " " : deg < 0 ? "L" : "R") + (a >= 10 ? "" : " ") + a.ToString("0.0", CultureInfo.InvariantCulture);
-                Disp("PED_RUD_TRIM_DISP", rt);
-            }
+            // (la pantalla del RUD TRIM surt dels TrimmDigit: el rudder_trim d'X-Plane es queda a 0 amb el FF)
         }
         static readonly string[] FfAcpKnobs = { "VHF1", "VHF2", "VHF3", "HF1", "HF2", "INT", "CAB", "PA", "VOR1", "VOR2", "MKR", "ILS", "X5", "ADF1", "ADF2" };
 
@@ -975,7 +1029,36 @@ namespace SimConnect3
             try
             {
                 if (TrySendTl(FfById, id, cmd, false)) return;
+                if (SendRudTrimHold(id, cmd)) return;
                 if (FfActs.TryGetValue((id, cmd), out var act)) { TlRun(act); return; }
+                if (id == "PED_TRIM") { FfTrimCmd(cmd); return; }
+                // GRAVITY GEAR (vegeu FfGrav): estendre o tornar, i el FF fa les voltes
+                if (id == "PED_GRAVITY_GEAR")
+                {
+                    double ga; lock (_values) ga = _values.TryGetValue(FfGravAnim, out var g0) ? g0 : 0;
+                    double now = MapLin(Math.Clamp(ga, 0, 1), FfGravK, FfGravDeg) / 360.0;
+                    int? v = cmd switch
+                    {
+                        "DOWN" or "HANDLE:1" => 1,
+                        "UP" or "HANDLE:0" => 0,
+                        _ when cmd.StartsWith("TURNS:") && double.TryParse(cmd.AsSpan(6), NumberStyles.Float, CultureInfo.InvariantCulture, out var tn)
+                            => tn >= 2.999 || tn > now + 0.01 ? 1 : 0,
+                        _ => null,
+                    };
+                    if (v is int gv) TlRun($"{FfGrav}={gv}");
+                    return;
+                }
+                // TILT: la posició de l'FF més propera; si és la que ja hi ha però l'app s'ha mogut, un pas d'1,5° cap allà
+                if (id == "PED_WX_TILT" && cmd.StartsWith("POS:") && int.TryParse(cmd.AsSpan(4), out int tp))
+                {
+                    tp = Math.Clamp(tp, 0, 30);
+                    double cur; lock (_values) cur = _values.TryGetValue(FfTilt, out var cv) ? Math.Round(cv) : 10;
+                    double v = Math.Clamp(Math.Round((tp - 15) / 1.5, MidpointRounding.AwayFromZero) + 10, 0, 20);
+                    int ci = FfTiltIx(cur);
+                    if (v == cur && tp != ci) v = Math.Clamp(cur + Math.Sign(tp - ci), 0, 20);
+                    TlRun($"{FfTilt}={v.ToString(CultureInfo.InvariantCulture)}");
+                    return;
+                }
                 // selectors
                 if ((cmd.StartsWith("POS:") || cmd.StartsWith("HOLD:")) && int.TryParse(cmd.AsSpan(cmd.IndexOf(':') + 1), out int pos))
                 {
@@ -1026,6 +1109,83 @@ namespace SimConnect3
                 }
             }
             catch (Exception ex) { TolErr("FF " + id, ex); }
+        }
+
+        /// <summary>
+        /// Rodes del trim de l'app (BEGIN, DELTA:x = graus girats des de BEGIN, 1 volta = 2°) → objectiu del trim del FF, que
+        /// FfTrimLoopAsync hi porta movent la roda de la VC (a320/trimComm). El FF va com a molt a ~1,7°/s: si el dit va més de
+        /// pressa, el FF arriba més tard, però s'atura a l'objectiu (no s'hi passa).
+        /// </summary>
+        void FfTrimCmd(string cmd)
+        {
+            long now = Environment.TickCount64;
+            double cur; lock (_values) cur = _values.TryGetValue(FfPitchScale, out var ps) ? FfThs(ps) : double.NaN;
+            lock (_ffTrimLock)
+            {
+                if (cmd == "BEGIN")
+                {
+                    // (si el FF encara va cap a l'objectiu d'abans, es continua des d'aquest i no des d'on és ara)
+                    _ffTrimBase = _ffTrimTarget is double tt && (_ffTrimRun != 0 || now - _ffTrimTicks < 1000) ? tt : cur;
+                    return;
+                }
+                if (!cmd.StartsWith("DELTA:") || !double.TryParse(cmd.AsSpan(6), NumberStyles.Float, CultureInfo.InvariantCulture, out double d)) return;
+                if (double.IsNaN(_ffTrimBase)) _ffTrimBase = cur;
+                if (double.IsNaN(_ffTrimBase)) return;
+                _ffTrimTarget = Math.Clamp(_ffTrimBase + d, -4.0, 13.5);
+                _ffTrimTicks = now;
+            }
+            if (Interlocked.Exchange(ref _ffTrimRun, 1) == 0) _ = Task.Run(FfTrimLoopAsync);
+        }
+        readonly object _ffTrimLock = new();
+
+        async Task FfTrimLoopAsync()
+        {
+            try
+            {
+                double comm; lock (_values) comm = _values.TryGetValue(FfTrimComm, out var c0) ? Math.Round(c0) : 0;
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                long last = -1000; int lastDir = 0; double lastTg = double.NaN, stallV = double.NaN; long stallT = 0;
+                while (_ws != null && IsFf)
+                {
+                    await Task.Delay(4);
+                    double tg; long ticks;
+                    lock (_ffTrimLock) { if (_ffTrimTarget is not double t) break; tg = t; ticks = _ffTrimTicks; }
+                    double cur; lock (_values) { if (!_values.TryGetValue(FfPitchScale, out var ps)) break; cur = FfThs(ps); }
+                    long now = Environment.TickCount64;
+                    // (sense pressió hidràulica o al topall el FF no s'hi mou: si fa 2 s que no es mou, es deixa córrer)
+                    if (Math.Abs(cur - stallV) > 0.002 || lastDir == 0) { stallV = cur; stallT = now; }
+                    else if (now - stallT > 2000 && now - ticks > 2000) break;
+                    if (now - ticks > 30000) break;
+                    double err = tg - cur, ae = Math.Abs(err);
+                    int dir = err > 0 ? 1 : -1;   // 1 = UP
+                    // La lectura del FF arriba cada ~140 ms i amb ~60 ms de retard: el que es llegeix és d'uns 0,2 s enrere.
+                    // Arribat; i si s'ha passat (per aquest retard) no es torna enrere, tret que el dit hagi girat cap allà
+                    // (objectiu mogut en aquest sentit des de l'últim pas) o que s'hagi passat molt (que no vagi endavant i enrere).
+                    bool back = lastDir != 0 && dir != lastDir && !((tg - lastTg) * dir > 0.005) && ae < 0.15;
+                    if (ae < 0.015 || back)
+                    {
+                        if (now - ticks > 1500) break;   // (el dit ja no envia res)
+                        continue;
+                    }
+                    // Lluny: un canvi per toc (~1,7°/s); a prop, més espaiats (passos més petits i més lents): amb el retard
+                    // de la lectura, el que es recorre de més és ~0,3° a tota marxa, ~0,1° a 0,55°/s i ~0,02° al final.
+                    // (Task.Delay va a tocs de ~15,6 ms: 10 → cada toc, 28 → cada 2 ~0,55°/s, 44 → cada 3 ~0,18°/s, 60 → cada 4 ~0,11°/s)
+                    int gap = ae > 0.45 ? 10 : ae > 0.15 ? 28 : ae > 0.05 ? 44 : 60;
+                    if (sw.ElapsedMilliseconds - last < gap) continue;
+                    last = sw.ElapsedMilliseconds; lastDir = dir; lastTg = tg;
+                    comm -= dir;   // (trimComm cap amunt = DN)
+                    if (!_drIds.TryGetValue(FfTrimComm, out var tid)) break;
+                    await SendAsync(new { req_id = NextReq(), type = "dataref_set_values", @params = new { datarefs = new[] { new { id = tid, value = comm } } } });
+                }
+            }
+            catch (Exception ex) { TolErr("FF_TRIM", ex); }
+            finally
+            {
+                _ffTrimRun = 0;
+                // (un DELTA arribat just mentre s'acabava)
+                long tk; lock (_ffTrimLock) tk = _ffTrimTicks;
+                if (Environment.TickCount64 - tk < 300 && Interlocked.Exchange(ref _ffTrimRun, 1) == 0) _ = Task.Run(FfTrimLoopAsync);
+            }
         }
 
         bool SendFfAcp(string id, string cmd)

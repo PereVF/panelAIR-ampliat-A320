@@ -6609,6 +6609,8 @@ namespace SimConnect3
         /// <summary>(Pere 2026-12-11) DDRMI del panell principal: només amb el FlightFactor A320 carregat i l'opció activada.</summary>
         private void UpdateDdrmiVisible()
         {
+            // (FF, 2026-12-12) el trim del FF va més lent que el dit: la roda de l'app espera que hi arribi (OhTrimWheels)
+            panelAIR1000.OhTrimWheels.WaitSimReach = _xp != null && _xp.A320Loaded && _xp.IsFf;
             if (_a320Overhead == null) return;
             _a320Overhead.DdrmiVisible = AppSettings.Instance.A320FfDdrmi && _xp != null && _xp.A320Loaded && _xp.IsFf;
         }
