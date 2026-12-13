@@ -5442,6 +5442,9 @@ namespace SimConnect3
             // la tecla LOAD de l'RMP només la té el FBW
             // tapa de l'EMER CANC: només el ToLiss en té
             _xp.A320Changed += on => _a320Overhead?.SetKeyHidden("PED_ECP_EMERCANC_GUARD", !on);
+            // (Pere 2026-12-13) en passar de l'A320neo v2 a X-Plane sense reiniciar l'app: res del v2 s'hi queda (l'ISIS pintada
+            // tapava l'STBY i no en demanava el pop-out)
+            _xp.A320Changed += on => { if (on && _a320Overhead != null) { _a320Overhead.SetIsisV2(null); _a320Overhead.SetWxV2(false); _a320Overhead.ClearAcpLitSim(); } };
             // rotatius de volum de l'ACP: al ToLiss van de 47 a 32 minuts (FBW / Fenix: de 37 a 22)
             // (FlightFactor: ACP i XPDR / TCAS com el FBW / Fenix; només el ToLiss té els seus)
             _xp.A320Changed += on => { bool tl = on && !_xp.IsFf; if (tl) _a320Overhead?.SetAcpKnobRange(-78f, 192f); else _a320Overhead?.SetAcpKnobRange(-135f, 135f); panelAIR1000.OhAcpIntRad.TwoPos = tl; panelAIR1000.OhAcpKey.InopVoiceResetPa = tl; _a320Overhead?.SetAtcToliss(tl); };
@@ -6333,6 +6336,8 @@ namespace SimConnect3
         private void PlaceMsfsScreens()
         {
             if (!IsA320Ini() && _a320Overhead != null) _a320Overhead.PedMcduPopoutMask = 0;   // (forat de la MCDU: només el v2)
+            // (la imatge de les MCDU del v2 no s'ha de quedar a les d'un altre avió: sense finestra, StartIniMcduCapture la treu)
+            if (!IsA320Ini() || (_xp != null && _xp.A320Loaded)) _iniMcduWin[0] = _iniMcduWin[1] = IntPtr.Zero;
             bool active = simconnect != null && IsA320Msfs() && _a320Active && (_xp == null || !_xp.A320Loaded)
                           && _a320Overhead != null && _a320Overhead.Visible;
             if (!active) { _msfsSince = DateTime.MinValue; _fbwSettle.Title = null; return; }
