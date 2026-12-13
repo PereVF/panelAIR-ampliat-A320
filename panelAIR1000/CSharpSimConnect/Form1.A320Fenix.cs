@@ -705,10 +705,10 @@ namespace SimConnect3
         }
         internal static string XpdrText(double bco) => ((int)Math.Round(bco) & 0xFFFF).ToString("X4");
 
-        private void FenixMomentary(string lv)
+        private void FenixMomentary(string lv, int ms = 150)
         {
             SendGenericRpn(Inc(lv));
-            Task.Delay(150).ContinueWith(_ => { try { BeginInvoke(new Action(() => SendGenericRpn(Even(lv)))); } catch { } });
+            Task.Delay(ms).ContinueWith(_ => { try { BeginInvoke(new Action(() => SendGenericRpn(Even(lv)))); } catch { } });
         }
 
         /// <summary>(Pere 2026-12-13) voltes de la manovella del GRAVITY GEAR (0 … 3). MSFS 2020: voltes a …_EXTEND_ROTATION i
@@ -755,7 +755,7 @@ namespace SimConnect3
             if (TrySendFenixRmp(id, cmd)) return true;
             if (TrySendFenixAcp(id, cmd)) return true;
             // ATC: tecles del codi i IDENT (polsadors momentanis del Fenix)
-            if (cmd == "PUSH" && id.StartsWith("PED_ATC_KEY_")) { FenixMomentary("S_PED_ATC_" + id[12..]); return true; }
+            if (cmd == "PUSH" && id.StartsWith("PED_ATC_KEY_")) { FenixMomentary("S_PED_ATC_" + id[12..], 70); return true; }   // (toc curt: dos CLR seguits no es trepitgen)
             if (cmd == "PUSH" && id == "PED_ATC_IDENT") { FenixMomentary("S_XPDR_IDENT"); return true; }
             if (cmd == "PUSH" && id == "PED_AIDS_PRINT") { FenixMomentary("S_PED_AIDS_PRINT"); return true; }
             if (cmd == "PUSH" && id == "PED_DFDR_EVENT") { FenixMomentary("S_PED_DFDR_EVENT"); return true; }
