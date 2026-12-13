@@ -177,6 +177,7 @@ namespace SimConnect3
         [StructLayout(LayoutKind.Sequential, Pack = 1)]
         struct FenixOvhdStruct { [MarshalAs(UnmanagedType.ByValArray, SizeConst = FenixOvhdReads)] public double[] v; }
         private double[]? _fxOvhd;
+        private int _fxDoorVideo24Ix = -1;
         private readonly Dictionary<string, double> _fxOvhdLog = new();
 
         private void RegisterFenixOvhd()
@@ -196,6 +197,8 @@ namespace SimConnect3
             }
             // voltatge de les bateries (volts; trobat provant noms al Fenix, 2026-12-05)
             names.Add(("N_ELEC_VOLT_BAT_1", 0.05f)); names.Add(("N_ELEC_VOLT_BAT_2", 0.05f));
+            // (Pere 2026-12-13) l'OFF del COCKPIT DOOR VIDEO té un altre nom al Fenix de MSFS 2024: es llegeixen tots dos
+            _fxDoorVideo24Ix = names.Count; names.Add(("I_OH_COCKPIT_DOOR_VIDEO", 0.05f));
             if (names.Count > FenixOvhdReads)
             {
                 try { System.IO.File.AppendAllText("panelAIR_App_crash.txt", $"\r\n[FENIX OVHD] massa L-vars ({names.Count} > {FenixOvhdReads}): overhead sense lectura"); } catch { }
@@ -308,6 +311,7 @@ namespace SimConnect3
                 float? u = e.U != null ? (float)Math.Clamp(v[k++], 0, 1) : null;
                 float? l = e.L != null ? (float)Math.Clamp(v[k++], 0, 1) : null;
                 double cov = e.Cover ? v[k++] : 0;
+                if (e.Id == "COCKPIT_DOOR_VIDEO" && _fxDoorVideo24Ix >= 0) l = Math.Max(l ?? 0f, (float)Math.Clamp(v[_fxDoorVideo24Ix], 0, 1));
                 if (e.Id == "INT_LT_ANN_LT") annTest = s > 1.5;   // (2 = TEST)
                 if (e.K == FxK.Fire && l is float lb) { u = Math.Max(u ?? 0f, lb); l = null; }   // (FIRE de l'APU: llum normal o de bateries)
                 if (u != null || l != null) ov.SetLegend(e.Id, u, l);
@@ -376,6 +380,10 @@ namespace SimConnect3
                     break;
                 case FxK.Pos:
                 case FxK.Ana:
+                    // (Pere 2026-12-13) MAN V/S: com l'avió de veritat i la cabina del Fenix, es manté mentre el dit hi és
+                    if (e.Hold && cmd.StartsWith("HOLD:") && int.TryParse(cmd.AsSpan(5), out int hp) && hp >= 0 && hp < e.Map!.Length)
+                    { SendGenericRpn($"{e.Map[hp].ToString("0.####", ic)} (>L:{e.Var})"); break; }
+                    if (e.Hold && cmd == "RELEASE") { SendGenericRpn($"{e.Map![1].ToString("0.####", ic)} (>L:{e.Var})"); break; }
                     if (cmd.StartsWith("POS:") && int.TryParse(cmd.AsSpan(4), out int p) && p >= 0 && p < e.Map!.Length)
                     {
                         SendGenericRpn($"{e.Map[p].ToString("0.####", ic)} (>L:{e.Var})");

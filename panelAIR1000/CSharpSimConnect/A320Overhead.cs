@@ -8697,6 +8697,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                         continue;
                     }
                     if (OvhdSim != 0) continue;
+                    if (e is OhToggle { Id: "PRESS_MAN_VS_CTL" } fvs) fvs.SpringHold = true;   // (Pere 2026-12-13: es manté amb el dit, com als altres)
                     // (Fenix, Pere 2026-12-06) BUS TIE i Y ELEC PUMP momentanis; ON blancs; TEST dels FIRE es mantenen premuts
                     if ((e as OhPushButton ?? (e as OhGuard)?.Inner as OhPushButton) is OhPushButton fpb)
                     {
