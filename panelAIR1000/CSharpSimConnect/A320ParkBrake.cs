@@ -71,6 +71,7 @@ internal sealed class OhParkBrake : OhElement, IOhAutoZones
         On = on; Start();
         return true;
     }
+    const float KnobSc = 0.95f;   // (Pere 2026-12-13) pom un 5 % més petit, al voltant de l'eix: deixa veure OFF i ON
     const float T1 = 0.22f, T2 = 0.45f, T3 = 0.22f, Pull = 0.04f;   // creix un 4 % en estirar-lo (Pere)
     static float Ease(float u) => u < .5f ? 2 * u * u : 1 - 2 * (1 - u) * (1 - u);
     public override void Tick(float dt)
@@ -138,7 +139,7 @@ internal sealed class OhParkBrake : OhElement, IOhAutoZones
         // pom: gira i, mentre s'estira, creix al voltant de l'eix
         g.TranslateTransform(Px, Py);
         g.RotateTransform(_ang);
-        float sc = 1 + Pull * _pull;
+        float sc = KnobSc * (1 + Pull * _pull);
         g.ScaleTransform(sc, sc);
         g.TranslateTransform(-Px, -Py);
         float p = _pull;

@@ -9645,21 +9645,17 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                     var dEls = _modDonor._pages[2].Els; var dSilk = _modDonor._pages[2].Silk;
                     const float pk = PedK;
                     RectangleF Pr(float x0, float y0, float x1, float y1) => RectangleF.FromLTRB(x0 * pk, y0 * pk, x1 * pk, y1 * pk);
-                    OhPedClipModule Clip(string id, RectangleF src, OhSilk? plate, IEnumerable<OhSilk> silk, bool shown, RectangleF? take = null)
+                    OhPedClipModule Clip(string id, RectangleF src, OhSilk? plate, IEnumerable<OhSilk> silk, bool shown)
                     {
-                        var m = Add(new OhPedClipModule(id, src, plate, silk, OhPedClipModule.TakeParts(dEls, take ?? src)) { Shown = shown, Calib = _calib, Z = ModZ });
+                        var m = Add(new OhPedClipModule(id, src, plate, silk, OhPedClipModule.TakeParts(dEls, src)) { Shown = shown, Calib = _calib, Z = ModZ });
                         foreach (var p in m.Parts) Register(p);   // posicions, llums, pantalles i ordres
                         return m;
                     }
                     // PARKING BRK sense el RUD TRIM: de la ratlla que els separa (2525) cap avall; la planxa comença una mica
                     // més amunt perquè hi càpiga el rètol, i sense la ratlla
                     var pbSrc = Pr(810, 2505, 1145, 2750);
-                    // (Pere 2026-12-13) la planxa, més llarga per la dreta que la del pedestal perquè hi càpiga el rètol ON
-                    var pbWide = Pr(810, 2505, 1194, 2750);
-                    var pbPlate = new OhPanel(pbWide, new[] { 2715 * pk }, new[] { 2715 * pk }, 1.5f, 2.5f, Array.Empty<float>(), Array.Empty<float>());
-                    var pbSilk = OhPedClipModule.TakeSilk(dSilk, pbSrc).Where(s => s is not OhLine)
-                        .Append(new OhLabel("ON", 1167 * pk, 2650 * pk, 9f, Oh.Silk, true));
-                    _pbMod = Clip("MIP_PARKBRK_MOD", pbWide, pbPlate, pbSilk, _pbShown, pbSrc);
+                    var pbPlate = new OhPanel(pbSrc, new[] { 2715 * pk }, new[] { 2715 * pk }, 1.5f, 2.5f, Array.Empty<float>(), Array.Empty<float>());
+                    _pbMod = Clip("MIP_PARKBRK_MOD", pbSrc, pbPlate, OhPedClipModule.TakeSilk(dSilk, pbSrc).Where(s => s is not OhLine), _pbShown);
                     // RMP 1 i 2 sense la fila de baix (Pere 2026-12-04: de NAV amb la tapa fins a l'interruptor ON / OFF, i el
                     // rètol STBY NAV): la planxa s'acaba sota la fila HF1 / HF2 / AM, amb els DZUS de baix sota d'aquesta fila,
                     // i la roda doble una mica més amunt (només al mòdul: el pedestal no canvia)

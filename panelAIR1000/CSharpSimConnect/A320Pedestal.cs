@@ -819,7 +819,8 @@ namespace panelAIR1000
             Round("PED_RUD_TRIM_RESET", 907 * k, 2336 * k, 14f);
             }
             Lb("PARKING BRK", 910, 2540, 14f); Lb("PULL & TURN", 893, 2564, 10f);
-            Lb("OFF", 1033, 2541, 9f);
+            // (Pere 2026-12-13) ON sota la ratlleta horitzontal, com a l'avió; OFF una mica més amunt perquè el pom a ON no el tapi
+            Lb("OFF", 1033, 2535, 9f); Lb("ON", 1127, 2667, 9f);
             // pom de dos nivells calcat per Pere i arc amb ratlletes a OFF i ON (A320ParkBrake.cs)
             Add(new OhParkBrake("PED_PARK_BRK"));
 
