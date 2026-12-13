@@ -700,7 +700,8 @@ namespace SimConnect3
             int n = (int)Math.Round(Math.Clamp(chars, 0, 4));
             if (n == 0 && sel == 0 && stby == 0) return simCode;   // (el Fenix encara no les ha publicat)
             if (n == 0) return "";
-            string s = ((int)Math.Round(stby >= 0 ? stby : Math.Max(0, sel))).ToString(new string('0', n));
+            // (Pere 2026-12-13) amb 4 xifres, el codi en ús: en començar un vol el que s'escriu val 0 i l'app ensenyava 0000 (al VC, 2000)
+            string s = ((int)Math.Round(Math.Max(0, n == 4 ? sel : stby))).ToString(new string('0', n));
             return (s.Length > 4 ? s[^4..] : s).PadRight(4);
         }
         internal static string XpdrText(double bco) => ((int)Math.Round(bco) & 0xFFFF).ToString("X4");
