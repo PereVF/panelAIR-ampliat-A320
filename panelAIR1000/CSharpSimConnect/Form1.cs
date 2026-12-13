@@ -6612,6 +6612,7 @@ namespace SimConnect3
             // (FF, 2026-12-12) el trim del FF va més lent que el dit: la roda de l'app espera que hi arribi (OhTrimWheels)
             panelAIR1000.OhTrimWheels.WaitSimReach = _xp != null && _xp.A320Loaded && _xp.IsFf;
             if (_a320Overhead == null) return;
+            panelAIR1000.OhWxKnob.Fenix = IsA320Fenix() && !(_xp != null && _xp.A320Loaded);   // (TILT del radar amb el gir del Fenix)
             _a320Overhead.SetWxFf(panelAIR1000.OhTrimWheels.WaitSimReach);
             _a320Overhead.DdrmiVisible = AppSettings.Instance.A320FfDdrmi && _xp != null && _xp.A320Loaded && _xp.IsFf;
         }

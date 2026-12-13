@@ -32,6 +32,10 @@ public sealed partial class A320OverheadControl
     /// la serigrafia no ho sigui; els 31 graus de l'app passats a aquest gir, amb els extrems a les marques de 15.</summary>
     internal static readonly float[] WxTiltFfA = Enumerable.Range(-15, 31).Select(t =>
         -90 + Math.Clamp((float)Math.Round(t / 1.5, MidpointRounding.AwayFromZero), -10, 10) * 12.06f).ToArray();
+    /// <summary>TILT del Fenix (Pere 2026-12-13): el gir del pom al model 3D, igual al 2020 i al 2024 (claus de WX_Tilt_Knob a
+    /// -15, -7,5, 0, 7,5 i 15: -120, -75, 0, 75 i 120°): 10° per grau fins a 7,5 i 6° per grau fins a 15.</summary>
+    internal static readonly float[] WxTiltFxA = Enumerable.Range(-15, 31).Select(t =>
+        -90 + Math.Sign(t) * (Math.Min(Math.Abs(t), 7.5f) * 10 + Math.Max(0, Math.Abs(t) - 7.5f) * 6)).ToArray();
     internal static readonly float[] WxModeA = { -90, -54, 0, 53 };   // WX, WX+T, WX+T+HZD, MAP
     internal const float WxRs = 92.5f * WxL, WxRb = 31 * WxL;
 

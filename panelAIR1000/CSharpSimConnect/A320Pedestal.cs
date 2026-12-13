@@ -567,7 +567,7 @@ namespace panelAIR1000
                 // radar nou (A320WxProposal.cs / A320WxParts.cs); els mateixos Id que l'antic
                 _silk.Add(new OhWxSilk());
                 Add(new OhWxKnob("PED_WX_GAIN", WxGainC, WxRs, 57 * WxL, 44 * WxL, WxGainA, 5, false));
-                Add(new OhWxKnob("PED_WX_TILT", WxTiltC, WxRs, 57 * WxL, 44 * WxL, WxTiltA, 15, false) { FfAngles = WxTiltFfA });
+                Add(new OhWxKnob("PED_WX_TILT", WxTiltC, WxRs, 57 * WxL, 44 * WxL, WxTiltA, 15, false) { FfAngles = WxTiltFfA, FxAngles = WxTiltFxA });
                 Add(new OhWxKnob("PED_WX_MODE", WxModeC, WxRs, 52 * WxL, 40 * WxL, WxModeA, 2, true));
                 Add(new OhWxToggle("PED_WX_MULTISCAN", WxP(461, 102.5f), WxRb, 2, 1) { FfFrozen = true });   // 0 MAN, 1 AUTO
                 Add(new OhWxToggle("PED_WX_GCS", WxP(712, 101), WxRb, 2, 1) { Spring = true, FfFrozen = true });   // 0 OFF, 1 AUTO; amb molla (torna a AUTO)

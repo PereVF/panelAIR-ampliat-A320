@@ -266,7 +266,7 @@ namespace SimConnect3
         };
 
         // pantalla+QNH+palanques, llums, selectors, llegendes, rellotge i data
-        const int FenixReadCount = 20 + 33 + 30 + 20 + 4 + 4 + 1 + 2 + 5 + 1 + 1 + 4 + 2;   // (+ RUD TRIM: 4 L-vars del Fenix) (+ GRAVITY GEAR: maneta i voltes)   // (lluminositats: ECAM i FLOOD / INTEG LT)   // (+ codi del transponedor)   // … + flaps + lluminositat de l'ECAM + GCS
+        const int FenixReadCount = 20 + 33 + 30 + 20 + 4 + 4 + 1 + 2 + 5 + 1 + 1 + 4 + 2 + 4;   // (+ 4: pantalla de l'XPDR)   // (+ RUD TRIM: 4 L-vars del Fenix) (+ GRAVITY GEAR: maneta i voltes)   // (lluminositats: ECAM i FLOOD / INTEG LT)   // (+ codi del transponedor)   // … + flaps + lluminositat de l'ECAM + GCS
         /// <summary>
         /// FLAPS del Fenix (PROVISIONAL, per confirmar amb Pere): es llegeixen dues L-vars candidates i cada canvi
         /// s'apunta al registre (finestra de lectura en directe); la que es mogui és la bona. S'aplica S_FC_FLAPS (0 … 4).
@@ -349,6 +349,7 @@ namespace SimConnect3
             // GRAVITY GEAR: maneta fora (0/1) i voltes (0 … 3)
             simconnect.AddToDataDefinition(def, "L:S_HYD_GRAVITY_GEAR_HANDLE", "Number", SIMCONNECT_DATATYPE.FLOAT64, 0, SimConnect.SIMCONNECT_UNUSED); n++;
             simconnect.AddToDataDefinition(def, "L:S_HYD_GRAVITY_GEAR_EXTEND_ROTATION", "Number", SIMCONNECT_DATATYPE.FLOAT64, 0.01f, SimConnect.SIMCONNECT_UNUSED); n++;
+            foreach (var x in FenixXpdr) { simconnect.AddToDataDefinition(def, "L:" + x, "Number", SIMCONNECT_DATATYPE.FLOAT64, 0, SimConnect.SIMCONNECT_UNUSED); n++; }
             if (n != FenixReadCount) throw new InvalidOperationException("Fenix: el nombre de L-vars llegides no quadra amb FenixReadCount");
             simconnect.RegisterDataDefineStruct<FenixGlareStruct>(def);
             simconnect.RequestDataOnSimObject((REQUESTS)FenixReadReq, def, SimConnect.SIMCONNECT_OBJECT_ID_USER,
@@ -511,7 +512,16 @@ namespace SimConnect3
             if (id.StartsWith("PED_ACP") && id.Length > 9)
             {
                 string p = FenixAcp(Math.Clamp(id[7] - '1', 0, 2)), key = id[9..];
-                if (key == "INT_RAD") { if (cmd.StartsWith("POS:") && int.TryParse(cmd.AsSpan(4), out int ir)) SendGenericRpn(Set($"S_{p}_INTRAD", Math.Clamp(ir, 0, 2))); return true; }
+                if (key == "INT_RAD")
+                {
+                    if (!cmd.StartsWith("POS:") || !int.TryParse(cmd.AsSpan(4), out int ir)) return true;
+                    string irv = $"S_{p}_INTRAD";
+                    SendGenericRpn(Set(irv, Math.Clamp(ir, 0, 2)));
+                    // (Pere 2026-12-13) RAD és momentani, com a la cabina (…3Position_SingleHold_Template, TEMP_STATE 2): torna al mig
+                    // (només la cabina el torna sola, i si s'hi ha tocat amb el ratolí: escrit des de l'app es quedava encallat)
+                    if (ir >= 2) Task.Delay(350).ContinueWith(_ => { try { BeginInvoke(new Action(() => SendGenericRpn($"(L:{irv}) 2 == if{{ 1 (>L:{irv}) }}"))); } catch { } });
+                    return true;
+                }
                 if (cmd == "PUSH")
                 {
                     if (key == "VOICE" || key == "RESET") { FenixMomentary($"S_{p}_{key}"); return true; }
@@ -678,12 +688,36 @@ namespace SimConnect3
             return (a < 0.05 ? " " : deg < 0 ? "L" : "R") + (a >= 10 ? "" : " ") + s;
         }
         /// <summary>Codi del transponedor (BCO16: cada xifra octal en un nibble) → text de 4 xifres.</summary>
+        /// <summary>(Pere 2026-12-13) pantalla de l'XPDR tal com la publica el Fenix (mesurat en viu, 3.0): codi en ús, codi que
+        /// s'escriu (-1 = cap), xifres que es veuen (0 … 4) i alimentació de la pantalla.</summary>
+        static readonly string[] FenixXpdr = { "N_FREQ_XPDR_SELECTED", "N_FREQ_STANDBY_XPDR_SELECTED", "N_PED_XPDR_CHAR_DISPLAYED", "B_PED_XPDR" };
+        private string? _fxXpdrRaw;
+        /// <summary>Text de la pantalla de l'XPDR del Fenix: apagada sense corrent; mentre s'escriu o s'esborra (CLR lent: una
+        /// xifra, començant per la dreta; CLR ràpid: totes), les mateixes xifres que a la cabina.</summary>
+        internal static string FenixXpdrText(double sel, double stby, double chars, double power, string simCode)
+        {
+            if (power < 0.5) return "";
+            int n = (int)Math.Round(Math.Clamp(chars, 0, 4));
+            if (n == 0 && sel == 0 && stby == 0) return simCode;   // (el Fenix encara no les ha publicat)
+            if (n == 0) return "";
+            string s = ((int)Math.Round(stby >= 0 ? stby : Math.Max(0, sel))).ToString(new string('0', n));
+            return (s.Length > 4 ? s[^4..] : s).PadRight(4);
+        }
         internal static string XpdrText(double bco) => ((int)Math.Round(bco) & 0xFFFF).ToString("X4");
 
         private void FenixMomentary(string lv)
         {
             SendGenericRpn(Inc(lv));
             Task.Delay(150).ContinueWith(_ => { try { BeginInvoke(new Action(() => SendGenericRpn(Even(lv)))); } catch { } });
+        }
+
+        /// <summary>(Pere 2026-12-13) voltes de la manovella del GRAVITY GEAR (0 … 3). MSFS 2020: voltes a …_EXTEND_ROTATION i
+        /// …_EXTEND = 1 a les 3; MSFS 2024: les voltes són …_EXTEND mateixa (Interactions.xml de cada paquet).</summary>
+        private string FenixGravTurns(double turns)
+        {
+            string t = turns.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+            return _isMsfs2024 ? $"{t} (>L:S_HYD_GRAVITY_GEAR_EXTEND)"
+                : $"{t} (>L:S_HYD_GRAVITY_GEAR_EXTEND_ROTATION) {(turns >= 2.999 ? 1 : 0)} (>L:S_HYD_GRAVITY_GEAR_EXTEND)";
         }
 
         /// <summary>Ordre del panell cap al Fenix. Retorna true si l'ha gestionada.</summary>
@@ -731,16 +765,16 @@ namespace SimConnect3
             if (id == "PED_GRAVITY_GEAR" && (cmd == "DOWN" || cmd == "UP"))
             {
                 SendGenericRpn(cmd == "DOWN"
-                    ? "1 (>L:S_HYD_GRAVITY_GEAR_HANDLE) 3 (>L:S_HYD_GRAVITY_GEAR_EXTEND_ROTATION) 1 (>L:S_HYD_GRAVITY_GEAR_EXTEND)"
-                    : "0 (>L:S_HYD_GRAVITY_GEAR_EXTEND) 0 (>L:S_HYD_GRAVITY_GEAR_EXTEND_ROTATION) 0 (>L:S_HYD_GRAVITY_GEAR_HANDLE)");
+                    ? "1 (>L:S_HYD_GRAVITY_GEAR_HANDLE) " + FenixGravTurns(3)
+                    : FenixGravTurns(0) + " 0 (>L:S_HYD_GRAVITY_GEAR_HANDLE)");
                 return true;
             }
             // manovella (captura 215): maneta fora / guardada i voltes (0 … 3; a 3 voltes, estesa)
             if (id == "PED_GRAVITY_GEAR" && cmd.StartsWith("HANDLE:"))
             {
                 bool outH = cmd == "HANDLE:1";
-                // (com a la cabina 3D: amb el tren estès per gravetat, el Fenix no deixa guardar la manovella; l'app hi torna)
-                if (!outH && _fxGrav is var (_, ft) && ft > 2.99f)
+                // (com a la cabina 3D: amb alguna volta feta, el Fenix no deixa guardar la manovella; l'app hi torna)
+                if (!outH && _fxGrav is var (_, ft) && ft > 0.001f)
                 {
                     int back = 1000 + (int)Math.Round(ft * 100);   // (passat el marge en què l'app no accepta lectures després d'un toc)
                     Task.Delay(900).ContinueWith(_ => { try { BeginInvoke(new Action(() => _a320Overhead?.SetPosition("PED_GRAVITY_CRANK", back))); } catch { } });
@@ -753,7 +787,7 @@ namespace SimConnect3
                 && double.TryParse(cmd.AsSpan(6), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double turns))
             {
                 turns = Math.Clamp(turns, 0, 3);
-                SendGenericRpn($"{turns.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)} (>L:S_HYD_GRAVITY_GEAR_EXTEND_ROTATION) {(turns >= 2.999 ? 1 : 0)} (>L:S_HYD_GRAVITY_GEAR_EXTEND)");
+                SendGenericRpn(FenixGravTurns(turns));
                 return true;
             }
             // tecles de l'ECAM (polsadors momentanis del Fenix: comptador, +1 en prémer i en deixar anar) i GCS del radar
@@ -823,9 +857,18 @@ namespace SimConnect3
             _fxBaro = (powered, v[17] > 0.5 ? 1 : 0, hpa ? v[14] : inch, !hpa);
             _fxThr = (FenixLeverPos(v[18]), FenixLeverPos(v[19]));
             int k = FenixDisplay.Length;
-            foreach (var (id, _) in FenixLights) _fxLights[id] = v[k++] > 0.5;
+            double xpFail = 0;
+            foreach (var (id, _) in FenixLights)
+            {
+                double lv = v[k++];
+                // (el llum FAIL de la cabina s'encén amb qualsevol valor diferent de 0)
+                if (id == "PED_ATC_FAIL") { xpFail = lv; _fxLights[id] = lv != 0; }
+                else _fxLights[id] = lv > 0.5;
+            }
+            double gravExt = 0;
             foreach (var (id, _, toSim) in FenixPos)
             {
+                if (id == "PED_GRAVITY_GEAR") { gravExt = v[k++]; _fxPos[id] = gravExt >= (_isMsfs2024 ? 2.99 : 0.5) ? 1 : 0; continue; }
                 int raw = (int)Math.Round(v[k++]);
                 int idx = toSim == null ? raw : Array.IndexOf(toSim, raw);
                 if (idx >= 0) _fxPos[id] = idx;
@@ -870,7 +913,7 @@ namespace SimConnect3
             foreach (var (bid, _) in FenixBrt) _fxPos[bid] = (int)Math.Round(Math.Clamp(v[k++], 0, 1) * 8);
             // GCS del radar (polsador momentani del Fenix, comptador): mentre és senar (premut a la VC), la palanca de l'app a OFF
             _fxPos["PED_WX_GCS"] = ((long)Math.Round(v[k++]) & 1) == 1 ? 0 : 1;
-            _fxXpdr = XpdrText(v[k++]);
+            string xpSim = XpdrText(v[k++]);
             double rv = v[k++], rd = v[k++], rp = v[k++], rdash = v[k++];
             _fxRud = FenixRudText(rv, rd, rp > 0.5, rdash > 0.5);
             var ic0 = System.Globalization.CultureInfo.InvariantCulture;
@@ -880,7 +923,17 @@ namespace SimConnect3
                 _fxRudRaw = rraw;
                 try { System.IO.File.AppendAllText("panelAIR_App_crash.txt", $"\r\n[FENIX RUDTRIM {DateTime.Now:HH:mm:ss}] val dec pwr dashed = {rraw} -> \"{_fxRud}\""); } catch { }
             }
-            _fxGrav = (v[k++] > 0.5, (float)v[k++]);
+            // GRAVITY GEAR: al 2020 les voltes són a S_HYD_GRAVITY_GEAR_EXTEND_ROTATION; al 2024, a S_HYD_GRAVITY_GEAR_EXTEND mateixa
+            bool gravOut = v[k++] > 0.5; double gravRot = v[k++];
+            _fxGrav = (gravOut, (float)(_isMsfs2024 ? gravExt : gravRot));
+            double xSel = v[k++], xStby = v[k++], xChars = v[k++], xPow = v[k++];
+            _fxXpdr = FenixXpdrText(xSel, xStby, xChars, xPow, xpSim);
+            string xraw = $"{xpFail.ToString(ic0)} {xPow.ToString(ic0)}";
+            if (xraw != _fxXpdrRaw)
+            {
+                _fxXpdrRaw = xraw;
+                try { System.IO.File.AppendAllText("panelAIR_App_crash.txt", $"\r\n[FENIX XPDR {DateTime.Now:HH:mm:ss}] fail power = {xraw}"); } catch { }
+            }
             ApplyFenixState();
         }
 

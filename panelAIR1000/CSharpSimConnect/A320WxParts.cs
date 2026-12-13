@@ -41,7 +41,11 @@ internal sealed class OhWxKnob : OhElement, IOhSetIndex, IOhAutoZones
     public int Index; float _ang;
     /// <summary>(FlightFactor carregat) angles propis del FF; si és null, els de sempre.</summary>
     public float[]? FfAngles;
-    float[] A => OhWxToggle.Ff && FfAngles != null ? FfAngles : _angles;
+    /// <summary>(Fenix carregat) angles propis del Fenix; si és null, els de sempre.</summary>
+    public float[]? FxAngles;
+    /// <summary>Hi ha el Fenix carregat (A320OverheadControl.SetWxFenix).</summary>
+    public static bool Fenix;
+    float[] A => OhWxToggle.Ff && FfAngles != null ? FfAngles : Fenix && FxAngles != null ? FxAngles : _angles;
     public OhWxKnob(string id, PointF c, float rs, float rk, float rt, float[] angles, int index, bool mode)
     {
         Id = id; _c = c; _rs = rs; _rk = rk; _rt = rt; _angles = angles; Index = index; _mode = mode; _ang = angles[index];
