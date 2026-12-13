@@ -968,14 +968,6 @@ namespace SimConnect3
         // ── Pantalles pop-out del Fenix: totes es diuen "WASMINSTRUMENT" → s'assignen per ordre de sortida ──
         private readonly Dictionary<IntPtr, int> _fxSlots = new();   // finestra → vidre (0 PFD, 1 ND, 2 ECAM sup., 3 ECAM inf.)
 
-        private static readonly string[] FenixScreenNames = { "PFD", "ND", "upper ECAM", "lower ECAM" };
-
-        /// <summary>
-        /// Les 4 finestres del Fenix es diuen igual: només es poden identificar per l'ordre en què l'usuari les treu.
-        /// Per això l'app guia pas a pas quina toca ("Step 1 of 4: PFD") i cada finestra nova va al forat demanat.
-        /// Si n'apareixen diverses de cop (p.ex. després de reiniciar el vol) no se sap quina és quina: l'app les tanca
-        /// i torna a demanar-les una a una.
-        /// </summary>
         /// <summary>
         /// Les 4 finestres del Fenix es diuen igual ("WASMINSTRUMENT"): l'app mira el contingut de cadascuna i reconeix
         /// quina pantalla és (veure ClassifyFenix), de manera que l'usuari les pot treure en qualsevol ordre.
@@ -1005,6 +997,10 @@ namespace SimConnect3
             foreach (var h in new List<IntPtr>(_fxSlots.Keys)) if (!wins.Contains(h)) _fxSlots.Remove(h);
             foreach (var h in new List<IntPtr>(_fxSeen.Keys)) if (!wins.Contains(h)) _fxSeen.Remove(h);
             _fxTentative.RemoveWhere(h => !wins.Contains(h));
+            _fxDark.RemoveWhere(h => !wins.Contains(h));
+            foreach (var h in new List<IntPtr>(_fxRegrown.Keys)) if (!wins.Contains(h)) _fxRegrown.Remove(h);
+            foreach (var h in new List<IntPtr>(_fxBlack.Keys)) if (!wins.Contains(h)) _fxBlack.Remove(h);
+            foreach (var h in new List<IntPtr>(_fxUnsure.Keys)) if (!wins.Contains(h)) _fxUnsure.Remove(h);
             var now = DateTime.UtcNow;
             // ordre d'aparició: les noves de la de sota a la de dalt de l'ordre de Windows (la més antiga, primer)
             for (int i = wins.Count - 1; i >= 0; i--) if (!_fxSeen.ContainsKey(wins[i])) _fxSeen[wins[i]] = (now, _fxSeq++);
@@ -1032,29 +1028,43 @@ namespace SimConnect3
                     if (placed && !tentative && !verify) continue;
                     // (A320neo v2) una MCDU reconeguda va encaixada a la MCDU del pedestal (IniPlaceMcdus): petita, ja no es
                     // pot tornar a reconèixer, i no s'ha de fer gran
-                    if (placed && IsA320Ini() && (cur == FxMcduSlot || cur == FxMcdu2Slot)) continue;
+                    // (les que hi són per ordre, sense reconèixer, sí que es miren)
+                    bool inMcdu = placed && (cur == FxMcduSlot || cur == FxMcdu2Slot);
+                    if (inMcdu && IsA320Ini() && !tentative) continue;
                     // finestra acabada de treure: les primeres captures encara poden ser la cabina o el cel de darrere (amb
                     // "cel" i "terra" semblaria l'ISIS i aniria a parar al forat de l'STBY): s'espera 2 s abans de mirar-la
                     if (!placed && _fxSeen.TryGetValue(h, out var seen) && (now - seen.t).TotalSeconds < 2) continue;
                     // finestra massa petita per reconèixer-la (p.ex. MSFS la torna a obrir on era l'últim cop, al forat de l'STBY):
                     // es fa gran i es mira al cap de 2 s. També les preses per MCDU (no es col·loquen mai i quedarien encallades)
-                    if ((!placed || cur == FxMcduSlot || cur == FxMcdu2Slot) && FxTooSmall(h))
+                    // (conserva el seu ordre d'aparició: si és negra, és l'única manera de saber quina és)
+                    if ((!placed || (inMcdu && !IsA320Ini())) && FxTooSmall(h))
                     {
                         FxGrow(h);
                         if (placed) _fxSlots.Remove(h);
-                        _fxSeen[h] = (now, _fxSeq++);
+                        _fxSeen[h] = (now, _fxSeen[h].seq);
                         continue;
                     }
                     int kind;
-                    using (var bmp = XPlaneWindows.Capture(h)) kind = bmp == null ? -1 : ClassifyFenix(bmp);
-                    if (kind < 0) continue;
+                    using (var bmp = XPlaneWindows.Capture(h))
+                    {
+                        if (bmp == null) continue;
+                        kind = ClassifyFenix(bmp);
+                    }
+                    if (kind < 0)
+                    {
+                        // negra (avió sense corrent, o acabada d'obrir)
+                        if (placed) { _fxDark.Add(h); _fxUnsure.Remove(h); } else _fxBlack[h] = _fxBlack.GetValueOrDefault(h) + 1;
+                        continue;
+                    }
+                    _fxBlack.Remove(h);
+                    if (placed && _fxDark.Contains(h) && !FxDarkReady(h, cur, kind, now)) continue;
                     // ND segur (GS / TAS a dalt a l'esquerra): és el ND sense cap dubte, encara que abans s'hagués pres per MCDU
                     bool ndSure = kind == FxNdSure;
                     if (ndSure) kind = 1;
                     // una MCDU ja reconeguda no surt mai cap al forat del ND: "ND" només és el cas per defecte (p.ex. una
                     // pàgina plena de text on les files queden enganxades) i una MCDU no s'ha de veure mai al MFD. Només en
                     // surt si ara té una signatura clara d'una altra pantalla (PFD, ISIS, ECAM o el GS / TAS del ND).
-                    if (!ndSure && kind == 1 && placed && (cur == FxMcduSlot || cur == FxMcdu2Slot)) kind = cur;
+                    if (!ndSure && kind == 1 && inMcdu && !tentative) kind = cur;
                     int prevKind = _fxLastKind.GetValueOrDefault(h, -99);
                     _fxLastKind[h] = kind;
                     // ISIS: el seu forat és petit i, un cop encongida, una finestra ja no es pot reconèixer bé (p.ex. l'ECAM
@@ -1064,6 +1074,7 @@ namespace SimConnect3
                     if (kind == FxMcduSlot)
                     {
                         if (placed && (cur == FxMcduSlot || cur == FxMcdu2Slot)) kind = cur;
+                        else if (_fxRegrown.TryGetValue(h, out int was) && was >= FxMcduSlot && !_fxSlots.ContainsValue(was)) kind = was;   // (torna al seu costat)
                         else
                         {
                             bool leftTaken = false;
@@ -1071,7 +1082,11 @@ namespace SimConnect3
                             if (leftTaken) kind = FxMcdu2Slot;
                         }
                     }
-                    if (placed && cur == kind) { if (kind != 1 || ndSure) _fxTentative.Remove(h); _fxMismatch.Remove(h); continue; }
+                    if (placed && cur == kind)
+                    {
+                        if (kind != 1 || ndSure) { _fxTentative.Remove(h); _fxDark.Remove(h); _fxUnsure.Remove(h); }
+                        _fxMismatch.Remove(h); continue;
+                    }
                     if (placed && !tentative)
                     {
                         int n = _fxMismatch.GetValueOrDefault(h) + 1;
@@ -1085,22 +1100,34 @@ namespace SimConnect3
                     {
                         if (!_fxTentative.Contains(holder)) continue;                                   // ja hi ha una pantalla reconeguda
                         if (kind == 1 && _fxLastKind.GetValueOrDefault(holder, -1) == 1) continue;      // dos "ND": no es prenen el lloc
-                        _fxSlots.Remove(holder); _fxTentative.Remove(holder);                           // la provisional cedeix el forat
+                        // la provisional cedeix el forat; si encara és negra i la que hi entra en deixa un, se l'intercanvien
+                        if (placed && tentative && _fxDark.Contains(holder)) _fxSlots[holder] = cur;
+                        else { _fxSlots.Remove(holder); _fxTentative.Remove(holder); _fxDark.Remove(holder); _fxUnsure.Remove(holder); }
                     }
                     _fxSlots[h] = kind;
+                    _fxDark.Remove(h); _fxUnsure.Remove(h);
                     if (kind == 1 && !ndSure) _fxTentative.Add(h); else _fxTentative.Remove(h);
                 }
-                // 2) si al cap de 6 s alguna no s'ha pogut reconèixer (p.ex. un PC on la captura surt negra), es col·loca
-                //    per ordre d'aparició al primer forat lliure, seguint l'ordre que demana l'avís (PFD, ND, ECAM sup., ECAM inf.)
+                // 2) si al cap de 6 s alguna no s'ha pogut reconèixer, o si és negra (avió sense corrent: 2 captures negres,
+                //    uns 4 s), es col·loca per ordre d'aparició al primer forat lliure, seguint l'ordre dels números dels forats
+                //    (PFD, MFD, ECAM sup., ECAM inf.; i només les negres: STBY al Fenix, MCDU esquerra i dreta al v2)
+                bool Black(IntPtr h) => _fxBlack.GetValueOrDefault(h) >= 2;
                 var late = new List<IntPtr>();
-                foreach (var h in wins) if (!_fxSlots.ContainsKey(h) && (now - _fxSeen[h].t).TotalSeconds >= 6) late.Add(h);
+                foreach (var h in wins) if (!_fxSlots.ContainsKey(h) && ((now - _fxSeen[h].t).TotalSeconds >= 6 || Black(h))) late.Add(h);
                 late.Sort((a, b) => _fxSeen[a].seq.CompareTo(_fxSeen[b].seq));
                 foreach (var h in late)
                 {
                     int slot = 0;
                     while (slot < 4 && _fxSlots.ContainsValue(slot)) slot++;
-                    if (slot >= 4) break;
+                    if (slot >= 4)
+                    {
+                        if (!Black(h)) continue;
+                        slot = !IsA320Ini() ? 4 : _fxSlots.ContainsValue(FxMcduSlot) ? FxMcdu2Slot : FxMcduSlot;
+                        if (_fxSlots.ContainsValue(slot)) continue;
+                    }
                     _fxSlots[h] = slot; _fxTentative.Add(h);
+                    if (Black(h)) _fxDark.Add(h);
+                    _fxBlack.Remove(h);
                 }
             }
             foreach (var kv in _fxSlots)
@@ -1116,8 +1143,39 @@ namespace SimConnect3
                     XPlaneWindows.Place(kv.Key, wr, this.Handle);
                 }
                 catch { }
-            // (l'avís només compta les 4 pantalles principals; l'ISIS és opcional)
-            UpdatePopoutMessage(4 - _fxSlots.Values.Count(s => s < 4), 4, _msfsSince, ref _fxPopoutMsgShown, IsA320Ini() ? IniPopoutText : FenixPopoutText);
+            _fxWaiting = wins.Exists(h => !_fxSlots.ContainsKey(h) && (now - _fxSeen[h].t).TotalSeconds < 12);
+        }
+
+        /// <summary>
+        /// (Pere 2026-12-13, cold & dark) Finestra que era negra i ara té imatge: es pot decidir ja si és al seu forat? Mentre
+        /// les pantalles fan la prova pròpia (només text, fins a 40 s; l'STBY s'alinea més estona) la imatge no diu quina és:
+        /// no es mou res fins que la imatge dubtosa dura massa. Si era en un forat petit (STBY, MCDU) i no sembla la seva, es fa
+        /// gran un sol cop per mirar-la bé.
+        /// </summary>
+        private bool FxDarkReady(IntPtr h, int cur, int kind, DateTime now)
+        {
+            bool mcduSlot = cur == FxMcduSlot || cur == FxMcdu2Slot;
+            if ((kind == cur && !mcduSlot) || (kind == FxNdSure && cur == 1)) { _fxUnsure.Remove(h); return true; }
+            if (kind == 1 || kind == FxMcduSlot)
+            {
+                if (!_fxUnsure.TryGetValue(h, out var since))
+                {
+                    // (acabada d'obrir amb l'avió encès, amb alguna altra pantalla ja reconeguda: només era negra perquè encara carregava)
+                    bool lit = (now - _fxSeen[h].t).TotalSeconds <= 15;
+                    if (lit) { lit = false; foreach (var o in _fxSlots.Keys) if (o != h && !_fxTentative.Contains(o) && !_fxDark.Contains(o)) lit = true; }
+                    if (!lit) { _fxUnsure[h] = now; return false; }
+                }
+                else if ((now - since).TotalSeconds < (cur == 4 ? 120 : 45)) return false;
+            }
+            if (kind == FxMcduSlot && mcduSlot) return true;   // (el text ja dura més que la prova pròpia: és una MCDU)
+            if (cur >= 4 && FxTooSmall(h) && _fxRegrown.TryAdd(h, cur))
+            {
+                _fxSlots.Remove(h); _fxTentative.Remove(h); _fxDark.Remove(h); _fxUnsure.Remove(h); _fxMismatch.Remove(h); _fxLastKind.Remove(h);
+                FxGrow(h);
+                _fxSeen[h] = (now, _fxSeen[h].seq);   // es torna a mirar al cap de 2 s
+                return false;
+            }
+            return true;
         }
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h, out FxRect r);
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
@@ -1139,15 +1197,16 @@ namespace SimConnect3
         private string? _fxSettledTitle;       // avió amb què s'ha fet (un altre avió torna a activar la revisió)
         private readonly Dictionary<IntPtr, int> _fxLastKind = new();    // última classificació de cada finestra
         private readonly Dictionary<IntPtr, int> _fxMismatch = new();    // revisions seguides en què no sembla el seu forat
-        private bool _fxPopoutMsgShown;
+        // (Pere 2026-12-13, cold & dark) finestres negres: es col·loquen per ordre d'aparició i es corregeixen quan s'encenen
+        private readonly Dictionary<IntPtr, int> _fxBlack = new();           // captures negres seguides, encara sense forat
+        private readonly HashSet<IntPtr> _fxDark = new();                    // amb forat i vista negra: encara s'ha d'encendre
+        private readonly Dictionary<IntPtr, DateTime> _fxUnsure = new();     // encesa, però d'imatge dubtosa, des de quan
+        private readonly Dictionary<IntPtr, int> _fxRegrown = new();         // ja feta gran un cop per reconèixer-la, i el forat on era
+        private bool _fxWaiting;                                             // finestra nova que encara es reconeix / col·loca
         private readonly Dictionary<IntPtr, (DateTime t, long seq)> _fxSeen = new();
         /// <summary>Finestres col·locades per ordre (sense reconèixer): es continuen mirant i poden cedir el forat.</summary>
         private readonly HashSet<IntPtr> _fxTentative = new();
         private long _fxSeq;
-        private const string FenixPopoutText = "In Microsoft Flight Simulator, hold down the **ALT** key on the right side of your keyboard and click the A320 displays one at a time, in this order:" + PopoutOrderList + "panelAIR will place them in the panel.";
-        // (A320neo v2) també les MCDU: l'app no en dibuixa la pantalla, en fa servir la pop-out encaixada a la MCDU; sense STBY
-        // (Pere 2026-12-09: el v2 no en té pop-out; l'ISIS la pinta l'app)
-        private const string IniPopoutText = "In Microsoft Flight Simulator, hold down the **ALT** key on the right side of your keyboard and click the A320 displays one at a time, in this order:\n1. **PFD**\n2. **MFD**\n3. **Upper ECAM**\n4. **Lower ECAM**\n5. **Left MCDU**\n6. **Right MCDU** (only if you use it)\npanelAIR will place them in the panel.";
 
         /// <summary>
         /// Quina pantalla del Fenix és (0 PFD, 1 ND, 2 ECAM superior, 3 ECAM inferior, 4 ISIS, 5 MCDU; -1 si no se sap, p.ex. negra):
@@ -1201,7 +1260,8 @@ namespace SimConnect3
             int stride = data.Stride;
             b.UnlockBits(data);
             int x0 = (int)(w * 0.06), x1 = (int)(w * 0.94), y0 = (int)(h * 0.04), y1 = (int)(h * 0.96);
-            long sky = 0, ground = 0, tot = 0, lit = 0;
+            long sky = 0, ground = 0, tot = 0, lit = 0, totB = 0, litB = 0;
+            int yB = (int)(h * 0.12);   // per sota de la barra de títol de Windows (clara)
             double ewd = 0, sd = 0;
             // files de text (MCDU): files de la imatge amb algun píxel encès (qualsevol color) i franges fosques entre elles
             var rowLit = new bool[y1 - y0];
@@ -1222,7 +1282,9 @@ namespace SimConnect3
                         //  20,52,76 i terra 35,24,11, mesurat) els colors són molt foscos però mantenen el to)
                         if (bl >= 40 && bl > rd * 2 && bl > gr * 1.2f) sky++;
                         else if (rd >= 25 && rd < 190 && rd > bl * 2 && gr > bl && gr < rd * 0.85f) ground++;
-                        if (rd + gr + bl > 150 || (rd + gr + bl > 40 && (bl > rd * 2 || rd > bl * 2))) lit++;   // (també el cel / terra foscos)
+                        bool on = rd + gr + bl > 150 || (rd + gr + bl > 40 && (bl > rd * 2 || rd > bl * 2));   // (també el cel / terra foscos)
+                        if (on) lit++;
+                        if (y >= yB) { totB++; if (on) litB++; }
                     }
                     if ((rd + gr + bl) / 3 > 110) { if (++run > maxRun) maxRun = run; } else run = 0;
                 }
@@ -1231,7 +1293,8 @@ namespace SimConnect3
                 if (f > 0.55 && f < 0.78 && frac > ewd) ewd = frac;
                 if (f >= 0.78 && f < 0.95 && frac > sd) sd = frac;
             }
-            if (tot == 0 || (double)lit / tot < 0.005) return -1;   // encara negra (sense corrent o carregant)
+            // encara negra (sense corrent o carregant); la barra de títol de Windows, clara, no la fa encesa
+            if (tot == 0 || (double)lit / tot < 0.005 || (totB > 0 && (double)litB / totB < 0.002)) return -1;
             // ISIS (pantalla d'emergència): també té cel i terra, però ocupen molt més que al PFD (el PFD, menys del 18%;
             // l'ISIS, ~30% amb el marc i la barra de títol de la finestra, més sense): no s'ha de confondre amb el PFD;
             // va al seu forat (4)
@@ -1261,77 +1324,6 @@ namespace SimConnect3
             //  sol bloc de ~2 files; els arcs del ND en fan molts més)
             if (blocks >= 2 && maxBlock <= h * 0.20) return FxMcduSlot;
             return 1;
-        }
-
-        private int NextFenixSlot()
-        {
-            int s = 0;
-            while (s < 4 && _fxSlots.ContainsValue(s)) s++;
-            return s;
-        }
-
-        private System.Windows.Forms.Form? _fxGuide;
-        private System.Windows.Forms.Label? _fxGuideStep, _fxGuideText;
-        private int _fxGuideShownStep = -1;
-        private bool _fxGuideDismissed;   // l'usuari l'ha tancat: no es torna a obrir fins al pas següent
-
-        private void ShowFenixGuide(int step, bool retry)
-        {
-            if (step >= 4) return;
-            if (_fxGuide != null && !_fxGuide.IsDisposed && _fxGuideShownStep == step && !retry) return;
-            if (_fxGuideShownStep != step || retry) _fxGuideDismissed = false;
-            if (_fxGuideDismissed) return;
-            _fxGuideShownStep = step;
-            string stepText = $"Step {step + 1} of 4: pop out the {FenixScreenNames[step]}";
-            string body = (retry ? "Several displays appeared at once, so panelAIR couldn't tell which is which and closed them. " : "") +
-                          $"In Microsoft Flight Simulator, hold down the ALT key on the right side of your keyboard and click the {FenixScreenNames[step]}. " +
-                          "Pop out the displays one at a time, in this order: PFD, ND, upper ECAM, lower ECAM.";
-            if (_fxGuide == null || _fxGuide.IsDisposed)
-            {
-                var form = new System.Windows.Forms.Form
-                {
-                    AutoScaleMode = System.Windows.Forms.AutoScaleMode.None,
-                    FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedDialog,
-                    MaximizeBox = false, MinimizeBox = false, ControlBox = false,
-                    Text = "panelAIR", ClientSize = new System.Drawing.Size(1500, 360),
-                    BackColor = System.Drawing.Color.White,
-                    StartPosition = System.Windows.Forms.FormStartPosition.Manual
-                };
-                form.Location = this.PointToScreen(new System.Drawing.Point((this.ClientSize.Width - form.Width) / 2, 400));
-                _fxGuideStep = new System.Windows.Forms.Label
-                {
-                    Font = new System.Drawing.Font("Segoe UI", 51f, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Pixel),
-                    ForeColor = System.Drawing.Color.FromArgb(22, 32, 42), TextAlign = System.Drawing.ContentAlignment.MiddleCenter,
-                    Location = new System.Drawing.Point(40, 30), Size = new System.Drawing.Size(1420, 70)
-                };
-                _fxGuideText = new System.Windows.Forms.Label
-                {
-                    Font = new System.Drawing.Font("Segoe UI", 30f, System.Drawing.GraphicsUnit.Pixel),
-                    ForeColor = System.Drawing.Color.FromArgb(102, 114, 127), TextAlign = System.Drawing.ContentAlignment.MiddleCenter,
-                    Location = new System.Drawing.Point(40, 110), Size = new System.Drawing.Size(1420, 150)
-                };
-                var ok = new System.Windows.Forms.Button
-                {
-                    Text = "Got it", Size = new System.Drawing.Size(320, 64),
-                    Font = new System.Drawing.Font("Segoe UI", 30f, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Pixel),
-                    BackColor = System.Drawing.Color.FromArgb(22, 32, 42), ForeColor = System.Drawing.Color.White,
-                    FlatStyle = System.Windows.Forms.FlatStyle.Flat
-                };
-                ok.FlatAppearance.BorderSize = 0;
-                ok.Location = new System.Drawing.Point((1500 - 320) / 2, 360 - 64 - 24);
-                ok.Click += (s, e) => { _fxGuideDismissed = true; form.Close(); };
-                form.Controls.Add(_fxGuideStep); form.Controls.Add(_fxGuideText); form.Controls.Add(ok);
-                _fxGuide = form;
-                form.Show(this);
-            }
-            _fxGuideStep!.Text = stepText;
-            _fxGuideText!.Text = body;
-        }
-
-        private void CloseFenixGuide()
-        {
-            if (_fxGuide != null && !_fxGuide.IsDisposed) _fxGuide.Close();
-            _fxGuideShownStep = -1; _fxGuideDismissed = false;
         }
 
         private void CloseFenixScreens()

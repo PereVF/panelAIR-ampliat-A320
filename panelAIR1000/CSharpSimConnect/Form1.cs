@@ -5465,12 +5465,12 @@ namespace SimConnect3
             // PFD del ToLiss (pop-out d'X-Plane) encaixat al forat del PFD de l'app, automàticament
             _xpPfdTimer = new System.Windows.Forms.Timer { Interval = 1000 };
             _xpPfdTimer.Tick += (s, ev) => PlaceXPlanePfd();
+            _xpPfdTimer.Tick += (s, ev) => UpdatePopHints();   // instruccions de pop-out als forats buits (Form1.PopHints.cs)
             _xpPfdTimer.Start();
             _xp.A320Changed += on =>
             {
                 if (on) return;
-                Array.Clear(_xpScreenAsked); _xpAskedAt = DateTime.MinValue; _xpPopoutMsgShown = false;
-                if (_xpPopoutMsg != null && !_xpPopoutMsg.IsDisposed) _xpPopoutMsg.Close();
+                Array.Clear(_xpScreenAsked);
             };
 
             // Timer per refrescar estat de connexió rotAIR
@@ -6203,8 +6203,10 @@ namespace SimConnect3
             var xpWins = new Dictionary<string, IntPtr>();
             foreach (var (_, title, _) in screens) if (title != null) xpWins[title] = XPlaneWindows.Find(title);
             xpWins[isisTitle] = XPlaneWindows.Find(isisTitle);
+            foreach (var (glass, title, _) in screens) _popHas[glass] = title == null || xpWins[title] != IntPtr.Zero;
+            _popHas[4] = xpWins[isisTitle] != IntPtr.Zero;
             if (SettleSkip(_xpSettle, xpWins.Values, ff ? "FF" : "ToLiss")) return;
-            // ISIS (opcional, no compta a l'avís): al forat 4, una mica més gran que el forat perquè el marc gris de la
+            // ISIS: al forat 4, una mica més gran que el forat perquè el marc gris de la
             // finestra quedi amagat darrere del bisell de l'app
             try
             {
@@ -6241,13 +6243,12 @@ namespace SimConnect3
                     if (h == IntPtr.Zero)
                     {
                         missing++;
-                        // FF: no hi ha cap ordre per obrir-les; l'avís (3 s) explica com fer-ne el pop-out
-                        if (ff) { if (_xpAskedAt == DateTime.MinValue) _xpAskedAt = DateTime.UtcNow; continue; }
+                        // FF: no hi ha cap ordre per obrir-les; el text del forat explica com fer-ne el pop-out
+                        if (ff) continue;
                         // la demana un sol cop per sessió del ToLiss (l'ordre obre / tanca: no es repeteix)
                         if (!_xpScreenAsked[glass])
                         {
                             _xpScreenAsked[glass] = true; _xp.SendCommand(cmd, "PUSH");
-                            if (_xpAskedAt == DateTime.MinValue) _xpAskedAt = DateTime.UtcNow;
                         }
                         continue;
                     }
@@ -6260,7 +6261,6 @@ namespace SimConnect3
                 }
                 catch { }
             }
-            UpdatePopoutMessage(missing, screens.Length, _xpAskedAt, ref _xpPopoutMsgShown, ff ? FfPopoutText : XpPopoutText);
             SettleUpdate(_xpSettle, xpWins.Values, missing == 0);
         }
 
@@ -6329,12 +6329,6 @@ namespace SimConnect3
             (3, "SD"),
         };
         private DateTime _msfsSince = DateTime.MinValue;   // des de quan hi ha el FlyByWire en mode A320 (per a l'avís)
-        private bool _msfsPopoutMsgShown;
-        /// <summary>Ordre de les pantalles al missatge de pop-out (igual als 3 avions), una per línia.</summary>
-        private const string PopoutOrderList = "\n1. **PFD**\n2. **MFD**\n3. **Upper ECAM**\n4. **Lower ECAM**\n5. **STBY**\n";
-        private const string XpPopoutText = "In X-Plane, click this icon on each ToLiss display, one at a time, in this order:" + PopoutOrderList + "panelAIR will place them in the panel.";
-        private const string FfPopoutText = "In X-Plane, click each FlightFactor display in the cockpit and then this icon on its window, one at a time, in this order:" + PopoutOrderList + "panelAIR will place them in the panel. The A320 remembers them.";
-        private const string MsfsPopoutText = "In Microsoft Flight Simulator, hold down the **ALT** key on the right side of your keyboard and click the A320 displays one at a time, in this order:" + PopoutOrderList + "panelAIR will place them in the panel.";
 
         private void PlaceMsfsScreens()
         {
@@ -6342,7 +6336,7 @@ namespace SimConnect3
             bool active = simconnect != null && IsA320Msfs() && _a320Active && (_xp == null || !_xp.A320Loaded)
                           && _a320Overhead != null && _a320Overhead.Visible;
             if (!active) { _msfsSince = DateTime.MinValue; _fbwSettle.Title = null; return; }
-            // l'avís de fer el pop-out de les pantalles només surt amb el vol carregat i l'usuari dins de l'avió: amb el
+            // les instruccions de pop-out (forats buits) només surten amb el vol carregat i l'usuari dins de l'avió: amb el
             // MSFS als menús o carregant (CAMERA STATE 11 o més: espera, mapa, hangar, menú…) no; el compte de 3 s comença
             // en entrar al vol (2 cabina … 10 dron d'avió)
             bool inFlight = _cameraState >= 2 && _cameraState <= 10;
@@ -6352,6 +6346,8 @@ namespace SimConnect3
             if (DateTime.UtcNow < _fxPauseUntil) return;   // s'està prement / animant la palanca del tren
             int missing = 0;
             var found = XPlaneWindows.FindEach(MsfsScreens.Select(s => s.title).Concat(FbwIsisTitles), MsfsProcesses);   // una sola passada
+            foreach (var (glass, title) in MsfsScreens) _popHas[glass] = found[title] != IntPtr.Zero;
+            _popHas[4] = FbwIsisTitles.Any(t => found[t] != IntPtr.Zero);
             if (SettleSkip(_fbwSettle, found.Values, _currentAircraftTitle)) return;
             foreach (var (glass, title) in MsfsScreens)
             {
@@ -6363,7 +6359,7 @@ namespace SimConnect3
                 }
                 catch { }
             }
-            // ISIS (opcional, no compta a l'avís): al forat 4, un 21,9% més gran que el forat (al Fenix, 12,9%)
+            // ISIS: al forat 4, un 21,9% més gran que el forat (al Fenix, 12,9%)
             foreach (var title in FbwIsisTitles)
             {
                 try
@@ -6376,157 +6372,10 @@ namespace SimConnect3
                 }
                 catch { }
             }
-            UpdatePopoutMessage(missing, MsfsScreens.Length, _msfsSince, ref _msfsPopoutMsgShown, MsfsPopoutText);
             SettleUpdate(_fbwSettle, found.Values, missing == 0);
         }
         /// <summary>Títol de la finestra pop-out de l'ISIS del FlyByWire.</summary>
         private static readonly string[] FbwIsisTitles = { "A32NX_ISIS", "ISIS" };
-
-        private DateTime _xpAskedAt = DateTime.MinValue;   // quan s'han demanat les pantalles (per a l'avís de pop-out)
-        private bool _xpPopoutMsgShown;                      // l'avís ja s'ha mostrat en aquesta sessió del ToLiss
-        private Form? _xpPopoutMsg;
-
-        /// <summary>
-        /// Avís (un cop per sessió del ToLiss): si 3 s després de demanar les pantalles alguna encara no és una finestra
-        /// de Windows, cal que l'usuari en faci el pop-out amb el ratolí. Es tanca sol quan ja hi són totes.
-        /// </summary>
-        private void UpdatePopoutMessage(int missing, int total, DateTime since, ref bool shown, string text)
-        {
-            int placed = total - missing;
-            // es tanca sol en quan l'app ha pogut col·locar almenys una finestra més que quan va sortir
-            if (_xpPopoutMsg != null && !_xpPopoutMsg.IsDisposed)
-            {
-                if (placed > _xpPlacedAtMsg) _xpPopoutMsg.Close();
-                return;
-            }
-            if (missing == 0 || shown || since == DateTime.MinValue || (DateTime.UtcNow - since).TotalSeconds < 3) return;
-            shown = true;
-            _xpPlacedAtMsg = placed;
-            ShowPopoutMessage(text);
-        }
-        private int _xpPlacedAtMsg;
-
-        // lletres en píxels (GraphicsUnit.Pixel) i mida fixa, com la Setup Wizard: l'escala de Windows (DPI) no hi afecta
-        /// <summary>
-        /// Dibuixa un text centrat (horitzontalment i verticalment) amb salts de línia automàtics; els trossos entre
-        /// ** ** van en negreta i una mica més foscos. Mides en píxels (no depèn dels DPI).
-        /// </summary>
-        private static void DrawRichCentered(Graphics g, Rectangle r, string text, float px, Color color)
-        {
-            using var reg = new Font("Segoe UI", px, GraphicsUnit.Pixel);
-            using var bold = new Font("Segoe UI", px, FontStyle.Bold, GraphicsUnit.Pixel);
-            var boldColor = Color.FromArgb(22, 32, 42);
-            const TextFormatFlags F = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
-            // paraules amb el seu estil (un tros en negreta pot tenir diverses paraules)
-            var words = new List<(string w, bool b)>();
-            var parts = text.Split("**");
-            for (int i = 0; i < parts.Length; i++)
-            {
-                var segs = parts[i].Split('\n');   // \n = salt de línia forçat (llistes)
-                for (int j = 0; j < segs.Length; j++)
-                {
-                    if (j > 0) words.Add(("\n", false));
-                    foreach (var w in segs[j].Split(' ', StringSplitOptions.RemoveEmptyEntries)) words.Add((w, i % 2 == 1));
-                }
-            }
-            int space = TextRenderer.MeasureText(g, " ", reg, Size.Empty, F).Width;
-            if (space <= 0) space = (int)(px * 0.28f);
-            var lines = new List<List<(string w, bool b, int width)>>();
-            var cur = new List<(string w, bool b, int width)>(); int curW = 0;
-            foreach (var (w, b) in words)
-            {
-                if (w == "\n") { lines.Add(cur); cur = new(); curW = 0; continue; }
-                int ww = TextRenderer.MeasureText(g, w, b ? bold : reg, Size.Empty, F).Width;
-                int add = cur.Count == 0 ? ww : space + ww;
-                if (cur.Count > 0 && curW + add > r.Width) { lines.Add(cur); cur = new(); curW = 0; add = ww; }
-                cur.Add((w, b, ww)); curW += add;
-            }
-            if (cur.Count > 0) lines.Add(cur);
-            int lh = (int)Math.Ceiling(px * 1.36f);
-            int y = r.Top + (r.Height - lines.Count * lh) / 2;
-            foreach (var line in lines)
-            {
-                int lw = line.Sum(t => t.width) + space * (line.Count - 1);
-                int x = r.Left + (r.Width - lw) / 2;
-                foreach (var (w, b, width) in line)
-                {
-                    TextRenderer.DrawText(g, w, b ? bold : reg, new Point(x, y), b ? boldColor : color, F);
-                    x += width + space;
-                }
-                y += lh;
-            }
-        }
-
-        private void ShowPopoutMessage(string text)
-        {
-            bool xplane = text == XpPopoutText || text == FfPopoutText;   // la icona de pop-out només té sentit a X-Plane
-            var form = new Form
-            {
-                AutoScaleMode = AutoScaleMode.None,
-                FormBorderStyle = FormBorderStyle.FixedDialog,
-                MaximizeBox = false, MinimizeBox = false, ControlBox = false,
-                Text = "panelAIR",
-                // mida de la zona útil (no inclou la barra de títol): text amb la llista de pantalles, icona (X-Plane) i botó
-                ClientSize = new Size(1500, xplane ? 680 : 570),
-                BackColor = Color.White,
-                StartPosition = FormStartPosition.Manual
-            };
-            form.Location = this.PointToScreen(new Point((this.ClientSize.Width - form.Width) / 2, 400));
-            form.Controls.Add(new Label
-            {
-                Text = "Pop out the A320 displays",
-                Font = new Font("Segoe UI", 51f, FontStyle.Bold, GraphicsUnit.Pixel),
-                ForeColor = Color.FromArgb(22, 32, 42),
-                TextAlign = ContentAlignment.MiddleCenter,
-                Location = new Point(40, 30),
-                Size = new Size(form.ClientSize.Width - 80, 70)
-            });
-            // text centrat amb paraules en negreta (marcades amb **…**, p.ex. la tecla **ALT**)
-            var body = new Panel { Location = new Point(40, 108), Size = new Size(form.ClientSize.Width - 80, 345), BackColor = Color.White };
-            body.Paint += (s, e) => DrawRichCentered(e.Graphics, body.ClientRectangle, text, 30f, Color.FromArgb(102, 114, 127));
-            form.Controls.Add(body);
-            // icona de pop-out d'X-Plane: dos quadrats encavalcats (dibuixada en codi, sense imatge)
-            var icon = new Panel { Size = new Size(96, 96), BackColor = Color.FromArgb(28, 30, 34) };
-            icon.Location = new Point((form.ClientSize.Width - icon.Width) / 2, body.Bottom + 16);
-            icon.Paint += (s, e) =>
-            {
-                var g = e.Graphics;
-                using var pen = new Pen(Color.FromArgb(225, 228, 232), 5f);
-                g.DrawRectangle(pen, 34, 20, 42, 42);                                       // quadrat del darrere
-                using (var bg = new SolidBrush(icon.BackColor)) g.FillRectangle(bg, 20, 34, 42, 42);
-                g.DrawRectangle(pen, 20, 34, 42, 42);                                       // quadrat del davant
-            };
-            if (xplane) form.Controls.Add(icon);
-            var ok = new Button
-            {
-                Text = "Got it",
-                Size = new Size(320, 64),
-                Font = new Font("Segoe UI", 30f, FontStyle.Bold, GraphicsUnit.Pixel),
-                BackColor = Color.FromArgb(22, 32, 42),
-                ForeColor = Color.White,
-                FlatStyle = FlatStyle.Flat
-            };
-            ok.FlatAppearance.BorderSize = 0;
-            ok.Location = new Point((form.ClientSize.Width - ok.Width) / 2, form.ClientSize.Height - ok.Height - 24);
-            ok.Click += (s, e) => form.Close();
-            form.Controls.Add(ok);
-            // a més, una creu de tancar a la cantonada de dalt a la dreta
-            var close = new Label
-            {
-                Text = "✕",
-                Font = new Font("Segoe UI", 36f, FontStyle.Bold, GraphicsUnit.Pixel),
-                ForeColor = Color.FromArgb(102, 114, 127),
-                TextAlign = ContentAlignment.MiddleCenter,
-                Size = new Size(56, 56),
-                Location = new Point(form.ClientSize.Width - 66, 10),
-                Cursor = Cursors.Hand
-            };
-            close.Click += (s, e) => form.Close();
-            form.Controls.Add(close);
-            close.BringToFront();
-            _xpPopoutMsg = form;
-            form.Show(this);
-        }
 
         /// <summary>En tancar l'app: tanca a X-Plane les pantalles del ToLiss que l'app tenia encaixades.</summary>
         private void CloseXPlaneScreens()

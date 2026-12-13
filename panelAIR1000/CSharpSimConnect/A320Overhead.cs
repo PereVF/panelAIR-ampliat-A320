@@ -5587,6 +5587,7 @@ namespace panelAIR1000
             {
                 if (gi == 4 && IsisDrawn) continue;   // (v2: l'ISIS la pinta l'app)
                 if (only >= 0 && gi != only) continue;
+                if (PopHinted(gi)) continue;          // (falta la finestra: el forat és tapat amb la instrucció de pop-out)
                 var gl = _screenGlass[gi];
                 var gr = Rectangle.FromLTRB(
                     (int)Math.Round(_offX + gl.Left * s), (int)Math.Round(_offY - _scrollY + (gl.Top - sh) * s),
@@ -9725,6 +9726,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             var gIsis = R(1068, 550, 1212, 699);
             _screenGlass.Add(gIsis);   // forat (vidre 4): s'hi encaixa la finestra pop-out de l'ISIS
             _isisV2 = Add(new OhIsis("MIP_ISIS_SCREEN", gIsis));   // (v2: l'ISIS la pinta l'app; sense dades no es pinta)
+            AddPopHints();
             Key("MIP_ISIS_BUGS", 1088 * k, 533 * k, 38 * k, 12 * k, "BUGS").BigText = true;
             Key("MIP_ISIS_LS", 1154 * k, 533 * k, 38 * k, 12 * k, "LS").BigText = true;
             Key("MIP_ISIS_PLUS", 1047 * k, 570 * k, 13 * k, 33 * k, "+").BigText = true;

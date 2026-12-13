@@ -1181,6 +1181,8 @@ namespace panelAIR1000
         public McduScreen? Screen;
         /// <summary>(A320neo v2) Imatge de la pop-out de la MCDU (amagada darrere l'app): es dibuixa en lloc del text.</summary>
         public Bitmap? Image;
+        /// <summary>(A320neo v2) Mentre no hi ha la pop-out d'aquesta MCDU: com treure-la (A320PopHints.cs).</summary>
+        public PopHint? Hint;
         public OhMcduText(string id, RectangleF glass) { Id = id; _r = glass; Bounds = glass; }
         public override bool HitTest(PointF p) => false;
         public override RectangleF DirtyBounds => Bounds;
@@ -1216,6 +1218,7 @@ namespace panelAIR1000
 
         public override void Draw(Graphics g)
         {
+            if (Image == null && Hint != null) { Hint.Draw(g, _r); return; }
             if (Image is Bitmap img)
             {
                 try
