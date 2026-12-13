@@ -191,6 +191,8 @@ namespace SimConnect3
             ("PED_COCKPIT_DOOR_SW", "S_PED_COCKPIT_DOOR", new[] { 2, 1, 0 }),   // (al Fenix 0 = LOCK i 2 = UNLOCK: al revés que l'app)
             ("PED_RUD_TRIM", "S_FC_RUDDER_TRIM", null),
             ("PED_GRAVITY_GEAR", "S_HYD_GRAVITY_GEAR_EXTEND", null),
+            // (Pere 2026-12-13) tapa de l'EMER CANC: 1 = oberta (Interactions.xml, FNX32X_Interact_Switch_Cover_Template)
+            ("PED_ECP_EMERCANC_GUARD", "S_ECAM_EMER_CANCEL_Cover", null),
         };
 
         /// <summary>Tecles de l'ECAM (app → nom del Fenix: S_ECAM_x és l'ordre, I_ECAM_x el llum quan n'hi ha).</summary>
@@ -264,7 +266,7 @@ namespace SimConnect3
         };
 
         // pantalla+QNH+palanques, llums, selectors, llegendes, rellotge i data
-        const int FenixReadCount = 20 + 33 + 29 + 20 + 4 + 4 + 1 + 2 + 5 + 1 + 1 + 4 + 2;   // (+ RUD TRIM: 4 L-vars del Fenix) (+ GRAVITY GEAR: maneta i voltes)   // (lluminositats: ECAM i FLOOD / INTEG LT)   // (+ codi del transponedor)   // … + flaps + lluminositat de l'ECAM + GCS
+        const int FenixReadCount = 20 + 33 + 30 + 20 + 4 + 4 + 1 + 2 + 5 + 1 + 1 + 4 + 2;   // (+ RUD TRIM: 4 L-vars del Fenix) (+ GRAVITY GEAR: maneta i voltes)   // (lluminositats: ECAM i FLOOD / INTEG LT)   // (+ codi del transponedor)   // … + flaps + lluminositat de l'ECAM + GCS
         /// <summary>
         /// FLAPS del Fenix (PROVISIONAL, per confirmar amb Pere): es llegeixen dues L-vars candidates i cada canvi
         /// s'apunta al registre (finestra de lectura en directe); la que es mogui és la bona. S'aplica S_FC_FLAPS (0 … 4).
@@ -579,7 +581,7 @@ namespace SimConnect3
                 ov.SetPosition(p + "_ON_OFF", v[o + 2] > 0.5 ? 0 : 1);          // app 0 = ON (amunt)
                 ov.SetPosition(p + "_NAV_GUARD", v[o + 3] > 0.5 ? 1 : 0);       // 1 = tapa oberta
                 ov.SetKeyHidden(p + "_LOAD", true);                             // (LOAD només el té el FBW)
-                ov.SetKeyHidden("PED_ECP_EMERCANC_GUARD", true);                // (tapa de l'EMER CANC: el Fenix no en té)
+                ov.SetKeyHidden("PED_ECP_EMERCANC_GUARD", false);               // (tapa de l'EMER CANC: el Fenix en té)
                 ov.SetWxV2(false);                                               // (WXR de l'app: el del v2 només amb el v2)
                 ov.SetIsisV2(null);                                              // (ISIS pintada per l'app: només amb el v2)
                 ov.ClearAcpLitSim();                                            // (LED dels rotatius de l'ACP: els del v2 no es queden)
@@ -715,6 +717,7 @@ namespace SimConnect3
                 return true;
             }
             if (id == "PED_TRIM") { FenixTrimCmd(cmd); return true; }
+            if (id == "PED_ECP_EMERCANC_GUARD") { if (cmd is "OPEN" or "CLOSE") SendGenericRpn(Set("S_ECAM_EMER_CANCEL_Cover", cmd == "OPEN" ? 1 : 0)); return true; }
             if (TrySendFenixRmp(id, cmd)) return true;
             if (TrySendFenixAcp(id, cmd)) return true;
             // ATC: tecles del codi i IDENT (polsadors momentanis del Fenix)
