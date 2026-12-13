@@ -774,8 +774,8 @@ namespace SimConnect3
             if (id == "PED_GRAVITY_GEAR" && cmd.StartsWith("HANDLE:"))
             {
                 bool outH = cmd == "HANDLE:1";
-                // (com a la cabina 3D: el Fenix no deixa guardar la manovella amb el tren estès, i al 2024 amb cap volta feta; l'app hi torna. El 2020, provat per Pere: no tocar)
-                if (!outH && _fxGrav is var (_, ft) && ft > (_isMsfs2024 ? 0.001f : 2.99f))
+                // (com a la cabina 3D: amb el tren estès per gravetat, el Fenix no deixa guardar la manovella; l'app hi torna)
+                if (!outH && _fxGrav is var (_, ft) && ft > 2.99f)
                 {
                     int back = 1000 + (int)Math.Round(ft * 100);   // (passat el marge en què l'app no accepta lectures després d'un toc)
                     Task.Delay(900).ContinueWith(_ => { try { BeginInvoke(new Action(() => _a320Overhead?.SetPosition("PED_GRAVITY_CRANK", back))); } catch { } });
