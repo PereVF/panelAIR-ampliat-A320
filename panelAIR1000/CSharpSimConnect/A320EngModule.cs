@@ -35,23 +35,23 @@ internal sealed class OhEngModule : OhElement, IOhModule
         // el mateix que el pedestal (BuildPedestal, panell ENG)
         var ry = new[] { 1713 * K, 1928 * K };
         _plate = new OhPanel(R(799, 1683, 1185, 1956), Array.Empty<float>(), Array.Empty<float>(), 1.5f, 2.5f, ry, ry);
-        Lb("ENG", 1003, 1700, 15f);
-        Lb("MASTER 1", 917, 1702, 9f); Lb("MASTER 2", 1095, 1702, 9f);
-        Lb("ON", 850, 1748, 9f); Lb("OFF", 852, 1800, 9f);
-        Lb("ON", 1158, 1748, 9f); Lb("OFF", 1158, 1800, 9f);
-        Lb("MODE", 997, 1783, 9f); Lb("NORM", 997, 1798, 9f);
-        Lb("CRANK", 920, 1834, 9f); Lb("IGN", 1062, 1815, 9f); Lb("START", 1066, 1830, 9f);
-        _silk.Add(new OhArcDial(995 * K, 1886 * K, 60 * K, -55, 55, new float[] { -50, 0, 50 }, false));
-        Lb("1", 880, 1932, 10f); Lb("2", 1110, 1932, 10f);
-        var mode = new OhKnob("PED_ENG_MODE", 995 * K, 1886 * K, 30f, 1, new float[] { -50, 0, 50 }, KnobStyle.Pointer)
+        Lb("ENG", 992, 1700, 15f);
+        Lb("MASTER 1", 903, 1695.5f, 9f); Lb("MASTER 2", 1081, 1695.5f, 9f);
+        Lb("ON", 836, 1739, 9f); Lb("OFF", 836, 1789, 9f);
+        Lb("ON", 1148, 1739, 9f); Lb("OFF", 1148, 1789, 9f);
+        Lb("MODE", 992, 1789, 9f); Lb("NORM", 992, 1804, 9f);
+        Lb("CRANK", 915, 1848, 9f); Lb("IGN", 1068, 1841, 9f); Lb("START", 1068, 1855, 9f);
+        _silk.Add(new OhArcDial(992 * K, 1891 * K, 60 * K, -55, 55, new float[] { -50, 0, 50 }, false));
+        Lb("1", 861, 1938, 10f); Lb("2", 1123, 1938, 10f);
+        var mode = new OhKnob("PED_ENG_MODE", 992 * K, 1891 * K, 30f, 1, new float[] { -50, 0, 50 }, KnobStyle.Pointer)
         { ZoneHalfWidth = 1.5f, ZoneUp = 1.1f, ZoneDown = 1.3f };
         Parts = new OhElement[]
         {
-            new OhAnnunciator("PED_ENG_FIRE_1", R(848, 1846, 912, 1914), "FIRE", "FAULT"),
-            new OhAnnunciator("PED_ENG_FIRE_2", R(1078, 1846, 1142, 1914), "FIRE", "FAULT"),
+            new OhAnnunciator("PED_ENG_FIRE_1", R(829, 1854, 893, 1922), "FIRE", "FAULT"),
+            new OhAnnunciator("PED_ENG_FIRE_2", R(1091, 1854, 1155, 1922), "FIRE", "FAULT"),
             mode,
-            new OhEngMaster("PED_ENG_MASTER_1", R(865, 1714, 965, 1788), "1"),
-            new OhEngMaster("PED_ENG_MASTER_2", R(1043, 1714, 1143, 1788), "2"),
+            new OhEngMaster("PED_ENG_MASTER_1", R(855.5f, 1709.5f, 950.5f, 1779.8f), "1"),
+            new OhEngMaster("PED_ENG_MASTER_2", R(1033.5f, 1709.5f, 1128.5f, 1779.8f), "2"),
         };
         foreach (var p in Parts) p.Host = this;
         Src = _plate.Bounds;

@@ -754,19 +754,19 @@ namespace panelAIR1000
             if (EngNew) Pp(799, 1683, 1185, 1956, null, null, Y(1713, 1928), Y(1713, 1928));   // (proposta a la URL: més marge amb els veïns)
             else Pp(795, 1675, 1192, 1960, null, null, Y(1693, 1941), Y(1693, 1941));   // ENG: estrelles grans
 
-            Lb("ENG", 1003, 1700, 15f);
-            Lb("MASTER 1", 917, 1702, 9f); Lb("MASTER 2", 1095, 1702, 9f);
-            Add(new OhEngMaster("PED_ENG_MASTER_1", R(865, 1714, 965, 1788), "1"));
-            Add(new OhEngMaster("PED_ENG_MASTER_2", R(1043, 1714, 1143, 1788), "2"));
-            Lb("ON", 850, 1748, 9f); Lb("OFF", 852, 1800, 9f);
-            Lb("ON", 1158, 1748, 9f); Lb("OFF", 1158, 1800, 9f);
-            Lb("MODE", 997, 1783, 9f); Lb("NORM", 997, 1798, 9f);
-            Lb("CRANK", 920, 1834, 9f); Lb("IGN", 1062, 1815, 9f); Lb("START", 1066, 1830, 9f);
-            _silk.Add(new OhArcDial(995 * k, 1886 * k, 60 * k, -55, 55, new float[] { -50, 0, 50 }, false));
-            { var em = Kn("PED_ENG_MODE", 995, 1886, 30f, 1, new float[] { -50, 0, 50 }); em.ZoneHalfWidth = 1.5f; em.ZoneUp = 1.1f; em.ZoneDown = 1.3f; }   // dues zones: esquerra (CRANK) i dreta (IGN START)
-            Add(new OhAnnunciator("PED_ENG_FIRE_1", R(848, 1846, 912, 1914), "FIRE", "FAULT"));
-            Add(new OhAnnunciator("PED_ENG_FIRE_2", R(1078, 1846, 1142, 1914), "FIRE", "FAULT"));
-            Lb("1", 880, 1932, 10f); Lb("2", 1110, 1932, 10f);
+            Lb("ENG", 992, 1700, 15f);
+            Lb("MASTER 1", 903, 1695.5f, 9f); Lb("MASTER 2", 1081, 1695.5f, 9f);
+            Add(new OhEngMaster("PED_ENG_MASTER_1", R(855.5f, 1709.5f, 950.5f, 1779.8f), "1"));
+            Add(new OhEngMaster("PED_ENG_MASTER_2", R(1033.5f, 1709.5f, 1128.5f, 1779.8f), "2"));
+            Lb("ON", 836, 1739, 9f); Lb("OFF", 836, 1789, 9f);
+            Lb("ON", 1148, 1739, 9f); Lb("OFF", 1148, 1789, 9f);
+            Lb("MODE", 992, 1789, 9f); Lb("NORM", 992, 1804, 9f);
+            Lb("CRANK", 915, 1848, 9f); Lb("IGN", 1068, 1841, 9f); Lb("START", 1068, 1855, 9f);
+            _silk.Add(new OhArcDial(992 * k, 1891 * k, 60 * k, -55, 55, new float[] { -50, 0, 50 }, false));
+            { var em = Kn("PED_ENG_MODE", 992, 1891, 30f, 1, new float[] { -50, 0, 50 }); em.ZoneHalfWidth = 1.5f; em.ZoneUp = 1.1f; em.ZoneDown = 1.3f; }   // dues zones: esquerra (CRANK) i dreta (IGN START)
+            Add(new OhAnnunciator("PED_ENG_FIRE_1", R(829, 1854, 893, 1922), "FIRE", "FAULT"));
+            Add(new OhAnnunciator("PED_ENG_FIRE_2", R(1091, 1854, 1155, 1922), "FIRE", "FAULT"));
+            Lb("1", 861, 1938, 10f); Lb("2", 1123, 1938, 10f);
 
             // racons on el pedestal s'estreny: paret, esglaó, paret i fosc (no es veu el que hi ha a sota)
             _silk.Add(new OhPedSideWell(PedWells[0], true)); _silk.Add(new OhPedSideWell(PedWells[1], false));
