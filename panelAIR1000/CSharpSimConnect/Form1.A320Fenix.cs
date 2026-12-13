@@ -806,7 +806,8 @@ namespace SimConnect3
             bool powered = v[12] > 0.5, mach = v[1] > 0.5, trk = v[7] > 0.5;
             double spd = mach && v[0] > 2 ? v[0] / 100.0 : v[0];      // (per si el Mach arriba com a 78 en lloc de 0.78)
             double vs = v[10];
-            double fpa = Math.Abs(vs) >= 10 ? vs / 10.0 : vs;         // (per si l'FPA arriba com a 8 en lloc de 0.8)
+            // (Pere 2026-12-13, Fenix 3.0) en TRK-FPA, N_FCU_VS ve en mil·lèsimes de grau: 900 = +0.9
+            double fpa = Math.Abs(vs) >= 100 ? vs / 1000.0 : Math.Abs(vs) >= 10 ? vs / 10.0 : vs;
             _fxFcu = new panelAIR1000.FcuState(powered,
                 spd, mach, v[2] > 0.5, v[3] > 0.5,
                 v[4], v[5] > 0.5, v[6] > 0.5, trk,
