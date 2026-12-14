@@ -16,6 +16,8 @@ internal sealed class OhAcpKey : OhElement, IOhSetIndex
     public bool CallLit;
     /// <summary>VOICE: es queda encesa / apagada a cada toc (sense simulador); la resta, polsadors.</summary>
     public bool Toggle;
+    /// <summary>(A320neo v2, 2026-12-14) tecla sense les ratlles del llum (PA de l'ACP de l'overhead).</summary>
+    public bool NoBars;
     float _hold;
     public OhAcpKey(string id, RectangleF r, string label, bool text = false, string? small = null) { Id = id; Bounds = r; Label = label; _text = text; _small = small; }
     public override RectangleF DirtyBounds => RectangleF.Inflate(Bounds, 3, 3);
@@ -37,8 +39,8 @@ internal sealed class OhAcpKey : OhElement, IOhSetIndex
     {
         bool down = _hold > 0 || _in;
         var r = down ? RectangleF.Inflate(Bounds, -0.4f, -0.4f) : Bounds;
-        if (_text) A320OverheadControl.AcpTextKey(g, r, Label, _small, Lit);
-        else A320OverheadControl.AcpCallKey(g, r, Label, Lit, CallLit);
+        if (_text) A320OverheadControl.AcpTextKey(g, r, Label, _small, Lit, A320OverheadControl.OvhdSim == 4);
+        else A320OverheadControl.AcpCallKey(g, r, Label, Lit, CallLit, !NoBars);
         if (down) using (var db = new SolidBrush(Color.FromArgb(50, 0, 0, 0))) g.FillRectangle(db, r);
     }
 }

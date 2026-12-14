@@ -61,7 +61,7 @@ public sealed partial class A320OverheadControl
     }
 
     /// <summary>Tecla negra de l'ACP (captura): cara negra brillant, vora fina clara, llum de tres ratlles a dalt i rètol gris fosc.</summary>
-    internal static void AcpCallKey(Graphics g, RectangleF r, string label, bool lit, bool callLit = false)
+    internal static void AcpCallKey(Graphics g, RectangleF r, string label, bool lit, bool callLit = false, bool bars = true)
     {
         float rad = Math.Min(2.2f, r.Height * 0.12f);
         using (var sp = Oh.RoundRect(r, rad)) Oh.SoftShadow(g, sp, 0.6f, 1.2f, 1.4f, 140);
@@ -72,7 +72,7 @@ public sealed partial class A320OverheadControl
         }
         // llum: tres ratlles horitzontals
         float bw = r.Width * 0.5f, bh = r.Height * 0.075f, gap = r.Height * 0.12f, y0 = r.Y + r.Height * 0.17f;
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; bars && i < 3; i++)
         {
             var bar = new RectangleF(r.X + (r.Width - bw) / 2, y0 + i * gap, bw, bh);
             if (lit)
@@ -86,7 +86,7 @@ public sealed partial class A320OverheadControl
     }
 
     /// <summary>Tecla negra amb el rètol blanc gruixut (VOICE, RESET); opcionalment una llegenda petita apagada a dalt (ON).</summary>
-    internal static void AcpTextKey(Graphics g, RectangleF r, string label, string? small, bool smallLit = false)
+    internal static void AcpTextKey(Graphics g, RectangleF r, string label, string? small, bool smallLit = false, bool threeBars = false)
     {
         float rad = Math.Min(2.2f, r.Height * 0.12f);
         using (var sp = Oh.RoundRect(r, rad)) Oh.SoftShadow(g, sp, 0.6f, 1.2f, 1.4f, 140);
@@ -95,7 +95,18 @@ public sealed partial class A320OverheadControl
             using (var bb = new LinearGradientBrush(RectangleF.Inflate(r, 0, 0.5f), Color.FromArgb(26, 32, 40), Color.FromArgb(12, 16, 21), 90f)) g.FillPath(bb, bp);
             using (var pe = new Pen(Color.FromArgb(150, 92, 102, 116), 0.45f)) g.DrawPath(pe, bp);
         }
-        if (small == null && smallLit)
+        if (small == null && smallLit && threeBars)
+        {
+            // (A320neo v2, 2026-12-14) RESET amb la prova de llums: les tres ratlles verdes de les tecles CALL
+            float bw = r.Width * 0.5f, bh = r.Height * 0.075f, gap = r.Height * 0.12f;
+            for (int i = 0; i < 3; i++)
+            {
+                var bar = new RectangleF(r.X + (r.Width - bw) / 2, r.Y + r.Height * 0.1f + i * gap, bw, bh);
+                using (var gl = new SolidBrush(Color.FromArgb(80, 80, 228, 68))) g.FillRectangle(gl, RectangleF.Inflate(bar, 0.8f, 0.6f));
+                using (var lb = new SolidBrush(Color.FromArgb(84, 232, 70))) g.FillRectangle(lb, bar);
+            }
+        }
+        else if (small == null && smallLit)
         {
             // RESET encès (captura del ToLiss, Pere 2026-12-04): barreta verda a dalt, centrada, amb una mica de resplendor
             var bar = new RectangleF(r.X + r.Width * 0.33f, r.Y + r.Height * 0.13f, r.Width * 0.34f, r.Height * 0.11f);
@@ -103,7 +114,7 @@ public sealed partial class A320OverheadControl
             using (var lb = new SolidBrush(Oh.Green)) g.FillRectangle(lb, bar);
         }
         if (small != null) Oh.Text(g, small, r.X + r.Width / 2, r.Y + r.Height * 0.27f, r.Height * 0.24f, smallLit ? Oh.Green :Color.FromArgb(62, 72, 84), false);
-        Oh.Text(g, label, r.X + r.Width / 2, r.Y + r.Height * (small != null ? 0.67f : 0.58f), r.Height * 0.4f, Color.FromArgb(232, 234, 240), true);
+        Oh.Text(g, label, r.X + r.Width / 2, r.Y + r.Height * (small != null ? 0.67f : threeBars ? 0.7f : 0.58f), r.Height * (small == null && threeBars ? 0.36f : 0.4f), Color.FromArgb(232, 234, 240), true);
     }
 
     /// <summary>Rotatiu de volum de l'ACP (captura): anell exterior negre estriat amb un reflex daurat, cara plana lavanda

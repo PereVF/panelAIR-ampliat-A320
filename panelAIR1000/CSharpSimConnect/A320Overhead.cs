@@ -1920,6 +1920,8 @@ namespace panelAIR1000
 
         /// <summary>Estil del panell principal (marc fosc, cara enfonsada).</summary>
         public bool Mip;
+        /// <summary>Requadre de la llegenda de baix (null = segons el text: OFF, ON, MAN…).</summary>
+        public bool? LowerBoxed;
 
         public override void Draw(Graphics g)
         {
@@ -1994,7 +1996,7 @@ namespace panelAIR1000
             g.TranslateTransform(fcx, cy); g.ScaleTransform(k, k); g.TranslateTransform(-fcx, -cy);
             using (var sep = new Pen(Color.FromArgb(70, 0, 0, 0), 0.6f)) g.DrawLine(sep, fr.X + 2, cy, fr.Right - 2, cy);
             Oh.Legend(g, new RectangleF(fr.X, fr.Y, fr.Width, fh), Upper, UpperColor, Owner.Level(UpperLevel, Test), false, false);
-            Oh.Legend(g, new RectangleF(fr.X, cy, fr.Width, fh), Lower, LowerColor, Owner.Level(LowerLevel, Test), Oh.Boxed(Lower), false);
+            Oh.Legend(g, new RectangleF(fr.X, cy, fr.Width, fh), Lower, LowerColor, Owner.Level(LowerLevel, Test), LowerBoxed ?? Oh.Boxed(Lower), false);
             g.Restore(lst);
         }
     }
@@ -2453,14 +2455,21 @@ namespace panelAIR1000
         /// <summary>Molla als dos costats (p.ex. RUD TRIM): qualsevol posició que no sigui MomentaryReturn hi torna sola.</summary>
         public bool SpringCenter;
         float _momT;
-        public override bool Animating => Math.Abs(_ang - _angles[Index]) > 0.05f || Math.Abs(_fine - _fineT) > 0.05f || _momT > 0 || _pushT > 0 || _rpDir != 0;
+        /// <summary>
+        /// (A320neo v2, 2026-12-14) Rotatiu amb més posicions que marques té l'escala: angle llegit del simulador (null = el de la
+        /// posició Index) i cada toc envia "INC" / "DEC" (un pas com el de la cabina); el pom només gira quan l'avió ho confirma.
+        /// </summary>
+        float? _simAng;
+        public bool SetAngle(float a) { if (_simAng is float o && Math.Abs(o - a) < 0.05f) return false; _simAng = a; return true; }
+        float TargetAng => _simAng ?? _angles[Index];
+        public override bool Animating => Math.Abs(_ang - TargetAng) > 0.05f || Math.Abs(_fine - _fineT) > 0.05f || _momT > 0 || _pushT > 0 || _rpDir != 0;
         // (Dual) el pom petit (decimals) gira pel seu compte; tots dos més a poc a poc perquè es vegi girar l'estriat (Pere)
         float _fine, _fineT;
         public override void Tick(float dt)
         {
             RepeatTick();
             float sp = Style == KnobStyle.Dual ? 90f : 600f;   // (estries de 3,6°: menys de mitja estria per fotograma, si no sembla que giri al revés)
-            _ang = Approach(_ang, _angles[Index], dt * sp);
+            _ang = Approach(_ang, TargetAng, dt * sp);
             _fine = Approach(_fine, _fineT, dt * sp);
             if (_pushT > 0) _pushT = Math.Max(0, _pushT - dt);
             if (_momT > 0 && (_momT -= dt) <= 0 && (Index == MomentaryIndex || (SpringCenter && Index != MomentaryReturn)) && MomentaryReturn >= 0)
@@ -2486,6 +2495,7 @@ namespace panelAIR1000
                 DualStep(dir, p.Y >= _cy);                   // a dalt enters, a baix decimals
                 return;
             }
+            if (_simAng != null && Owner.SimDriven) { Owner.RaiseCommand(Id, dir > 0 ? "INC" : "DEC"); return; }
             if (SendSteps) Owner.RaiseCommand(Id, dir > 0 ? "INC" : "DEC");
             int ni = Index + dir;
             if (Wrap) ni = (ni + _angles.Length) % _angles.Length;
@@ -5717,6 +5727,15 @@ namespace panelAIR1000
                 _ov?.SetPosition(id, index); _ped?.SetPosition(id, index);
                 return;
             }
+            // angle d'un rotatiu amb posicions entremig de l'escala: "<id>#ANG" (dècimes de grau)
+            if (id.EndsWith("#ANG") && OvhdSim != 4) return;   // (en canviar a un altre avió)
+            if (id.EndsWith("#ANG"))
+            {
+                if (_byId.TryGetValue(id[..^4], out var ae) && ae is OhKnob ak && ak.SetAngle(index / 10f))
+                { Redraw(TopDirty(ak)); if (ak.Animating) { _animating.Add(ak.Host ?? ak); StartAnim(); } }
+                _ov?.SetPosition(id, index); _ped?.SetPosition(id, index);
+                return;
+            }
             // polsador premut ara mateix al simulador: "<id>#HELD" (1 = premut)
             if (id.EndsWith("#HELD"))
             {
@@ -8698,6 +8717,10 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                                 || isg.Id is "SIGNS_EMER_EXIT_LT_PB" or "EMER_RAT_EMER_GEN" or "OXY_PASSENGER" or "CARGO_SMOKE_FWD" or "CARGO_SMOKE_AFT"))
                         { isg.MakeMomentary(); isg.NoTap = true; }
                         if (e is OhPushButton { Id: "ELEC_EXT_PWR" } iep) iep.MakeMomentary();   // (Pere 2026-12-09: momentani al VC del v2)
+                        if ((e as OhPushButton ?? (e as OhGuard)?.Inner as OhPushButton) is OhPushButton ipb) IniPbLook(ipb);
+                        if (e is OhAcpKey { Id: "ACP_PA" } ipa) ipa.NoBars = true;
+                        if (e is OhLitText { Id: "ADIRS_ON_BAT" } iob) iob.Col = Oh.Red;
+                        if (e is OhSeg7 { Id: "ELEC_BAT1_V" or "ELEC_BAT2_V" } ibv) ibv.Col = Color.FromArgb(255, 190, 50);
                         continue;
                     }
                     if (OvhdSim == 1)
@@ -8750,6 +8773,29 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             _els = _els.OrderBy(e => e.Z).ToList(); AutoZones();
             _page = 0;
             _pages[0].Visited = true;
+        }
+
+        /// <summary>
+        /// (A320neo v2, 2026-12-14) Polsadors de l'overhead com la cabina, mirats un per un a l'MSFS 2024 (prement-los i amb la prova de
+        /// llums): els que al v2 no queden enfonsats (al codi de l'avió no tenen DOWN_STATE_CODE) i els textos i colors de les llegendes.
+        /// </summary>
+        static void IniPbLook(OhPushButton b)
+        {
+            if (b.Id is "ADIRS_IR1" or "ADIRS_IR2" or "ADIRS_IR3" or "ADIRS_ADR1" or "ADIRS_ADR2" or "ADIRS_ADR3" or "OXY_CREW_SUPPLY" or "FUEL_XFEED"
+                or "ANTI_ICE_WING" or "ANTI_ICE_ENG1" or "ANTI_ICE_ENG2" or "PROBE_WINDOW_HEAT" or "PRESS_MODE_SEL" or "ENG_MAN_START1" or "ENG_MAN_START2"
+                or "AIRCOND_RAM_AIR" or "PRESS_DITCHING" or "EVAC_COMMAND" or "RCDR_GND_CTL") b.MakeMomentary();
+            switch (b.Id)
+            {
+                case "HYD_YELLOW_ELEC_PUMP": case "FUEL_XFEED": case "GPWS_LDG_FLAP3": case "EVAC_COMMAND": case "AIRCOND_RAM_AIR": case "PRESS_DITCHING":
+                    b.LowerColor = Oh.White; break;
+                case "CALLS_EMER": b.UpperColor = Oh.Red; b.LowerColor = Oh.White; break;
+                case "EMER_GEN1_LINE": b.UpperColor = Oh.Red; break;
+                case "ELEC_COMMERCIAL": b.Upper = "••"; b.UpperColor = Oh.White; break;
+                case "SIGNS_EMER_EXIT_LT_PB": b.Upper = ""; b.LowerColor = Oh.Red; b.LowerBoxed = false; break;
+                case "PA_SYS": b.Upper = "IN USE"; b.UpperColor = Oh.Blue; break;
+                case "CARGO_SMOKE_FWD": case "CARGO_SMOKE_AFT": b.UpperColor = Oh.Red; b.Lower = "SQUIB"; b.LowerColor = Oh.White; break;
+                case "ENG1_AGENT1": case "ENG1_AGENT2": case "ENG2_AGENT1": case "ENG2_AGENT2": case "APU_AGENT": b.LowerBoxed = true; break;
+            }
         }
 
         // ───────────────────────────── Columna esquerra ─────────────────────────────
@@ -9301,7 +9347,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             Ln(806, 593, 814, 593); Arrow(810, 601, 270);
             L("AC ESS FEED", 751.5f, 586.5f, 5.5f);
             PB("ELEC_AC_ESS_FEED", 752, 595, "FAULT", "ALTN");
-            Box("AC BUS 1", 441, 628); Box("AC ESS BUS", 627, 628); Box("AC BUS 2", 810, 628);
+            Box("AC BUS 1", 441, 628); Box(IniOv ? "AC BUS ESS" : "AC ESS BUS", 627, 628); Box("AC BUS 2", 810, 628);
             LnW(TK, 467, 628, 597, 628); Arrow(593, 628, 0);
             if (fb) LnW(TK, 661, 628, 730, 628);
             else LnW(TN, 661, 628, 785, 628);

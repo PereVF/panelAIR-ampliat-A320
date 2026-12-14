@@ -107,7 +107,7 @@ namespace SimConnect3
             // ── ELEC ──
             IniOff("ELEC_BAT1", "INI_OVHD_ELEC_BAT_1_PB_IS_AUTO_SWITCH", "INI_OVHD_ELEC_BAT_1_PB_HAS_FAULT"),
             IniOff("ELEC_BAT2", "INI_OVHD_ELEC_BAT_2_PB_IS_AUTO_SWITCH", "INI_OVHD_ELEC_BAT_2_PB_HAS_FAULT"),
-            IniOff("ELEC_COMMERCIAL", "INI_COMMERCIAL_ON", "INI_COMMERCIAL_FAULT"),
+            IniOff("ELEC_COMMERCIAL", "INI_COMMERCIAL_ON"),   // (2026-12-14: a la cabina, la meitat de dalt són dos punts que no s'encenen)
             IniOff("ELEC_GALLEY", "INI_GALLEY_CAB", "INI_GALLEY_FAULT"),
             IniOff("ELEC_GEN1", "INI_ENG1_GEN_ON", "INI_ENG1_GEN_FAULT"), IniOff("ELEC_GEN2", "INI_ENG2_GEN_ON", "INI_ENG2_GEN_FAULT"),
             IniOff("ELEC_APU_GEN", "INI_APU_GEN_ON", "INI_APU_GEN_FAULT"),
@@ -144,7 +144,7 @@ namespace SimConnect3
             IniMom("RCDR_GND_CTL", Tog("INI_GND_CTL"), null, "L:INI_GND_CTL"),
             IniHeld("RCDR_CVR_ERASE", "RCDR_CVR_ERASE"), IniHeld("RCDR_CVR_TEST", "RCDR_CVR_TEST"),
             // ── OXYGEN ──
-            IniLight("OXY_PASSENGER", "@0", "@0"),
+            IniLight("OXY_PASSENGER", "@0"),   // (2026-12-14: els punts de baix no s'encenen ni amb la prova de llums)
             IniOff("OXY_CREW_SUPPLY", "INI_CREW_SUPPLY"),
             IniMom("OXY_MASK_MAN_ON", Tog("INI_OXYGEN_MASK_MAN")),
             // ── CALLS (al v2: MECH, FWD, AFT i EMER sense ordre; sense ALL) ──
@@ -181,7 +181,7 @@ namespace SimConnect3
             IniOff("AIRCOND_PACK1", "INI_PACK1_BUTTON", "INI_PACK1_FAULT"), IniOff("AIRCOND_PACK2", "INI_PACK2_BUTTON", "INI_PACK2_FAULT"),
             IniOff("AIRCOND_ENG1_BLEED", "INI_ENGINE1_BLEED", "INI_ENG1_BLEED_FAULT"), IniOff("AIRCOND_ENG2_BLEED", "INI_ENGINE2_BLEED", "INI_ENG2_BLEED_FAULT"),
             IniOn("AIRCOND_APU_BLEED", "INI_APU_BLEED_BUTTON", "INI_APU_FAULT"),
-            IniOn("AIRCOND_RAM_AIR", "INI_RAM_AIR_ON", "INI_RAM_AIR_FAULT"),
+            IniOn("AIRCOND_RAM_AIR", "INI_RAM_AIR_ON"),   // (2026-12-14: els dos punts de dalt, tampoc)
             IniPos("AIRCOND_X_BLEED", "INI_XBLEED_MODE", FbS3),
             // ── ANTI ICE, PROBE / WINDOW HEAT ──
             IniOn("ANTI_ICE_WING", "INI_WING_ANTI_ICE", "INI_WING_ANTI_ICE_FAULT"),
@@ -191,7 +191,7 @@ namespace SimConnect3
             IniPos("PRESS_MAN_VS_CTL", "INI_MAN_VS_CONTROL_SWITCH", FbS3, hold: true),
             IniPb("PRESS_MODE_SEL", "L:INI_CABIN_MAN_PRESS", "L:INI_CABIN_MAN_PRESS_FAULT", "L:INI_CABIN_MAN_PRESS", I1("INI_CABIN_MAN_PRESS_BUTTON")),
             IniPos("PRESS_LDG_ELEV", "INI_LDG_ELEV_KNOB", new double[] { 0, 5.88, 17.65, 29.41, 41.18, 52.94, 64.71, 76.47, 88.24, 100 }),
-            IniOn("PRESS_DITCHING", "INI_DITCHING_STATE", "INI_DITCHING_FAULT"),
+            IniOn("PRESS_DITCHING", "INI_DITCHING_STATE"),
             // ── EXT LT (posició 0 = la de dalt) ──
             IniPos("EXT_LT_STROBE", "INI_STROBE_LIGHT_SWITCH", FbS3),            // 0 ON, 1 AUTO, 2 OFF
             IniPos("EXT_LT_BEACON", "INI_BEACON_LIGHT_SWITCH", FbU1),            // 1 ON, 0 OFF
@@ -215,8 +215,8 @@ namespace SimConnect3
             IniLight("SIGNS_EMER_EXIT_LT_PB", null, "L:INI_EMER_EXIT_SWITCH>1.5"),
             // ── columna dreta: COCKPIT DOOR VIDEO, CARGO SMOKE, VENTILATION, ENG MAN START, WIPER ──
             IniOff("COCKPIT_DOOR_VIDEO", "INI_CKPT_DOOR_VIDEO"),
-            IniLight("CARGO_SMOKE_FWD", "@0", "L:INI_SMOKE_TEST_BUTTON|L:INI_CARGO_FWD_AGENT_SQUIB"),
-            IniLight("CARGO_SMOKE_AFT", "@0", "L:INI_SMOKE_TEST_BUTTON|L:INI_CARGO_AFT_AGENT_SQUIB"),
+            IniLight("CARGO_SMOKE_FWD", "@0", "@0"),   // (a la cabina del v2 ni el TEST ni el SQUIB les encenen: només la prova de llums)
+            IniLight("CARGO_SMOKE_AFT", "@0", "@0"),
             IniHeld("CARGO_SMOKE_TEST", "INI_SMOKE_TEST_BUTTON"),
             IniMom("CARGO_AGENT_FWD", I1("INI_CARGO_FWD_AGENT_DISCH")), IniMom("CARGO_AGENT_AFT", I1("INI_CARGO_AFT_AGENT_DISCH")),
             IniOn("VENT_BLOWER", "INI_VENT_BLOWER_STATE", "A320_VENT_BLOWER_FAULT"),
@@ -225,7 +225,7 @@ namespace SimConnect3
             IniOn("ENG_MAN_START1", "INI_ENG1_MANUAL_START"), IniOn("ENG_MAN_START2", "INI_ENG2_MANUAL_START"),
             IniPos("WIPER_1", "CPT_WIPER_SWITCH", FbS3), IniPos("WIPER_2", "FO_WIPER_SWITCH", FbS3),
             IniMom("RAIN_RPLNT_1", null), IniMom("RAIN_RPLNT_2", null),
-            IniLight("PA_SYS", "@0", "@0"),
+            IniLight("PA_SYS", "@0"),
             // ── tapes (Pere 2026-12-08: abans només a l'app). Cada tapa del v2 (INI_Covered_Push_Toggle_New, LOCK_NODE_ID x)
             // guarda el seu estat a L:__x_State (1 oberta); el FIRE del v2 només s'estira amb la seva tapa oberta ──
             IniGuard("ELEC_IDG1", "ELEC_IDG1_GUARD"), IniGuard("ELEC_IDG2", "ELEC_IDG2_GUARD"),
@@ -575,7 +575,13 @@ namespace SimConnect3
                 int ch = (int)Math.Round(G(IniTxVar(u)));
                 for (int i = 0; i < IniAcpTx.Length; i++) ov.SetLight($"{p}_CALL_{IniAcpTx[i]}", pw && (ch == i + 1 || test));
                 ov.SetPosition(p + "_INT_RAD", (int)Math.Clamp(Math.Round(G(IniIntRadVar(u))), 0, 2));
-                ov.SetLight(p + "_PA", pw && (G(IniPaVar(u)) > 0.5 || test));
+                // (2026-12-14) amb la prova de llums, a l'ACP de l'overhead la cabina encén VOICE ON i les ratlles de RESET, i la tecla PA no hi té cap llum (ni prement-la); el cinquè pom de baix té la ratlla avall a l'esquerra
+                if (u == 3)
+                {
+                    ov.SetLight("ACP_VOICE", pw && test); ov.SetLight("ACP_RESET", pw && test);
+                    ov.SetPosition("ACP_VOL_X5#VOL", 0);
+                }
+                ov.SetLight(p + "_PA", u != 3 && pw && (G(IniPaVar(u)) > 0.5 || test));
             }
         }
 
@@ -622,7 +628,7 @@ namespace SimConnect3
                 if (e.Id.EndsWith("_GUARD") && e.In is string gv && gv.StartsWith("L:__")) panelAIR1000.A320OverheadControl.IniSimGuards.Add(e.Id[..^6]);
             foreach (var id in new[] { "EMER_GEN_TEST", "EMER_MAN_ON", "OXY_MASK_MAN_ON", "CALLS_EMER" }) panelAIR1000.A320OverheadControl.IniSimGuards.Add(id);
             var common = new[] { IniAnn, "L:INI_BATTERY_ON", "L:INI_ELEC_AC_ESS_BUS_IS_POWERED", IniPwShed };
-            IniRegister(_iniOv, common.Concat(IniSpecsOf(IniOvhd)).Append(IniBat1V).Append(IniBat2V).Append(IniRmp3State), IniOvDef, IniOvReads, d => simconnect.RegisterDataDefineStruct<IniOvStruct>(d));
+            IniRegister(_iniOv, common.Concat(IniSpecsOf(IniOvhd)).Concat(Ini24.Values).Append(IniBat1V).Append(IniBat2V).Append(IniRmp3State), IniOvDef, IniOvReads, d => simconnect.RegisterDataDefineStruct<IniOvStruct>(d));
             IniRegister(_iniMain, common.Concat(IniSpecsOf(IniMain)).Concat(IniLights.SelectMany(l => FbSpecs(l.e))).Concat(IniMainExtra).Concat(IniAcpSpecs()),
                         IniMainDef, IniMainReads, d => simconnect.RegisterDataDefineStruct<IniMainStruct>(d));
             IniRegister(_iniFast, IniFastSpecs, IniFastDef, IniFastReads, d => simconnect.RegisterDataDefineStruct<IniFastStruct>(d));
@@ -719,7 +725,25 @@ namespace SimConnect3
             return true;
         }
 
-        static double IniG(IniRead r, double[] v, string spec) => r.Idx.TryGetValue(spec, out int i) ? v[i] : 0;
+        /// <summary>
+        /// (Pere 2026-12-14) Variables que el v2 té amb un altre nom a l'MSFS 2024. Es llegeixen totes dues (quan es fa el registre
+        /// encara no se sap quin simulador és) i es fa servir la que toca. ENG MAN START: amb el nom del 2020, l'app encenia l'ON
+        /// sense que la cabina l'encengués.
+        /// </summary>
+        static readonly Dictionary<string, string> Ini24 = new()
+        {
+            ["L:INI_ENG1_MANUAL_START"] = "L:INI_ENG1_MAN_START", ["L:INI_ENG2_MANUAL_START"] = "L:INI_ENG2_MAN_START",
+        };
+        string IniRpn24(string rpn)
+        {
+            if (_isMsfs2024) foreach (var kv in Ini24) rpn = rpn.Replace(kv.Key, kv.Value);
+            return rpn;
+        }
+        double IniG(IniRead r, double[] v, string spec)
+        {
+            if (_isMsfs2024 && Ini24.TryGetValue(spec, out var s24)) spec = s24;
+            return r.Idx.TryGetValue(spec, out int i) ? v[i] : 0;
+        }
         bool IniEval(IniRead r, double[] v, string e)
         {
             foreach (var and in FbParse(e))
@@ -774,11 +798,13 @@ namespace SimConnect3
         {
             if (r.Idx.Count == 0) return;
             bool test = IniTest(r, v);
+            // (2026-12-14) ANN LT a DIM: les llegendes de l'overhead baixen de to, com a la cabina
+            float on = r == _iniOv && Math.Abs(IniG(r, v, IniAnn) - 2) < 0.5 ? 0.55f : 1f;
             foreach (var e in table)
                 try
                 {
                     bool pw = e.Pwr == null || IniEval(r, v, e.Pwr);
-                    float? Lit(string? x) => x == null ? null : ((IniEval(r, v, x) || test) && pw ? 1f : 0f);
+                    float? Lit(string? x) => x == null ? null : ((IniEval(r, v, x) || test) && pw ? on : 0f);
                     float? u = Lit(e.U), l = Lit(e.L);
                     if (u != null || l != null) ov.SetLegend(e.Id, u, l);
                     switch (e.K)
@@ -789,6 +815,7 @@ namespace SimConnect3
                             break;
                         case FbK.Pos:
                             ov.SetPosition(e.Id, IniNearest(e.Map!, IniG(r, v, e.In!)));
+                            if (IniFine.TryGetValue(e.Id, out var fa)) ov.SetPosition(e.Id + "#ANG", (int)Math.Round(IniLerp(e.Map!, fa, IniG(r, v, e.In!)) * 10));
                             break;
                     }
                 }
@@ -799,6 +826,21 @@ namespace SimConnect3
                 }
         }
 
+        /// <summary>
+        /// (2026-12-14) Rotatius que a la cabina paren entre les marques: angle de cada valor del mapa (els mateixos de
+        /// BuildFenixBottom). El pom de l'app es posa on toca entre dues marques i cada toc és un pas com el de la cabina (5 de 100).
+        /// </summary>
+        static readonly Dictionary<string, double[]> IniFine = new()
+        {
+            ["PRESS_LDG_ELEV"] = new double[] { 0, 22, 52, 88, 122, 158, 192, 228, 262, 294 },
+            ["INT_LT_OVHD_INTEG"] = new double[] { -140, -105, -70, -35, 0, 35, 70, 105, 140 },
+        };
+        static double IniLerp(double[] xs, double[] ys, double x)
+        {
+            if (x <= xs[0]) return ys[0];
+            for (int i = 1; i < xs.Length; i++) if (x <= xs[i]) return ys[i - 1] + (ys[i] - ys[i - 1]) * (x - xs[i - 1]) / (xs[i] - xs[i - 1]);
+            return ys[^1];
+        }
         static int IniNearest(double[] map, double x)
         {
             int best = 0;
@@ -814,7 +856,8 @@ namespace SimConnect3
             // (Pere 2026-12-08) el v2 trunca a una decimal (28.39 → 28.3), no arrodoneix
             static string Volt(double x) => x < 0.5 ? "" : (Math.Floor(x * 10 + 1e-6) / 10).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
             ov.SetDisplay("ELEC_BAT1_V", test ? "88.8" : Volt(IniG(_iniOv, v, IniBat1V)));
-            ov.SetDisplay("ELEC_BAT2_V", test ? "88.8" : Volt(IniG(_iniOv, v, IniBat2V)));
+            // (2026-12-14) a l'MSFS 2024, la pantalla BAT 2 de la cabina mostra el valor de la bateria 1 (comprovat canviant cada variable)
+            ov.SetDisplay("ELEC_BAT2_V", test ? "88.8" : Volt(IniG(_iniOv, v, _isMsfs2024 ? IniBat1V : IniBat2V)));
         }
 
         private void IniApplyMain(panelAIR1000.A320OverheadControl ov, double[] v)
@@ -1504,7 +1547,7 @@ namespace SimConnect3
             {
                 case FbK.Lat:
                 case FbK.Fire:
-                    if (cmd == "PUSH") IniSend(e.Down!);
+                    if (cmd == "PUSH") IniSend(IniRpn24(e.Down!));
                     break;
                 case FbK.Mom:
                     if (cmd == "PUSH")
@@ -1535,6 +1578,8 @@ namespace SimConnect3
                         IniSend(Rpn(1));
                         break;
                     }
+                    if (cmd is "INC" or "DEC" && IniFine.ContainsKey(id))   // (un pas com el de la roda a la cabina)
+                    { IniSend($"({e.In}) 5 {(cmd == "INC" ? "+" : "-")} 0 max 100 min (>{e.In})"); break; }
                     if (cmd.StartsWith("POS:") && int.TryParse(cmd.AsSpan(4), out int p) && p >= 0 && p < e.Map!.Length)
                     {
                         IniSend(Rpn(p));
