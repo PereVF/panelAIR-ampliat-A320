@@ -399,7 +399,7 @@ namespace SimConnect3
             ("MIP_ISIS_MINUS", "PUSH", I1("INI_ISIS_MINUS_COMMAND"), "0 (>L:INI_ISIS_MINUS_COMMAND)"),
             ("MIP_ISIS_BARO", "PUSH", I1("INI_ISIS_BARO_PUSH_COMMAND"), null),
             ("MIP_ISIS_BARO", "INC", I1("INI_ISIS_BARO_PLUS_COMMAND"), null), ("MIP_ISIS_BARO", "DEC", I1("INI_ISIS_BARO_MINUS_COMMAND"), null),   // (comprovat: mou KOHLSMAN:3)
-            ("MIP_GEAR_LEVER", "DOWN", "(>K:GEAR_DOWN)", null), ("MIP_GEAR_LEVER", "UP", "(>K:GEAR_UP)", null),
+            ("MIP_GEAR_LEVER", "DOWN", "(>K:GEAR_DOWN)", null), ("MIP_GEAR_LEVER", "UP", "(A:SIM ON GROUND, bool) ! if{ (>K:GEAR_UP) }", null),   // (a terra no puja, com la cabina)
             // pedestal
             ("PED_RUD_TRIM_RESET", "PUSH", "(>K:RUDDER_TRIM_RESET)", null),   // (com la cabina del v2)
             ("PED_ATC_IDENT", "PUSH", "0 (>K:XPNDR_IDENT_ON)", null),
@@ -458,7 +458,7 @@ namespace SimConnect3
             "L:INI_Altitude_Dial", "L:INI_FCU_ALT_DOT", "L:INI_vvi_dial", "L:INI_FPA_DIAL", "L:INI_FCU_VS_DASHED", "L:INI_ALTITUDE_STATE",
             "L:XMLVAR_Baro1_Mode", "A:KOHLSMAN SETTING MB:1,millibars", "A:KOHLSMAN SETTING HG:1,inHg", "L:XMLVAR_Baro_Selector_HPA_1",
             "A:TRANSPONDER CODE:1,Bco16", "A:FLAPS HANDLE INDEX,Number", "A:SPOILERS HANDLE POSITION,percent", "A:SPOILERS ARMED,Bool", "L:INI_SPOILERS_ARMED",
-            "A:GEAR HANDLE POSITION,Bool",
+            "L:INI_GEAR_HANDLE_STATUS_ANIMATION",
             "A:COM ACTIVE FREQUENCY:1,MHz", "A:COM ACTIVE FREQUENCY:2,MHz", "L:INI_COM3_FREQUENCY", "L:INI_COM3_VHF_ACTIVE",
             // RMP del v2 (codi de les tecles de la cabina: "(L:INI_RMP1_STATE) 1 == if{ 2 (>L:INI_SELECTED_RADIO_CPT) }", etc.)
             // (Pere 2026-12-08) pantalles de l'RMP: el v2 guarda les seves reserves (kHz; VOR / LS en 10 kHz; 0 = "dAtA") i no les de l'MSFS;
@@ -848,7 +848,9 @@ namespace SimConnect3
             // (l'app mostrava sempre el coll blanc d'ARM)
             bool armed = G("L:INI_SPOILERS_ARMED") > 0.5;
             ov.SetSpeedBrake((float)Math.Clamp(G("A:SPOILERS HANDLE POSITION,percent") / 100.0, 0, 1), armed);
-            ov.SetGearLever(G("A:GEAR HANDLE POSITION,Bool") > 0.5);
+            // (2026-12-14) la palanca 3D del v2 va amb L:INI_GEAR_HANDLE_STATUS_ANIMATION (1 = avall), a l'instant; A:GEAR HANDLE POSITION
+            // triga 5 s a canviar i, mentrestant, la palanca de l'app tornava enrere
+            ov.SetGearLever(G("L:INI_GEAR_HANDLE_STATUS_ANIMATION") > 0.5);
             // (Pere 2026-12-08) RMP 1 / 2 del v2: ON / OFF (INI_RMPn_STATE), ràdio triada (INI_SELECTED_RADIO_x: 1 … 3 =
             // VHF1 … VHF3 → COM 1 … 3 de l'MSFS), HF1 / HF2 / AM (INI_COMM_x), VOR / ILS / ADF (INI_RMPn_x_STATE)
             static string F(double mhz) { long k = (long)Math.Round(mhz * 1000); return k <= 0 ? "" : $"{k / 1000}.{k % 1000:000}"; }
