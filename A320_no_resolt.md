@@ -22,7 +22,7 @@ Tipus:
 | Què | Tipus | Detall |
 |---|---|---|
 | Tapes IDG, EMER GEN TEST, MAN ON, RAT MAN ON, MASK MAN ON, EVAC COMMAND | Avió | No tenen cap variable: a l'app només es mouen a l'app. |
-| Tapes amb `_LOCK` | Avió | Canvien a cada clic: si l'app les escriu, es poden desajustar del VC. |
+| Tapes ELEC PUMP, RAM AIR, DITCHING, ENG MAN START 1 i 2, EMER de CALLS (`_LOCK`) | Avió | MSFS 2020 i 2024. Un clic al VC mou la tapa de l'app. Al revés no: la tapa tocada a l'app s'obre només a l'app, perquè la posició de la del VC és una variable interna de la peça (`O:SwitchState`) i el FBW no dona cap ordre per moure-la. |
 | Polsadors ANTI ICE WING / ENG, PROBE HEAT, APU START | Avió | Des de l'app funcionen, però al VC el polsador no s'enfonsa. |
 | Palanca MAN V/S | Avió | Funciona, però la palanca 3D del VC no es mou. |
 | ACP3 | Avió | Inoperatiu al FBW: a l'app no fa res. |
