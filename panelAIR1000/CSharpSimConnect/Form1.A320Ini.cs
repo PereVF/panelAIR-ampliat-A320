@@ -260,6 +260,8 @@ namespace SimConnect3
             IniLight("MIP_AUTOBRK_MED", "L:INI_AUTOBRAKE_MED_DECEL", "L:INI_AUTOBRAKE_LEVEL=2"),
             IniLight("MIP_AUTOBRK_MAX", "L:INI_AUTOBRAKE_HI_DECEL", "L:INI_AUTOBRAKE_LEVEL=3"),
             IniLight("MIP_BRK_FAN", "L:INI_BRAKES_HOT", "L:INI_BRAKE_FAN_ON"),
+            // (2026-12-14) SIDE STICK PRIORITY: les mateixes variables que encenen la llum de la cabina (fletxa a dalt, CAPT a baix)
+            IniLight("MIP_SIDESTICK_PRIORITY", "L:INI_CPT_PRIORITY_UPPER_LIGHT", "L:INI_CPT_PRIORITY_LOWER_LIGHT"),
             IniLight("PED_ENG_FIRE_1", "L:INI_ENG1_FIRE_TEST|L:A320_ENG1_FIRE_LIT", "@0"),
             IniLight("PED_ENG_FIRE_2", "L:INI_ENG2_FIRE_TEST|L:A320_ENG2_FIRE_LIT", "@0"),
             IniLight("PED_COCKPIT_DOOR", "L:INI_COCKPITDOOR", "@0"),
@@ -439,7 +441,7 @@ namespace SimConnect3
         // ── lectures (tres: overhead, panell principal / pedestal, i les que canvien de pressa) ──
         sealed class IniRead { public readonly Dictionary<string, int> Idx = new(); public string[] Names = Array.Empty<string>(); public double[]? V; }
         private readonly IniRead _iniOv = new(), _iniMain = new(), _iniFast = new();
-        const int IniOvReads = 240, IniMainReads = 240, IniFastReads = 40;
+        const int IniOvReads = 240, IniMainReads = 280, IniFastReads = 40;   // (principal: 241 en ús; si se supera, no es llegeix res)
         const uint IniOvDef = 7410, IniOvReq = 7410, IniMainDef = 7411, IniMainReq = 7411, IniFastDef = 7412, IniFastReq = 7412;
         [StructLayout(LayoutKind.Sequential, Pack = 1)]
         struct IniOvStruct { [MarshalAs(UnmanagedType.ByValArray, SizeConst = IniOvReads)] public double[] v; }
