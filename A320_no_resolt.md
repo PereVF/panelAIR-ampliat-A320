@@ -16,6 +16,7 @@ Tipus:
 |---|---|---|
 | ANN LT a TEST encén totes les llegendes de l'app | App | Fins i tot amb l'avió sense corrent. Pere: no és greu, es deixa així. |
 | Pop-outs restaurades en tancar l'app | App | Només una idea, no s'ha fet. |
+| Tecles del DCDU | App | No programades en cap dels 5 avions. |
 
 ## FBW
 
@@ -38,7 +39,6 @@ Tipus:
 | PA SYS i CKPT DOOR BKUP | Avió | No són als fitxers del Fenix. |
 | NAV de l'RMP3 | Avió | La pulsació arriba al Fenix, però l'avió no hi reacciona (MSFS 2024, 14 de desembre). |
 | LOC sol, sense APPR | Avió | Amb l'ILS posat a RAD NAV, APPR s'arma i LOC no. El botó del VC fa el mateix (vol de prova a l'MSFS 2024, 14 de desembre). |
-| Tecles del DCDU | App | No programades en cap dels 5 avions. |
 
 ## ToLiss
 
@@ -76,10 +76,10 @@ Des de fora, l'app no pot enviar els esdeveniments `B:` del v2 (no fan res); nom
 
 | Què | Tipus | Detall |
 |---|---|---|
-| Tapes EMER GEN TEST, MAN ON, MASK MAN ON, EMER de CALLS | Avió | No funcionen al v2: a l'app quietes (decisió del Pere). |
+| Tapes EMER GEN TEST, MAN ON, MASK MAN ON, EMER de CALLS | Avió | No funcionen al v2: a l'app quietes (decisió del Pere). Igual a l'MSFS 2024 (14 de desembre). |
 | GEN 1 LINE i RAT & EMER GEN (EMER ELEC PWR) | Avió | Inoperatius al VC del v2 (Pere, 9 de desembre). A l'app només llum, no es poden prémer. |
 | CARGO SMOKE (TEST, SMOKE, DISCH) | Avió | No funciona ni al VC del v2 (Pere, 9 de desembre): no s'hi dona importància. A l'app, DISCH amb polsador rodó com el VC. |
-| RAT MAN ON | Avió | No fa res al v2, ni des del VC ni des de l'app (provat a terra, Pere 9 de desembre; el clic del VC no canvia L:INI_HYD_RAT1_STATE i escriure-la no desplega la RAT). Pendent: provar-ho en vol. |
+| RAT MAN ON | Avió | No fa res al v2, ni des del VC ni des de l'app (provat a terra el 9 de desembre i en vol a 10.000 ft el 14): la RAT no surt. |
 | AGENT 1 / 2 de FIRE (ENG i APU) | Avió | L'app fa el mateix que el VC (L:INI_ENGn_AGENTn_DISCH = 1, que el v2 torna a 0 de seguida; comprovat), però al v2 no es veu cap efecte: SQUIB / DISCH només s'encenen amb el TEST. |
 | GRAVITY GEAR | Avió | No fa res al v2, ni des del VC: a l'app sense funció. |
 | Pom ELEVN del WXR | Avió | Decoratiu al v2. L'app el gira quan el gires al VC, però des de l'app no el pot girar. |
@@ -87,9 +87,10 @@ Des de fora, l'app no pot enviar els esdeveniments `B:` del v2 (no fan res); nom
 | Llums NAV, ADF del F/O i SEL de l'RMP | VC | No s'encenen mai al VC; l'app mostra l'estat real. |
 | ISIS | App | El v2 no en té pop-out: la pinta l'app amb les dades del v2 (actitud, velocitat, altitud, metres, BARO, LS). Sense els menús ni la pàgina BUGS (Pere, 9 de desembre: es deixa així). Per a la llista de compatibilitats: als altres 4 avions cal fer pop-out de l'ISIS i no de les MCDU; al v2, al revés. |
 | Finestra STBY/CRS en mode curs ("C-000") | Avió | El v2 no publica quan la mostra: l'app no la sap reproduir. |
-| Codi de l'XPDR | Avió | El v2 només el publica sencer (4 xifres). Mentre s'escriu, l'app imita el VC i després fa cas del v2. Pendent: dos CLR seguits i una xifra sense CLR. |
+| Codi de l'XPDR | Avió | El v2 només el publica sencer (4 xifres). Mentre s'escriu, l'app imita el VC i després fa cas del v2. Comprovat igual que la cabina amb un CLR, dos CLR i una xifra sense CLR (14 de desembre); un codi a mitges torna a l'anterior amb 1 o 2 s de diferència. |
 | CHR / ET del rellotge | Avió | El v2 no publica els temps: els compta l'app (pot diferir del v2). L'app no pot engegar l'ET del v2. |
-| Valor del trim de timó | Avió | El v2 no el publica: l'app el calcula de la posició del timó (× 30), com el VC. |
+| Valor del trim de timó | Avió | El v2 no el publica: l'app el calcula de la posició del timó (× 32,5 − 0,1, mesurat a l'MSFS 2024): pot diferir del VC en una dècima. |
 | Trim de timó lent | Avió | Uns 0,08° per segon: és el v2. |
-| Clic curt a la palanca de la porta | Pendent | Arreglat el 8 de desembre; cal tornar-ho a provar. |
+| A/THR amb les palanques ja a CL | Avió | El primer toc només l'arma (A/THR en blau); s'activa tornant-lo a prémer amb la palanca una mica per sota de CL (en vol, 14 de desembre). |
+| GND CTL del RCDR | Avió | S'encén i s'apaga sol de seguida, també des de la cabina. |
 | Diagnosi | App | Treure abans de distribuir: ini_cmd.flag, ini_state.txt, ini_names_*.txt, ini_cmd_log.txt, *_render.flag. |
