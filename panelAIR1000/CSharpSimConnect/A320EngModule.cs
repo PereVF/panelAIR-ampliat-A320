@@ -23,6 +23,7 @@ internal sealed class OhEngModule : OhElement, IOhModule
     }
     public bool Shown, Calib;
     public bool IsShown => Shown;
+    public RectangleF Solid => _box;
     public float Aspect => Ratio;
     public OhElement Elem => this;
     OhElement? _pressed;

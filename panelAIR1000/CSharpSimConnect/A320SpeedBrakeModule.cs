@@ -27,6 +27,7 @@ internal sealed class OhSpeedBrakeModule : OhElement, IOhDraggable, IOhModule, I
     }
     public bool Shown, Calib;
     public bool IsShown => Shown;
+    public RectangleF Solid => ToBox(RectangleF.Inflate(_plate.Bounds, -3, -3));
     public float Aspect => Ratio;
     public OhElement Elem => this;
     // pedestal: Pp(272, 1966, 797, 2330, lc 2015/2290, rc 2030/2290), ranura al centre x = 672.

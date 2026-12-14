@@ -7,7 +7,8 @@ using System.Drawing;
 namespace panelAIR1000;
 
 /// <summary>Mòdul del panell principal que es pot moure i redimensionar amb F12 (sense canviar la proporció).</summary>
-internal interface IOhModule { RectangleF Box { get; set; } bool IsShown { get; } float Aspect { get; } OhElement Elem { get; } }
+/// <summary>Solid (Pere 2026-12-14): la planxa del mòdul, opaca. El que queda a sota no es pot tocar ni s'hi veuen les àrees.</summary>
+internal interface IOhModule { RectangleF Box { get; set; } bool IsShown { get; } float Aspect { get; } OhElement Elem { get; } RectangleF Solid { get; } }
 
 internal sealed class OhFlapsModule : OhElement, IOhDraggable, IOhModule, IOhCloseCorner
 {
@@ -31,6 +32,7 @@ internal sealed class OhFlapsModule : OhElement, IOhDraggable, IOhModule, IOhClo
     }
     public bool Shown;
     public bool IsShown => Shown;
+    public RectangleF Solid => ToBox(RectangleF.Inflate(_plate.Bounds, -3, -3));
     public float Aspect => Ratio;
     public OhElement Elem => this;
 

@@ -79,6 +79,7 @@ internal sealed class OhFixedModule : IOhModule
     public OhFixedModule(RectangleF box) => Box = box;
     public RectangleF Box { get; set; }
     public bool IsShown => true;
+    public RectangleF Solid => Box;
     public float Aspect => Box.Width / Math.Max(1f, Box.Height);
     public OhElement Elem => null!;
 }
@@ -99,6 +100,7 @@ internal sealed class OhPedClipModule : OhElement, IOhModule
     }
     public bool Shown, Calib;
     public bool IsShown => Shown;
+    public RectangleF Solid => _box;
     public float Aspect => _ratio;
     public OhElement Elem => this;
     OhElement? _pressed;

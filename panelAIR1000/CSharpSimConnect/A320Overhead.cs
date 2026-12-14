@@ -1136,6 +1136,8 @@ namespace panelAIR1000
             set { if (_aspect <= 0) _aspect = Bounds.Width / Math.Max(1e-3f, Bounds.Height); float h = value.Height > 0 ? value.Height : value.Width / _aspect; Bounds = new RectangleF(value.X, value.Y, h * _aspect, h); }
         }
         public bool IsShown => Shown && Compact;
+        /// <summary>(TH del panell principal) la caixa, sense el tros de palanca que en surt.</summary>
+        public RectangleF Solid { get { float sc = Bounds.Height / 830f; return new(Bounds.X + (Bounds.Width - 451 * sc) / 2f + 5 * sc, Bounds.Y + 120 * sc, 441 * sc, 706 * sc); } }
         public float Aspect { get { if (_aspect <= 0) _aspect = Bounds.Width / Math.Max(1e-3f, Bounds.Height); return _aspect; } }
         public OhElement Elem => this;
         /// <summary>Posició de cada palanca: -1 REV FULL … 0 ralentí … 1 TO GA.</summary>
@@ -6701,7 +6703,9 @@ namespace panelAIR1000
             foreach (var kv in _knobZones)
             {
                 int zi = -1;
+                var cst = ClipUnderModules(g, kv.Key);
                 foreach (var r in kv.Key.HitAreas) { zi++; DrawZone(g, clip, ZoneToScreen(r), kv.Key.ZoneSign(zi)); }
+                g.Restore(cst);
             }
             g.SmoothingMode = oldMode;
         }
@@ -7894,6 +7898,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             {
                 if (!IsTappable(el)) continue;
                 int zi = -1;
+                var cst = ClipUnderModules(g, el);
                 foreach (var r in el.HitAreas)
                 {
                     zi++;
@@ -7901,6 +7906,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                     if (!el.HitTest(new PointF(r.X + r.Width / 2, r.Y + r.Height / 2))) continue;
                     DrawZone(g, clip, ZoneToScreen(r), el.ZoneSign(zi));
                 }
+                g.Restore(cst);
             }
             g.SmoothingMode = oldMode;
         }
@@ -8354,8 +8360,22 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
         {
             p = ToPanel(pt);
             for (int i = _els.Count - 1; i >= 0; i--)
+            {
                 if (_els[i].HitTest(p)) return _els[i];
+                // (Pere 2026-12-14) la planxa d'un mòdul atura el toc: el que hi ha a sota (p.ex. les tecles del DCDU sota
+                // l'ECAM CP) no es veu i no s'ha de poder tocar
+                if (_els[i] is IOhModule { IsShown: true } m && m.Solid.Contains(p)) return null;
+            }
             return null;
+        }
+
+        /// <summary>Treu del dibuix de les àrees de <paramref name="el"/> el que tapen els mòduls de sobre. Cal g.Restore(retorn).</summary>
+        GraphicsState ClipUnderModules(Graphics g, OhElement el)
+        {
+            var st = g.Save();
+            for (int i = _els.Count - 1; i >= 0 && !ReferenceEquals(_els[i], el); i--)
+                if (_els[i] is IOhModule { IsShown: true } m) g.ExcludeClip(Rectangle.Round(ZoneToScreen(m.Solid)));
+            return st;
         }
 
         void TapAt(Point pt)
