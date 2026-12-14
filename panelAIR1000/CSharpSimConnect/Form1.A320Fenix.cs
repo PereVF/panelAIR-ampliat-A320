@@ -72,7 +72,7 @@ namespace SimConnect3
             else if (IsA320FBW()) sim = 1;
             else if (panelAIR1000.A320OverheadControl.FenixOvhd) return;
             else sim = 0;
-            if (panelAIR1000.A320OverheadControl.SetOvhdVariant(sim, iae, pwg)) _a320Overhead?.RebuildOverlay();
+            if (panelAIR1000.A320OverheadControl.SetOvhdVariant(sim, iae, pwg)) { _fbLockSeen.Clear(); _a320Overhead?.RebuildOverlay(); }
         }
 
         const uint FenixReadDef = 7300, FenixReadReq = 7300;

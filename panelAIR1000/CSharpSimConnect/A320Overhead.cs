@@ -2166,7 +2166,10 @@ namespace panelAIR1000
             get
             {
                 var r = OpenRect1;
-                return TallClose && !HingeLeft ? RectangleF.FromLTRB(r.Left, r.Top - 2f * r.Height, r.Right, r.Bottom) : r;
+                if (TallClose && !HingeLeft) r = RectangleF.FromLTRB(r.Left, r.Top - 2f * r.Height, r.Right, r.Bottom);
+                // (Pere 2026-12-14) tapes de FIRE: el doble d'alçada, cap amunt; als costats, només la tapa (tocava els AGENT)
+                if (FireFrame) r = RectangleF.FromLTRB(G.Left, r.Top - r.Height, G.Right, r.Bottom);
+                return r;
             }
         }
         RectangleF OpenRect1

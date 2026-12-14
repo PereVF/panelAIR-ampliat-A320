@@ -304,7 +304,7 @@ namespace SimConnect3
             foreach (var e in FbwOvhd)
                 if (e.K is FbK.Mom or FbK.Light) panelAIR1000.A320OverheadControl.FbwShortPress.Add(e.Id);
             // tapes que l'app mou només quan el FBW ho confirma (les que tenen variable coneguda)
-            foreach (var e in FbwOvhd) if (e.Cover != null) panelAIR1000.A320OverheadControl.FbwSimGuards.Add(e.Id);
+            foreach (var e in FbwOvhd) if (e.Cover != null && !FbLockCover(e)) panelAIR1000.A320OverheadControl.FbwSimGuards.Add(e.Id);
             var specs = new List<string> { FbAnn, FbDc2, FbBat1, FbBat2 };
             foreach (var e in FbwOvhd)
             {
@@ -359,9 +359,20 @@ namespace SimConnect3
             ApplyFbwOvhd();
         }
 
+        /// <summary>
+        /// (Pere 2026-12-14) Tapes amb _LOCK: la posició de la tapa del VC és una variable interna de la peça (O:SwitchState), que
+        /// des de fora no es pot ni llegir ni escriure; el FBW només commuta _LOCK a cada clic del VC. Si l'app l'escrivia, la tapa
+        /// del VC no es movia i _LOCK quedava del revés (l'app mostrava oberta la que al VC era tancada). Per això l'app no
+        /// l'escriu mai: un clic al VC mou la tapa de l'app, i la tapa tocada a l'app només s'obre a l'app.
+        /// </summary>
+        static bool FbLockCover(FbOv e) => e.Cover != null && e.Cover.EndsWith("_LOCK");
+        private panelAIR1000.A320OverheadControl? _fbLockOv;
+        private readonly Dictionary<string, double> _fbLockSeen = new();   // última lectura: només un canvi (clic al VC) mou la tapa
+
         private void ApplyFbwOvhd()
         {
             var ov = _a320Overhead;
+            if (!IsA320FBW() || _fbLockOv != ov) { _fbLockSeen.Clear(); _fbLockOv = ov; }
             if (ov == null || _fbOvhd is not double[] v || _fbIdx.Count == 0 || !IsA320FBW() || (_xp != null && _xp.A320Loaded)) return;
             try { WriteFbwOvhdState(v); } catch { }   // (diagnosi: com a molt un cop per segon)
             _fbBlinkSeen = false;
@@ -447,7 +458,13 @@ namespace SimConnect3
                         ov.SetPosition(e.Id, e.Calc != null ? e.Calc(G) : Nearest(e.Map!, G(e.In!)));
                         break;
                 }
-                if (e.Cover != null) ov.SetPosition(e.Id + "_GUARD", G(e.Cover) > 0.5 ? 1 : 0);
+                if (e.Cover != null)
+                {
+                    double cv = G(e.Cover);
+                    bool same = FbLockCover(e) && _fbLockSeen.TryGetValue(e.Id, out double was) && Math.Abs(was - cv) < 0.5;
+                    if (!same) ov.SetPosition(e.Id + "_GUARD", cv > 0.5 ? 1 : 0);
+                    if (FbLockCover(e)) _fbLockSeen[e.Id] = cv;
+                }
             }
             catch (Exception ex)
             {
@@ -492,7 +509,7 @@ namespace SimConnect3
             {
                 if (!FbwOvhdById.TryGetValue(id[..^6], out var g)) return false;
                 FbLogStart(id, cmd);
-                if (g.Cover != null) SendGenericRpn($"{(cmd == "OPEN" ? 1 : 0)} (>{g.Cover})");
+                if (g.Cover != null && !FbLockCover(g)) SendGenericRpn($"{(cmd == "OPEN" ? 1 : 0)} (>{g.Cover})");
                 return true;
             }
             if (!FbwOvhdById.TryGetValue(id, out var e)) return false;
