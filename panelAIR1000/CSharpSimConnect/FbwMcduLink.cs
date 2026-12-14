@@ -234,6 +234,7 @@ namespace panelAIR1000
                 {
                     int e = t.IndexOf('}', i + 1);
                     string tag = e > i ? t.Substring(i + 1, e - i - 1) : "";
+                    if (e == i + 1) { i = e; stack.Push((color, small)); continue; }   // "{}": sense color (scratchpad de l'ATSU)
                     if (tag.Length > 0 && IsTag(tag))
                     {
                         i = e;
@@ -250,7 +251,7 @@ namespace panelAIR1000
                 else if (ch == '}') ch = '→';
                 else if (ch == ' ') ch = ' ';
                 else if (ch == '_') ch = '#';     // casella per omplir (el tipus de lletra de l'FBW dibuixa "_" així)
-                else if (ch == '|') ch = '¦';     // separador ("____|____"): no és el triangle del ToLiss
+                else if (ch == '|') ch = '/';     // separador ("____|____"): el tipus de lletra de l'FBW el dibuixa com una barra
                 res.Add(new Cell { Ch = ch, Col = color, Small = small });
             }
             return res;
@@ -266,7 +267,7 @@ namespace panelAIR1000
         static char ColorOf(string tag) => tag switch
         {
             "cyan" => 'b', "green" => 'g', "amber" => 'a', "red" => 'r', "magenta" => 'm', "yellow" => 'y',
-            _ => 'w',   // white, inop (gris)
+            "inop" => 'i', _ => 'w',
         };
 
         static void Put(McduScreen s, int row, int start, List<Cell> cells)
@@ -347,7 +348,7 @@ namespace panelAIR1000
         }
 
         /// <summary>Tecla d'una MCDU del pedestal ("PED_MCDU1_KEY_A"…) cap a l'FBW. false si no és una tecla de MCDU.</summary>
-        public bool TrySendKey(string id)
+        public bool TrySendKey(string id, bool held = false)
         {
             if (!id.StartsWith("PED_MCDU") || id.Length < 10 || id[9] != '_') return false;
             char unit = id[8];
@@ -356,7 +357,7 @@ namespace panelAIR1000
             var ws = _ws;
             var ct = _cts?.Token ?? CancellationToken.None;
             if (ws == null || ws.State != WebSocketState.Open) return true;
-            string msg = "event:" + (unit == '1' ? "left" : "right") + ":" + key;
+            string msg = "event:" + (unit == '1' ? "left" : "right") + ":" + key + (held ? "_Held" : "");
             _ = Task.Run(async () => { try { await SendAsync(ws, msg, ct); } catch { } });
             return true;
         }

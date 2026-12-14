@@ -197,7 +197,7 @@ namespace SimConnect3
             var (ssm, val) = FbwArinc(useFac2 ? fac2 : fac1);
             if (ssm == 0) return "";
             if (annTest) return "T88.8";
-            return RudText(-val);   // (RudText: negatiu = L)
+            return (val >= 0 ? "L" : "R") + Math.Abs(val).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture).PadLeft(4);   // (el FBW posa L també a zero)
         }
 
         /// <summary>
@@ -704,7 +704,7 @@ namespace SimConnect3
                 return true;
             }
             // ATC: tecles del codi (H:A320_Neo_ATC_BTN_x, com la cabina 3D) i IDENT
-            if (cmd == "PUSH" && id.StartsWith("PED_ATC_KEY_")) { SendGenericRpn($"(>H:A320_Neo_ATC_BTN_{id[12..]})"); return true; }
+            if (cmd == "PUSH" && id.StartsWith("PED_ATC_KEY_")) { SendGenericRpn($"(>H:A320_Neo_ATC_BTN_{id[12..]})"); FbwAtcKey(id[12..]); return true; }
             if (cmd == "PUSH" && id == "PED_ATC_IDENT") { SendGenericRpn("0 (>K:XPNDR_IDENT_ON)"); return true; }
             // porta de la cabina (A32NX_SWITCH_DOORPANEL_LOCK): UNLOCK obre, LOCK tanca; VIDEO es canvia
             if (id == "PED_COCKPIT_DOOR_SW" && cmd.StartsWith("POS:")) { if (cmd == "POS:0") SendGenericRpn("0 (>L:A32NX_COCKPIT_DOOR_LOCKED)"); else if (cmd == "POS:2") SendGenericRpn("1 (>L:A32NX_COCKPIT_DOOR_LOCKED)"); return true; }
@@ -1032,7 +1032,9 @@ namespace SimConnect3
             _msPos["PED_FLOOD_LT_MAIN"] = (int)Math.Round(Math.Clamp(v[k++], 0, 100) / 12.5);
             _msPos["PED_INTEG_LT_MAIN"] = (int)Math.Round(Math.Clamp(v[k++], 0, 100) / 12.5);
             _msPos["PED_FLOOD_LT_PED"] = (int)Math.Round(Math.Clamp(v[k++], 0, 100) / 12.5);
-            _msXpdr = XpdrText(v[k++]);
+            string xp = XpdrText(v[k++]);
+            if (xp != _msXpdr) _fbAtc = null;   // (codi nou confirmat pel simulador)
+            _msXpdr = xp;
             // porta de la cabina: OPEN (llegenda de baix) quan no és tancada amb clau; RUD TRIM; GRAVITY GEAR (3 voltes = estesa)
             _msLegends[("PED_COCKPIT_DOOR", true)] = v[k++] < 0.5;   // (OPEN: llegenda de dalt, ambre)
             { double f1 = v[k++], f2 = v[k++], d2 = v[k++]; bool dc = v[k++] > 0.5, ann = Math.Abs(v[k++]) < 0.5;

@@ -1195,6 +1195,7 @@ namespace panelAIR1000
             'y' => Color.FromArgb(250, 240, 60),
             'm' => Color.FromArgb(255, 90, 255),
             'r' => Color.FromArgb(255, 40, 30),   // vermell (Fenix)
+            'i' => Color.FromArgb(108, 112, 116),  // inoperatiu (FBW: gris fosc)
             // els símbols ("[ ]" dels camps per omplir) surten en blau, com a la MCDU real
             's' => Color.FromArgb(60, 200, 235),
             _ => Color.FromArgb(240, 242, 244),
@@ -2485,7 +2486,7 @@ namespace panelAIR1000
         int _rpDir, _rpDone; bool _rpSkip; double _rpStart;
         public override void PressStart(PointF p)
         {
-            _rpDir = 0;
+            _rpDir = 0; _rpDone = 0; _rpSkip = false;   // (si no, el comptador de l'última repetició es menjava el toc del pom i no es podia guardar)
             if (!CrankMode || !Deployed || !HitTest(p)) return;
             if (A320OverheadControl.OvhdSim == 4) return;
             var kc = KnobCenter(_crankRot); float kx = p.X - kc.X, ky = p.Y - kc.Y, kr = KnobR * U;

@@ -526,8 +526,9 @@ namespace SimConnect3
             double G(string s) => v[_fbIdx[s]];
             // prova de llums (ANN LT a TEST amb DC 2): totes les llegendes que el FBW té
             bool test = Math.Abs(G(FbAnn)) < 0.5 && G(FbDc2) > 0.5;
-            bool hot = G(FbHot1) > 0.5;
-            if (test != _fbTest || hot != _fbHot1) { _fbTest = test; _fbHot1 = hot; ApplyFbwTestDisplays(); }
+            bool hot = G(FbHot1) > 0.5, shed = G(PwShed) > 0.5;
+            if (!shed) _fbAtc = null;
+            if (test != _fbTest || hot != _fbHot1 || shed != _fbShed) { _fbTest = test; _fbHot1 = hot; _fbShed = shed; ApplyFbwTestDisplays(); }
             float on = Math.Abs(G(FbAnn) - 2) < 0.5 ? 0.55f : 1f;   // ANN LT a DIM: les llegendes baixen de to
             bool cab = G(FbCab) > 0.5 && G(FbToCfg) > 0.5;
             if (cab && !_fbCabWas) _fbCabT = DateTime.Now;
@@ -590,7 +591,7 @@ namespace SimConnect3
         }
 
         // ── pantalles amb la prova de llums (ANN LT a TEST i corrent al DC 2), com el FBW ──
-        private bool _fbTest, _fbHot1 = true;
+        private bool _fbTest, _fbHot1 = true, _fbShed = true;
         const string FbHot1 = "L:A32NX_ELEC_DC_HOT_1_BUS_IS_POWERED";
         private void ApplyFbwTestDisplays()
         {
@@ -601,7 +602,34 @@ namespace SimConnect3
             if (_a320Baro is A320BaroStruct b) ov.SetBaro(b.powered > 0.5, FbwBaroMode(b), b.value, b.isInhg > 0.5);
             FbwSetClock(ov);
         }
-        private string FbwXpdrText() => _fbTest && !string.IsNullOrEmpty(_msXpdr) ? "8888" : _msXpdr ?? "";
+        private string FbwXpdrText() => string.IsNullOrEmpty(_msXpdr) || !_fbShed ? "" : _fbTest ? "8888" : _fbAtc ?? _msXpdr;
+        // codi ATC a mig teclejar: el FBW no el publica (atc.js); aquí se segueix el mateix procediment amb les tecles premudes a
+        // l'app. CLR treu una xifra i, premut un altre cop, totes; amb 4 xifres s'envia; al cap de 7 s sense tocar res, el codi actual.
+        private string? _fbAtc; private bool _fbAtcClr;
+        private System.Windows.Forms.Timer? _fbAtcTimer;
+        private void FbwAtcKey(string k)
+        {
+            if (string.IsNullOrEmpty(_msXpdr) || !_fbShed) { _fbAtc = null; return; }
+            if (_fbAtc is { Length: >= 4 }) _fbAtc = null;
+            if (k == "CLR")
+            {
+                if (_fbAtc is not { Length: 0 })
+                {
+                    _fbAtc = _fbAtcClr ? "" : (_fbAtc ?? _msXpdr)[..^1];
+                    _fbAtcClr = !_fbAtcClr;
+                }
+            }
+            else if (_fbAtc != null) { _fbAtcClr = false; _fbAtc += k; }
+            else return;
+            if (_fbAtcTimer == null)
+            {
+                _fbAtcTimer = new System.Windows.Forms.Timer();
+                _fbAtcTimer.Tick += (_, _) => { _fbAtcTimer.Stop(); _fbAtc = null; FbwShowXpdr(); };
+            }
+            _fbAtcTimer.Stop(); _fbAtcTimer.Interval = _fbAtc.Length >= 4 ? 1500 : 7000; _fbAtcTimer.Start();
+            FbwShowXpdr();
+        }
+        private void FbwShowXpdr() { if (_msXpdr != null && IsA320FBW()) _a320Overhead?.SetDisplay("PED_ATC_CODE", FbwXpdrText()); }
         private panelAIR1000.FcuState FbwTestFcu(panelAIR1000.FcuState s) => _fbTest && IsA320FBW() && s.On ? s with { Test = true } : s;
         private int FbwBaroMode(A320BaroStruct b) => _fbTest && IsA320FBW() && b.powered > 0.5 ? 3 : (int)Math.Round(b.mode);
         /// <summary>Rellotge (clock.js del FBW): apagat sense DC ESS; text en blanc sense DC HOT 1; amb la prova de llums, tot 8.</summary>

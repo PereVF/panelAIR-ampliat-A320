@@ -6516,7 +6516,7 @@ namespace SimConnect3
             // A320neo v2 de l'MSFS: tot per Form1.A320Ini.cs
             if (IsA320Ini()) { TrySendIni(id, cmd); return; }
             // FlyByWire: tecles de les MCDU pel SimBridge; FCU, EFIS i warnings (el QNH, a sota)
-            if (cmd == "PUSH" && _fbwMcdu != null && _fbwMcdu.TrySendKey(id)) return;
+            if (cmd is "PUSH" or "HELD" && _fbwMcdu != null && _fbwMcdu.TrySendKey(id, cmd == "HELD")) return;
             if (id != "MIP_BARO" && TrySendMsfsA320(id, cmd)) return;
             if (id == "MIP_BARO")
             {

@@ -4003,10 +4003,19 @@ namespace panelAIR1000
         float _hold;
         public OhKey(string id, RectangleF r, string label) { Id = id; Bounds = r; Label = label; }
         public override int State => On ? 1 : 0;
-        public override bool Animating => _hold > 0;
-        public override void Tick(float dt) => _hold = Math.Max(0, _hold - dt);
+        // (FBW) CLR de la MCDU: mantenint-la 1 s esborra tota la línia, com a la cabina
+        bool _press, _held; long _pressT;
+        public override void PressStart(PointF p) { _held = false; _press = A320OverheadControl.OvhdSim == 1 && Id.StartsWith("PED_MCDU") && Id.EndsWith("_KEY_CLR"); _pressT = Environment.TickCount64; }
+        public override void PressEnd() => _press = false;
+        public override bool Animating => _hold > 0 || _press;
+        public override void Tick(float dt)
+        {
+            _hold = Math.Max(0, _hold - dt);
+            if (_press && Environment.TickCount64 - _pressT >= 1000) { _press = false; _held = true; _hold = 0.16f; Owner.RaiseCommand(Id, "HELD"); Changed(); }
+        }
         public override void Tap(PointF p)
         {
+            if (_held) { _held = false; return; }
             // ordre cap a l'avió; amb el simulador connectat, el llum el decideix l'avió (aquí només l'efecte de prémer)
             Owner.RaiseCommand(Id, "PUSH");
             if (Momentary || Owner.SimDriven) { _hold = 0.16f; Changed(); return; }

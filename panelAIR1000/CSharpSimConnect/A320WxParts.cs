@@ -103,6 +103,7 @@ internal sealed class OhWxToggle : OhElement, IOhSetIndex
     /// <summary>(GCS) palanca amb molla: un toc la porta a OFF (0) i torna sola a AUTO (1) al cap de SpringTime; envia
     /// "POS:0" i, en tornar, "POS:1". (Fenix: polsador momentani; ToLiss: "WX_GCS_HoldToOff".)</summary>
     public bool Spring;
+    bool SpringOn => Spring && A320OverheadControl.OvhdSim != 1;   // (al FBW el GCS és un interruptor normal, sense molla)
     const float SpringTime = 0.35f;
     float _spring;
     public override bool Animating => Math.Abs(_d - Dir) > 0.001f || _spring > 0;
@@ -114,7 +115,7 @@ internal sealed class OhWxToggle : OhElement, IOhSetIndex
     public override void Tap(PointF p)
     {
         if (Frozen) return;
-        if (Spring) { if (Index == 1) { Index = 0; Owner.RaiseCommand(Id, "POS:0"); } _spring = SpringTime; Changed(); return; }
+        if (SpringOn) { if (Index == 1) { Index = 0; Owner.RaiseCommand(Id, "POS:0"); } _spring = SpringTime; Changed(); return; }
         int ni = _n == 2 ? 1 - Index : Math.Clamp(Index + (p.X < _c.X ? -1 : 1), 0, _n - 1);
         if (ni == Index) return;
         if (Owner.SimDriven) { Owner.RaiseCommand(Id, "POS:" + ni); return; }   // (regla d'or: la posició la confirma l'avió)
