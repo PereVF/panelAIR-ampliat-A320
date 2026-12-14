@@ -18,6 +18,29 @@ namespace SimConnect3
         private static readonly string[] PopNames = { "PFD", "MFD", "UPPER ECAM", "LOWER ECAM", "STBY", "LEFT MCDU", "RIGHT MCDU" };
         private static readonly int[] PopOrder = { 0, 1, 2, 3, 4 }, PopOrderIni = { 0, 1, 2, 3, 5, 6 };
 
+        // (Pere 2026-12-14) pop-out sempre darrere de l'app: cada segon i de seguida que una altra finestra agafa el focus
+        private delegate void FgEventProc(IntPtr hook, uint ev, IntPtr hwnd, int obj, int child, uint thread, uint time);
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern IntPtr SetWinEventHook(uint min, uint max, IntPtr mod, FgEventProc proc, uint pid, uint tid, uint flags);
+        private FgEventProc? _fgProc;   // (referència viva mentre dura l'app: Windows la crida)
+        private void KeepPopoutsBehind()
+        {
+            if (!_a320Active || _a320Overhead == null || !_a320Overhead.Visible || !this.Visible || this.WindowState == System.Windows.Forms.FormWindowState.Minimized) return;
+            try { XPlaneWindows.KeepPlacedBehind(this.Handle); } catch { }
+        }
+        private void StartPopoutOrderWatch()
+        {
+            if (_fgProc != null) return;
+            _fgProc = (_, _, _, _, _, _, _) =>
+            {
+                KeepPopoutsBehind();
+                // (el simulador pot pujar les finestres una mica després d'agafar el focus)
+                foreach (int ms in new[] { 60, 250 })
+                    System.Threading.Tasks.Task.Delay(ms).ContinueWith(_ => { try { BeginInvoke(new Action(KeepPopoutsBehind)); } catch { } });
+            };
+            SetWinEventHook(3, 3, IntPtr.Zero, _fgProc, 0, 0, 0);   // EVENT_SYSTEM_FOREGROUND, WINEVENT_OUTOFCONTEXT
+        }
+
         /// <summary>Cada segon, després de col·locar les finestres (_xpPfdTimer).</summary>
         private void UpdatePopHints()
         {

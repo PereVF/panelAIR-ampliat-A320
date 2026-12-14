@@ -1741,6 +1741,23 @@ namespace SimConnect3
             SetWindowPos(h, behind, 0, 0, 0, 0, 0x0001 | 0x0002 | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);   // NOSIZE | NOMOVE
         }
 
+        /// <summary>
+        /// (Pere 2026-12-14) Pop-out col·locades que han quedat per sobre de l'app (en donar el focus al simulador, aquest puja
+        /// totes les seves finestres i tapaven l'overhead i el pedestal): tornen just darrere, en el mateix ordre i sense moure
+        /// la finestra del simulador. Només mira l'ordre de les finestres: es pot cridar sovint.
+        /// </summary>
+        public static void KeepPlacedBehind(IntPtr app)
+        {
+            if (app == IntPtr.Zero || s_placed.Count == 0) return;
+            List<IntPtr>? up = null;
+            int n = 0;
+            for (var w = GetWindow(app, GW_HWNDPREV); w != IntPtr.Zero && n < 4000; w = GetWindow(w, GW_HWNDPREV), n++)
+                if (s_placed.Contains(w) && IsWindowVisible(w)) (up ??= new()).Add(w);   // de la més baixa a la més alta
+            if (up == null || !Responds(up[0])) return;
+            foreach (var h in up)
+                SetWindowPos(h, app, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0200 | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);   // NOSIZE | NOMOVE | NOOWNERZORDER
+        }
+
         /// <summary>La finestra ja és exactament a <paramref name="screen"/> (coordenades de pantalla).</summary>
         public static bool IsAt(IntPtr h, System.Drawing.Rectangle screen) =>
             (GetWindowLongPtr(h, GWL_STYLE).ToInt64() & WS_FRAME) == 0 &&   // (amb marc no: Place l'ha de tornar a treure)

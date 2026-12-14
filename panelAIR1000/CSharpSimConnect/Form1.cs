@@ -5469,6 +5469,8 @@ namespace SimConnect3
             _xpPfdTimer = new System.Windows.Forms.Timer { Interval = 1000 };
             _xpPfdTimer.Tick += (s, ev) => PlaceXPlanePfd();
             _xpPfdTimer.Tick += (s, ev) => UpdatePopHints();   // instruccions de pop-out als forats buits (Form1.PopHints.cs)
+            _xpPfdTimer.Tick += (s, ev) => KeepPopoutsBehind();
+            StartPopoutOrderWatch();
             _xpPfdTimer.Start();
             _xp.A320Changed += on =>
             {
