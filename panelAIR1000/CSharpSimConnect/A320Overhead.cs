@@ -1139,6 +1139,23 @@ namespace panelAIR1000
         /// <summary>(TH del panell principal) la caixa, sense el tros de palanca que en surt.</summary>
         public RectangleF Solid { get { float sc = Bounds.Height / 830f; return new(Bounds.X + (Bounds.Width - 451 * sc) / 2f + 5 * sc, Bounds.Y + 120 * sc, 441 * sc, 706 * sc); } }
         public float Aspect { get { if (_aspect <= 0) _aspect = Bounds.Width / Math.Max(1e-3f, Bounds.Height); return _aspect; } }
+        /// <summary>(TH del panell principal) el que tapa de la pantalla de sobre: la caixa i, per sobre del CL, el pom de cada palanca on és ara.</summary>
+        public IEnumerable<RectangleF> Covers
+        {
+            get
+            {
+                float top = Solid.Top - 12 * Bounds.Height / 830f;
+                yield return RectangleF.FromLTRB(Bounds.Left, top, Bounds.Right, Bounds.Bottom);
+                for (int sd = -1; sd <= 1; sd += 2)
+                {
+                    var k = RectangleF.Inflate(FxKnob(sd < 0 ? PosL : PosR, sd), 3, 0);
+                    k = RectangleF.FromLTRB(k.Left, k.Top + k.Height * 0.065f, k.Right, k.Bottom);   // (el dibuix comença una mica més avall que el rectangle)
+                    if (k.Top < top) yield return RectangleF.FromLTRB(k.Left, k.Top, k.Right, top);
+                }
+            }
+        }
+        /// <summary>El pom és per sobre de la caixa (FLX / TO GA): pot tapar la pantalla.</summary>
+        public bool KnobHigh(float p) => FxKnob(p, -1).Top < Solid.Top - 12 * Bounds.Height / 830f;
         public OhElement Elem => this;
         /// <summary>Posició de cada palanca: -1 REV FULL … 0 ralentí … 1 TO GA.</summary>
         public float PosL, PosR;
@@ -5666,9 +5683,10 @@ namespace panelAIR1000
             // els mòduls del panell principal que es mostren (ENG MASTER, SPEED BRAKE, FLAP, TH) tapen la pantalla que tenen a sota
             foreach (var m in Modules)
                 if (m.IsShown && m.Box.Width > 0)
-                    rg.Exclude(Rectangle.FromLTRB(
-                        (int)Math.Floor(_offX + m.Box.Left * s), (int)Math.Floor(_offY - _scrollY + (m.Box.Top - sh) * s),
-                        (int)Math.Ceiling(_offX + m.Box.Right * s), (int)Math.Ceiling(_offY - _scrollY + (m.Box.Bottom - sh) * s)));
+                    foreach (var cv in m.Covers)
+                        rg.Exclude(Rectangle.FromLTRB(
+                            (int)Math.Floor(_offX + cv.Left * s), (int)Math.Floor(_offY - _scrollY + (cv.Top - sh) * s),
+                            (int)Math.Ceiling(_offX + cv.Right * s), (int)Math.Ceiling(_offY - _scrollY + (cv.Bottom - sh) * s)));
             // (A320neo v2) MCDU amb pop-out: forat al vidre de la MCDU del pedestal, o del mòdul MCDU del panell principal
             // (menys el que tapi l'overhead)
             if (_pedMcduPopoutMask != 0 && only < 0)
@@ -7634,12 +7652,14 @@ namespace panelAIR1000
             var t = _throttle;
             bool chL = Math.Abs(t.PosL - left) >= 0.002f, chR = Math.Abs(t.PosR - right) >= 0.002f;
             if (!chL && !chR) return;
+            bool high = t.KnobHigh(Math.Max(t.PosL, t.PosR)) || t.KnobHigh(Math.Max(left, right));
             var dirty = new List<RectangleF>();
             if (chL) { dirty.Add(t.LeverRect(t.PosL, -1)); t.PosL = left; dirty.Add(t.LeverRect(left, -1)); }
             if (chR) { dirty.Add(t.LeverRect(t.PosR, 1)); t.PosR = right; dirty.Add(t.LeverRect(right, 1)); }
             if (!t.Shown) return;
             // la posició vella i la nova sovint s'encavalquen: es redibuixa la unió de cada palanca d'un sol cop
             for (int i = 0; i + 1 < dirty.Count; i += 2) Redraw(RectangleF.Union(dirty[i], dirty[i + 1]));
+            if (high && t.IsShown && !_isOverlay) HolesChanged?.Invoke();   // (FLX / TO GA: el pom pot tapar la pantalla de sobre)
         }
 
         internal void ThrottleLinkChanged(OhThrottle t) { if (t.Shown) Redraw(t.LockRect); }
@@ -8782,6 +8802,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                         // (només llum al FBW: mai enfonsats i tocar-los no fa res)
                         if (e is OhPushButton { Id: "SIGNS_EMER_EXIT_LT_PB" or "EMER_RAT_EMER_GEN" or "OXY_PASSENGER" or "CARGO_SMOKE_FWD" or "CARGO_SMOKE_AFT" } sgn)
                         { sgn.MakeMomentary(); sgn.NoTap = true; }
+                        if (e is OhSeg7 { Id: "ELEC_BAT1_V" or "ELEC_BAT2_V" } fbv) fbv.Col = null;   // (taronja, com a la cabina del FBW)
                         if (e is OhPushButton { Id: "PA_SYS" or "CARGO_AFT_ISOL_VALVE_2" } fdm) { fdm.MakeMomentary(); fdm.NoTap = true; }   // (DUMMY_BUTTON al FBW)
                         if ((e as OhPushButton ?? (e as OhGuard)?.Inner as OhPushButton) is OhPushButton fwb) FbwPbLook(fwb);
                         continue;

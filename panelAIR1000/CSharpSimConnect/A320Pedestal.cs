@@ -2274,6 +2274,8 @@ namespace panelAIR1000
         public override bool HitTest(PointF p) => Zone.Contains(p);
         public override IEnumerable<RectangleF> HitAreas { get { yield return Zone; } }
         RectangleF Grip(float y) => FlapsArt.PomRect(_q, y);
+        /// <summary>El pom a la posició 0 (la més alta).</summary>
+        public RectangleF TopGrip => Grip(_det[0]);
         public override int State => Index;
         public override bool Animating => !_grab && Math.Abs(_y - _det[Index]) > 0.05f;
         public override void Tick(float dt) => _y = Approach(_y, _det[Index], dt * 260f);

@@ -8,7 +8,9 @@ namespace panelAIR1000;
 
 /// <summary>Mòdul del panell principal que es pot moure i redimensionar amb F12 (sense canviar la proporció).</summary>
 /// <summary>Solid (Pere 2026-12-14): la planxa del mòdul, opaca. El que queda a sota no es pot tocar ni s'hi veuen les àrees.</summary>
-internal interface IOhModule { RectangleF Box { get; set; } bool IsShown { get; } float Aspect { get; } OhElement Elem { get; } RectangleF Solid { get; } }
+internal interface IOhModule { RectangleF Box { get; set; } bool IsShown { get; } float Aspect { get; } OhElement Elem { get; } RectangleF Solid { get; }
+    /// <summary>El que tapa de la pantalla que té a sota: la caixa sencera, si no és que el mòdul ho afina (planxa i palanca).</summary>
+    IEnumerable<RectangleF> Covers { get { yield return Box; } } }
 
 internal sealed class OhFlapsModule : OhElement, IOhDraggable, IOhModule, IOhCloseCorner
 {
@@ -33,6 +35,16 @@ internal sealed class OhFlapsModule : OhElement, IOhDraggable, IOhModule, IOhClo
     public bool Shown;
     public bool IsShown => Shown;
     public RectangleF Solid => ToBox(RectangleF.Inflate(_plate.Bounds, -3, -3));
+    /// <summary>La planxa i la columna del pom: el buit que queda a banda i banda del pom no tapa la pantalla (última línia de l'ND).</summary>
+    public IEnumerable<RectangleF> Covers
+    {
+        get
+        {
+            var lv = ToBox(RectangleF.Inflate(Lever.TopGrip, 2, 2)); float top = Solid.Top - 3 * Sc;
+            yield return RectangleF.FromLTRB(_box.Left, top, _box.Right, _box.Bottom);
+            yield return RectangleF.FromLTRB(Math.Max(_box.Left, lv.Left), _box.Top, Math.Min(_box.Right, lv.Right), top);
+        }
+    }
     public float Aspect => Ratio;
     public OhElement Elem => this;
 
