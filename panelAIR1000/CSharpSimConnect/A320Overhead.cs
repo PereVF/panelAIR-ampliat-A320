@@ -2156,6 +2156,11 @@ namespace panelAIR1000
         /// (mai cap avall, per no tocar el polsador de sota). Les de frontissa a l'esquerra no canvien.
         /// </summary>
         public bool TallClose;
+        /// <summary>
+        /// (Pere 2026-12-14) frontissa a l'esquerra (EMER CANC): oberta només se'n veu el cantell i costava de tocar; la zona
+        /// per tancar-la creix cap a l'esquerra, només, aquesta fracció de l'amplada (allà no hi ha cap botó)
+        /// </summary>
+        const float LeftClose = 1.25f;
         RectangleF OpenRect
         {
             get
@@ -2176,7 +2181,7 @@ namespace panelAIR1000
                 {
                     float hh = g.Height * (1f + 0.12f * s), y0 = g.Top + (g.Height - hh) / 2f;
                     float x0 = c < 0 ? g.Left + g.Width * c - tab : g.Left;
-                    return RectangleF.FromLTRB(x0 - 1, y0, c < 0 ? g.Left : g.Left + g.Width * c, y0 + hh);
+                    return RectangleF.FromLTRB(Math.Min(x0 - 1, g.Left - g.Width * LeftClose), y0, c < 0 ? g.Left : g.Left + g.Width * c, y0 + hh);
                 }
                 float w = g.Width * (1f + 0.12f * s), xl = g.X + (g.Width - w) / 2f;
                 return c < 0 ? RectangleF.FromLTRB(xl, g.Top + g.Height * c - tab - 1, xl + w, g.Top)
@@ -2189,7 +2194,7 @@ namespace panelAIR1000
             get
             {
                 var g = G;
-                if (HingeLeft) { float mh = g.Height * 0.14f + 4f; return RectangleF.FromLTRB(g.Left - g.Width - 6, g.Top - mh, Math.Max(g.Right + 5, ClosedRect.Right + 3), g.Bottom + mh); }
+                if (HingeLeft) { float mh = g.Height * 0.14f + 4f; return RectangleF.FromLTRB(g.Left - g.Width * LeftClose - 6, g.Top - mh, Math.Max(g.Right + 5, ClosedRect.Right + 3), g.Bottom + mh); }
                 float m = g.Width * 0.14f + 4f;
                 // (inclou l'àrea tancada, un 20% més avall: si no, en tancar-la el perímetre de l'àrea no es repintava a baix)
                 return RectangleF.FromLTRB(g.Left - m, g.Top - g.Height - 6 - (FireFrame ? 22 : 0), g.Right + m, Math.Max(g.Bottom + 5 + (FireFrame ? 22 : 0), ClosedRect.Bottom + 3));
