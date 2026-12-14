@@ -6656,7 +6656,7 @@ namespace SimConnect3
                         for (int u = 0; u < 2; u++) if (_xpMcdu[u] is panelAIR1000.McduScreen ms) _a320Overhead.SetMcdu(u + 1, ms);
                     }
                     else if (_a320Baro is A320BaroStruct ab)
-                        _a320Overhead.SetBaro(ab.powered > 0.5, (int)Math.Round(ab.mode), ab.value, ab.isInhg > 0.5);
+                        _a320Overhead.SetBaro(ab.powered > 0.5, FbwBaroMode(ab), ab.value, ab.isInhg > 0.5);
                     ApplyMsfsA320State();   // FlyByWire: FCU, llums i selectors (si n'ha arribat cap lectura)
                     ApplyFenixState();      // Fenix: el mateix (si és el Fenix)
                     ApplyIniState();        // A320neo v2: el mateix (si és el v2)
@@ -9491,7 +9491,7 @@ namespace SimConnect3
             {
                 var b = (A320BaroStruct)data.dwData[0];
                 _a320Baro = b;   // només arriba quan canvia: es guarda per aplicar-lo si el panell A320 es crea després
-                if ((_xp == null || !_xp.A320Loaded) && !IsA320Fenix() && !IsA320Ini()) _a320Overhead?.SetBaro(b.powered > 0.5, (int)Math.Round(b.mode), b.value, b.isInhg > 0.5);
+                if ((_xp == null || !_xp.A320Loaded) && !IsA320Fenix() && !IsA320Ini()) _a320Overhead?.SetBaro(b.powered > 0.5, FbwBaroMode(b), b.value, b.isInhg > 0.5);
                 return;
             }
             //Debug.WriteLine(">>> OnRecvSimobjectData CALLED");

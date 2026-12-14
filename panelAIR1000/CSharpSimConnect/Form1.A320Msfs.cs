@@ -47,8 +47,6 @@ namespace SimConnect3
         {
             ("MIP_FCU_ALT", "STEP100", "A32NX_FCU_ALT_INCREMENT_1000", 0),
             ("MIP_FCU_ALT", "STEP1000", "A32NX_FCU_ALT_INCREMENT_1000", 1),
-            ("MIP_MASTER_WARN", "PUSH", "A32NX_MASTER_WARNING", 0),    // prémer apaga el llum
-            ("MIP_MASTER_CAUT", "PUSH", "A32NX_MASTER_CAUTION", 0),
         };
 
         /// <summary>
@@ -530,8 +528,7 @@ namespace SimConnect3
             for (int u = 0; u < 2; u++)
             {
                 string p = $"PED_ACP{u + 1}";
-                int ch = (int)Math.Round(v[k++]);
-                ov.SetLight(p + "_CALL_VHF1", ch == 0); ov.SetLight(p + "_CALL_VHF2", ch == 1); ov.SetLight(p + "_CALL_VHF3", ch == 2);
+                k++;   // (tecla de transmissió: els llums CALL els porta FbwMain, amb el corrent de cada VHF)
                 ov.SetLight(p + "_VOICE", v[k++] > 0.5);
             }
         }
@@ -550,8 +547,8 @@ namespace SimConnect3
                     // com la cabina 3D: tornar a prémer la tecla triada la deixa sense (4); i el transmissor del pilot / copilot
                     string ch = $"L:XMLVAR_COM_PANEL{aid}_Transmit_Channel";
                     string tx = aid == 1 ? "PILOT" : "COPILOT";
-                    SendGenericRpn($"{t} ({ch}) == if{{ 4 (>{ch}) }} els{{ {t} (>{ch}) }} " +
-                                   $"(A:{tx} TRANSMITTER TYPE, Enum) {t} == if{{ 4 (>K:{tx}_TRANSMITTER_SET) }} els{{ {t} (>K:{tx}_TRANSMITTER_SET) }}");
+                    SendGenericRpn($"({FbVhfBus(t)}) ({FbRmpOn(aid)}) and if{{ {t} ({ch}) == if{{ 4 (>{ch}) }} els{{ {t} (>{ch}) }} " +
+                                   $"(A:{tx} TRANSMITTER TYPE, Enum) {t} == if{{ 4 (>K:{tx}_TRANSMITTER_SET) }} els{{ {t} (>K:{tx}_TRANSMITTER_SET) }} }}");
                     return true;
                 }
                 if (key == "VOICE")
@@ -570,7 +567,15 @@ namespace SimConnect3
             foreach (var (a, vol, sw) in MsfsAcpKnobs)
                 if (a == app)
                 {
-                    if (cmd == "ON" || cmd == "OFF") SendGenericRpn($"{(cmd == "ON" ? 1 : 0)} (>L:{MsfsAcpVar(sw, u)})");
+                    int vhf = app switch { "VHF1" => 0, "VHF2" => 1, "VHF3" => 2, _ => -1 };
+                    if ((cmd == "ON" || cmd == "OFF") && vhf >= 0)
+                    {
+                        // com la cabina 3D: només amb corrent, i posa la ràdio en recepció si algun dels dos ACP la té oberta
+                        char c = "LCR"[vhf];
+                        SendGenericRpn($"({FbVhfBus(vhf)}) ({FbRmpOn(u + 1)}) and if{{ {(cmd == "ON" ? 1 : 0)} (>L:{MsfsAcpVar(sw, u)}) " +
+                                       $"(L:XMLVAR_COM_1_VHF_{c}_Switch_Down) (L:XMLVAR_COM_2_VHF_{c}_Switch_Down) or (>K:COM{vhf + 1}_RECEIVE_SELECT) }}");
+                    }
+                    else if (cmd == "ON" || cmd == "OFF") SendGenericRpn($"{(cmd == "ON" ? 1 : 0)} (>L:{MsfsAcpVar(sw, u)})");
                     else if (cmd.StartsWith("VOL:") && int.TryParse(cmd.AsSpan(4), out int n))
                         SendGenericRpn($"{(Math.Clamp(n, 0, panelAIR1000.OhAcpVol.Steps) / (double)panelAIR1000.OhAcpVol.Steps).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)} (>L:{MsfsAcpVar(vol, u)})");
                     return true;
@@ -621,13 +626,15 @@ namespace SimConnect3
                     if (mode == 8 || mode == 9) act = sby = "808.080";
                     else { int ix = mode == 6 ? 0 : mode == 7 ? 1 : 2, b = 17 + u * 6; act = NavF(v[b + ix], mode == 10); sby = NavF(v[b + 3 + ix], mode == 10); }
                 }
+                bool t8 = on && _fbTest;   // prova de llums: pantalles a 8 i tots els llums
+                if (t8) act = sby = "8.8.8.8.8.8.";
                 ov.SetDisplay(p + "_ACTIVE", act);
                 ov.SetDisplay(p + "_STBY", sby);
                 foreach (var (key, _, m) in MsfsRmpKeys)
-                    ov.SetLight(p + "_" + key, on && (m == -1 ? nav : m > 0 && mode == m));
+                    ov.SetLight(p + "_" + key, t8 || on && (m == -1 ? nav : m > 0 && mode == m));
                 // SEL (com el FBW): la ràdio d'aquest RMP es fa servir des de l'altre, o aquest fa servir la de l'altre o la VHF3
                 bool sel = u == 0 ? (modeL == 2 || modeL == 3 || modeR == 1) : (modeR == 1 || modeR == 3 || modeL == 2);
-                ov.SetLight(p + "_SEL", on && sel);
+                ov.SetLight(p + "_SEL", t8 || on && sel);
             }
         }
 
@@ -756,6 +763,18 @@ namespace SimConnect3
                             SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENT_FLAG.GROUPID_IS_PRIORITY);
                         return true;
                     }
+                // MASTER WARN / CAUT, AIDS PRINT i DFDR EVENT: com la cabina, la L-var val 1 mentre el polsador és premut
+                string? heldLv = cmd != "PUSH" ? null : id switch
+                {
+                    "MIP_MASTER_WARN" => "PUSH_AUTOPILOT_MASTERAWARN_L", "MIP_MASTER_CAUT" => "PUSH_AUTOPILOT_MASTERCAUT_L",
+                    "PED_AIDS_PRINT" => "A32NX_AIDS_PRINT_ON", "PED_DFDR_EVENT" => "A32NX_DFDR_EVENT_ON", _ => null
+                };
+                if (heldLv != null && IsA320FBW())
+                {
+                    SendGenericRpn($"1 (>L:{heldLv})");
+                    Task.Delay(250).ContinueWith(_ => { try { BeginInvoke(new Action(() => SendGenericRpn($"0 (>L:{heldLv})"))); } catch { } });
+                    return true;
+                }
                 foreach (var w in MsfsA320Writes)
                     if (w.id == id && w.cmd == cmd) { WriteMsfsLvar(w.lvar, w.value); return true; }
                 // FLAPS: com la cabina 3D del FBW, tants FLAPS_INCR / FLAPS_DECR com posicions de diferència
@@ -825,7 +844,7 @@ namespace SimConnect3
                     {
                         _msDateHeld = down;
                         SendGenericRpn("(>H:A32NX_CHRONO_DATE)");
-                        if (_msClock is var (dc, _, de)) { _msClock = (dc, MsUtcText(), de); _a320Overhead?.SetClock(dc, _msClock.Value.utc, de); }
+                        if (_msClock is var (dc, _, de)) { _msClock = (dc, MsUtcText(), de); if (_a320Overhead != null) FbwSetClock(_a320Overhead); }
                     }
                     return true;
                 }
@@ -985,12 +1004,12 @@ namespace SimConnect3
             double chr = v[39], et = v[40];
             int cs = (int)Math.Floor(Math.Max(0, chr)), es = (int)Math.Floor(Math.Max(0, et));
             string chrTxt = chr > 0 ? $"{Math.Min(99, cs / 60):00}:{cs % 60:00}" : "";
-            string etTxt = et >= 0 ? $"{Math.Min(99, es / 3600):00}:{es / 60 % 60:00}" : "";
+            string etTxt = et > 0 || (et == 0 && v[41] < 0.5) ? $"{Math.Min(99, es / 3600):00}:{es / 60 % 60:00}" : "";
             _msBrakes = ((float)(v[42] / 1000.0), (float)(v[43] / 1000.0), (float)(v[44] / 1000.0));
             int etPos = (int)Math.Round(v[41]);
             if (etPos >= 0 && etPos <= 2) _msPos["MIP_CLK_RUN"] = etPos;
             int k = MsfsA320Display.Length;
-            foreach (var (id, _) in MsfsA320Lights) _msLights[id] = v[k++] > 0.5;
+            foreach (var (id, _) in MsfsA320Lights) _msLights[id] = v[k++] > 0.05;   // (amb ANN LT a DIM les de l'ECAM valen 0,1)
             foreach (var (id, _, toSim) in MsfsA320Pos)
             {
                 int simVal = (int)Math.Round(v[k++]);
@@ -1031,28 +1050,6 @@ namespace SimConnect3
             ApplyMsfsA320State();
         }
 
-        /// <summary>
-        /// AUTO LAND del FlyByWire: la LVAR queda fixa i el FBW fa parpellejar el llum (1 s, encès de 0.4 a 1);
-        /// l'app fa el mateix amb un rellotge propi. Amb el Fenix / v2 / X-Plane no fa res (el llum ja el donen ells).
-        /// </summary>
-        private System.Windows.Forms.Timer? _msAutolandTimer;
-        private (object? ov, bool on)? _msAutolandLast;
-        private void MsfsAutolandBlink()
-        {
-            if (_msAutolandTimer != null) return;
-            _msAutolandTimer = new System.Windows.Forms.Timer { Interval = 100 };
-            _msAutolandTimer.Tick += (_, _) =>
-            {
-                var ov = _a320Overhead;
-                if (ov == null || !_msA320Data || !IsA320FBW() || (_xp != null && _xp.A320Loaded)) { _msAutolandLast = null; return; }
-                bool on = _msLights.TryGetValue("MIP_AUTO_LAND", out var w) && w && DateTime.UtcNow.TimeOfDay.TotalSeconds % 1 > 0.4;
-                if (_msAutolandLast is { } l && l.ov == ov && l.on == on) return;
-                _msAutolandLast = (ov, on);
-                ov.SetLight("MIP_AUTO_LAND", on);
-            };
-            _msAutolandTimer.Start();
-        }
-
         /// <summary>Aplica al panell l'últim estat llegit del FlyByWire.</summary>
         private void ApplyMsfsA320State()
         {
@@ -1062,21 +1059,20 @@ namespace SimConnect3
             ApplyMsfsRmp();
             ApplyMsfsAcp();
             if (_msReg != null) ov.SetRegistration(_msReg);
-            if (_msXpdr != null && IsA320FBW()) ov.SetDisplay("PED_ATC_CODE", _msXpdr);
+            if (_msXpdr != null && IsA320FBW()) ov.SetDisplay("PED_ATC_CODE", FbwXpdrText());
             if (_msRud != null && IsA320FBW()) ov.SetDisplay("PED_RUD_TRIM_DISP", _msRud);
             if (_msGrav is int mg && IsA320FBW()) ov.SetPosition("PED_GRAVITY_CRANK", mg);
-            if (_msFcu != null) ov.SetFcu(_msFcu);
+            if (_msFcu != null) ov.SetFcu(FbwTestFcu(_msFcu));
             if (_msAltStep is bool st) ov.SetKnobRing("MIP_FCU_ALT", st);
-            foreach (var kv in _msLights) if (kv.Key != "MIP_AUTO_LAND") ov.SetLight(kv.Key, kv.Value);
-            MsfsAutolandBlink();
+            foreach (var kv in _msLights) if (!IsA320FBW() || !FbwMainHas(kv.Key)) ov.SetLight(kv.Key, kv.Value);
             foreach (var kv in _msPos) ov.SetPosition(kv.Key, kv.Value);
             // palanques de gas: només amb el FlyByWire (amb el Fenix aquestes LVARs no existeixen i valdrien 0)
             if (_msThr is var (tl, tr) && IsA320FBW()) ov.SetThrottle(tl, tr);
             if (IsA320FBW())
             {
                 foreach (var kv in _msLegends)
-                    ov.SetLegend(kv.Key.id, kv.Key.upper ? (kv.Value ? 1f : 0f) : null, kv.Key.upper ? null : (kv.Value ? 1f : 0f));
-                if (_msClock is var (mc, mu, me)) ov.SetClock(mc, mu, me);
+                    if (!FbwMainHas(kv.Key.id)) ov.SetLegend(kv.Key.id, kv.Key.upper ? (kv.Value ? 1f : 0f) : null, kv.Key.upper ? null : (kv.Value ? 1f : 0f));
+                FbwSetClock(ov);
                 if (_msBrakes is var (ba, bl, br)) ov.SetBrakeGauge(ba, bl, br);
                 if (_msGearDown is bool gd) ov.SetGearLever(gd);
                 if (_msSpdBrk is var (sbp, sba)) ov.SetSpeedBrake(sbp, sba);

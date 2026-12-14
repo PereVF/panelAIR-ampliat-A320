@@ -34,6 +34,57 @@ namespace SimConnect3
         const string PwShed = "L:A32NX_ELEC_AC_ESS_SHED_BUS_IS_POWERED", PwAc1 = "L:A32NX_ELEC_AC_1_BUS_IS_POWERED",
                      PwAc2 = "L:A32NX_ELEC_AC_2_BUS_IS_POWERED", PwDcEss = "L:A32NX_ELEC_DC_ESS_BUS_IS_POWERED";
 
+        // ── llums del panell principal i del pedestal ──
+        /// <summary>
+        /// (2026-12-14) Com la cabina 3D (A320_NEO_INTERIOR.xml): cada llum amb el corrent del seu bus i amb la prova de llums
+        /// (ANN LT a TEST). U / L = llegenda de dalt / de baix; Key = tecla amb un sol llum (SetLight); In = polsador enfonsat.
+        /// </summary>
+        sealed record FbMn(string Id, string? U, string? PwU, string? L = null, string? PwL = null, string? Key = null, string? In = null);
+        static FbMn FbAutoBrk(string id, int n) =>
+            new(id, $"L:A32NX_AUTOBRAKES_DECEL_LIGHT&L:A32NX_AUTOBRAKES_ARMED_MODE={n}", PwAc1, $"L:A32NX_AUTOBRAKES_ARMED_MODE={n}", PwAc1);
+        static FbMn FbGearLt(int i, string g) =>
+            new($"MIP_GEAR_IND_{i}", $"L:A32NX_LGCIU_1_{g}_GEAR_UNLOCKED", PwEss, $"L:A32NX_LGCIU_1_{g}_GEAR_DOWNLOCKED", PwEss);
+        static FbMn FbKey(string id, string lv, string pw) => new(id, null, pw, null, null, "L:A32NX_" + lv);
+        const string FbAutoland = "L:A32NX_AUTOPILOT_AUTOLAND_WARNING&@BLINK", PwAland = PwShed + "|" + PwAc2;
+        static FbMn[] FbwMain => _fbwMain ??= new FbMn[]
+        {
+            new("MIP_MASTER_WARN", "L:A32NX_MASTER_WARNING", PwShed, "L:A32NX_MASTER_WARNING", PwAc2),
+            new("MIP_MASTER_CAUT", "L:A32NX_MASTER_CAUTION", PwShed, "L:A32NX_MASTER_CAUTION", PwAc2),
+            new("MIP_AUTO_LAND", FbAutoland, PwAland, FbAutoland, PwAland),
+            // prioritat del sidestick: fletxa vermella (dalt) i CAPT verd (baix)
+            new("MIP_SIDESTICK_PRIORITY", "L:A32NX_FCDC_1_PRIORITY_LIGHT_CAPT_RED_ON|L:A32NX_FCDC_2_PRIORITY_LIGHT_CAPT_RED_ON", PwAc1,
+                "L:A32NX_FCDC_1_PRIORITY_LIGHT_CAPT_GREEN_ON|L:A32NX_FCDC_2_PRIORITY_LIGHT_CAPT_GREEN_ON", PwAc1),
+            new("MIP_TERR_ON_ND_1", "@0", PwAc1, "L:A32NX_EFIS_TERR_L_ACTIVE", PwAc1),
+            new("MIP_TERR_ON_ND_2", "@0", PwAc1, "L:A32NX_EFIS_TERR_R_ACTIVE", PwAc1),
+            FbGearLt(0, "LEFT"), FbGearLt(1, "NOSE"), FbGearLt(2, "RIGHT"),
+            FbAutoBrk("MIP_AUTOBRK_LO", 1), FbAutoBrk("MIP_AUTOBRK_MED", 2), FbAutoBrk("MIP_AUTOBRK_MAX", 3),
+            new("MIP_BRK_FAN", "L:A32NX_BRAKES_HOT", PwAc2, "L:A32NX_BRAKE_FAN_BTN_PRESSED", PwAc2, In: "L:A32NX_BRAKE_FAN_BTN_PRESSED"),
+            new("PED_COCKPIT_DOOR", "!L:A32NX_COCKPIT_DOOR_LOCKED", PwAc2, "@0", PwAc2),
+            new("PED_ENG_FIRE_1", "L:A32NX_FIRE_TEST_ENG1", PwShed, "A:ENG FAILED:1,Bool", PwEss),
+            new("PED_ENG_FIRE_2", "L:A32NX_FIRE_TEST_ENG2", PwAc2, "A:ENG FAILED:2,Bool", PwEss),
+            new("MIP_GEAR_ARROW", "L:A32NX_FWC_1_LG_RED_ARROW|L:A32NX_FWC_2_LG_RED_ARROW", PwEss),
+            new("PED_ATC_FAIL", null, PwShed, null, null, "@0"),   // (al FBW només s'encén amb la prova de llums)
+            // FCU i EFIS (bus AC ESS SHED) i ECAM (DC ESS)
+            FbKey("MIP_FCU_AP1", "FCU_AP_1_LIGHT_ON", PwShed), FbKey("MIP_FCU_AP2", "FCU_AP_2_LIGHT_ON", PwShed),
+            FbKey("MIP_FCU_ATHR", "FCU_ATHR_LIGHT_ON", PwShed), FbKey("MIP_FCU_LOC", "FCU_LOC_LIGHT_ON", PwShed),
+            FbKey("MIP_FCU_APPR", "FCU_APPR_LIGHT_ON", PwShed), FbKey("MIP_FCU_EXPED", "FCU_EXPED_LIGHT_ON", PwShed),
+            FbKey("MIP_EFIS_FD", "FCU_EFIS_L_FD_LIGHT_ON", PwShed), FbKey("MIP_EFIS_LS", "FCU_EFIS_L_LS_LIGHT_ON", PwShed),
+            FbKey("MIP_EFIS_CSTR", "FCU_EFIS_L_CSTR_LIGHT_ON", PwShed), FbKey("MIP_EFIS_WPT", "FCU_EFIS_L_WPT_LIGHT_ON", PwShed),
+            FbKey("MIP_EFIS_VORD", "FCU_EFIS_L_VORD_LIGHT_ON", PwShed), FbKey("MIP_EFIS_NDB", "FCU_EFIS_L_NDB_LIGHT_ON", PwShed),
+            FbKey("MIP_EFIS_ARPT", "FCU_EFIS_L_ARPT_LIGHT_ON", PwShed),
+            // tecles CALL de l'ACP: amb el corrent del bus de cada VHF i l'RMP del seu costat encès
+            FbCall(1, 0), FbCall(1, 1), FbCall(1, 2), FbCall(2, 0), FbCall(2, 1), FbCall(2, 2),
+        };
+        static FbMn[]? _fbwMain;
+        /// <summary>Bus de cada VHF (0 = VHF1 … 2 = VHF3), com la cabina 3D.</summary>
+        static string FbVhfBus(int t) => t switch { 0 => PwDcEss, 1 => "L:A32NX_ELEC_DC_2_BUS_IS_POWERED", _ => "L:A32NX_ELEC_DC_1_BUS_IS_POWERED" };
+        static string FbRmpOn(int acp) => acp == 1 ? "L:A32NX_RMP_L_TOGGLE_SWITCH" : "L:A32NX_RMP_R_TOGGLE_SWITCH";
+        static FbMn FbCall(int acp, int t) =>
+            new($"PED_ACP{acp}_CALL_VHF{t + 1}", null, FbVhfBus(t) + "&" + FbRmpOn(acp), null, null, $"L:XMLVAR_COM_PANEL{acp}_Transmit_Channel={t}");
+        /// <summary>Llums que ja porta la taula FbwMain (el bloc del FCU de Form1.A320Msfs.cs no els ha de tocar).</summary>
+        static bool FbwMainHas(string id) => (_fbwMainIds ??= FbwMain.Select(m => m.Id).ToHashSet()).Contains(id);
+        static HashSet<string>? _fbwMainIds;
+
         static string Tog(string lv) => $"(L:{lv}) ! (>L:{lv})";
         /// <summary>Polsador que queda enfonsat. Sense ordre: commuta la L-var de l'estat.</summary>
         static FbOv FbPb(string id, string inE, string? u, string? l, string? pwr, string? push = null, string? cover = null) =>
@@ -157,7 +208,9 @@ namespace SimConnect3
             FbPb("GPWS_FLAP_MODE", "!L:A32NX_GPWS_FLAP_OFF", null, "L:A32NX_GPWS_FLAP_OFF", PwAc1),
             FbPb("GPWS_LDG_FLAP3", "L:A32NX_GPWS_FLAPS3", null, "L:A32NX_GPWS_FLAPS3", PwAc1),
             // ── RCDR (GND CTL momentani al FBW; CVR ERASE no fa res al FBW) ──
-            FbMom("RCDR_GND_CTL", Tog("A32NX_RCDR_GROUND_CONTROL_ON"), null, null, "L:A32NX_RCDR_GROUND_CONTROL_ON", PwAc1),
+            // (com la cabina: només s'encén amb els motors parats i corrent al DC ESS SHED; apagar-lo, sempre)
+            FbMom("RCDR_GND_CTL", "(L:A32NX_RCDR_GROUND_CONTROL_ON, bool) if{ 0 (>L:A32NX_RCDR_GROUND_CONTROL_ON) } els{ (A:GENERAL ENG OIL PRESSURE:1, psi) 18 < " +
+                                  "(A:GENERAL ENG OIL PRESSURE:2, psi) 18 < and (L:A32NX_ELEC_DC_ESS_SHED_BUS_IS_POWERED, bool) and if{ 1 (>L:A32NX_RCDR_GROUND_CONTROL_ON) } }", null, null, "L:A32NX_RCDR_GROUND_CONTROL_ON", PwAc1),
             FbMom("RCDR_CVR_ERASE", null),
             FbHeld("RCDR_CVR_TEST", "A32NX_RCDR_TEST"),
             // ── OXYGEN ──
@@ -171,7 +224,7 @@ namespace SimConnect3
             // ── FIRE ──
             FbHeld("ENG1_FIRE_TEST", "A32NX_FIRE_TEST_ENG1"), FbHeld("ENG2_FIRE_TEST", "A32NX_FIRE_TEST_ENG2"),
             FbHeld("APU_FIRE_TEST", "A32NX_FIRE_TEST_APU", "FIRE_TEST_APU"),
-            FbFire("ENG1_FIRE", "ENG1", "A:ENG ON FIRE:1", null), FbFire("ENG2_FIRE", "ENG2", "A:ENG ON FIRE:2", null),
+            FbFire("ENG1_FIRE", "ENG1", "A:ENG ON FIRE:1", PwEss + "|" + PwAc2), FbFire("ENG2_FIRE", "ENG2", "A:ENG ON FIRE:2", PwEss + "|" + PwAc2),
             FbFire("APU_FIRE", "APU", "A:APU ON FIRE DETECTED", PwEss),
             FbAgent("ENG1_AGENT1", "ENG1", 1, PwEss), FbAgent("ENG1_AGENT2", "ENG1", 2, PwAc2),
             FbAgent("ENG2_AGENT1", "ENG2", 1, PwAc2), FbAgent("ENG2_AGENT2", "ENG2", 2, PwEss),
@@ -185,8 +238,8 @@ namespace SimConnect3
             // ── FUEL (bombes 2/5 esquerra, 3/6 dreta; vàlvules 9/10 transferència del central, 3 X FEED) ──
             FbFuelPump("FUEL_L_TK_PUMP1", 2, 7, PwShed), FbFuelPump("FUEL_L_TK_PUMP2", 5, 9, PwAc2),
             FbFuelPump("FUEL_R_TK_PUMP1", 3, 8, PwShed), FbFuelPump("FUEL_R_TK_PUMP2", 6, 10, PwAc2),
-            FbPb("FUEL_CTR_TK_L_XFR", "A:FUELSYSTEM VALVE SWITCH:9=1", null, "A:FUELSYSTEM VALVE SWITCH:9=0", PwAc2, "9 (>K:FUELSYSTEM_VALVE_TOGGLE)"),
-            FbPb("FUEL_CTR_TK_R_XFR", "A:FUELSYSTEM VALVE SWITCH:10=1", null, "A:FUELSYSTEM VALVE SWITCH:10=0", PwAc1, "10 (>K:FUELSYSTEM_VALVE_TOGGLE)"),
+            FbPb("FUEL_CTR_TK_L_XFR", "A:FUELSYSTEM VALVE SWITCH:9=1", "@0", "A:FUELSYSTEM VALVE SWITCH:9=0", PwAc2, "9 (>K:FUELSYSTEM_VALVE_TOGGLE)"),
+            FbPb("FUEL_CTR_TK_R_XFR", "A:FUELSYSTEM VALVE SWITCH:10=1", "@0", "A:FUELSYSTEM VALVE SWITCH:10=0", PwAc1, "10 (>K:FUELSYSTEM_VALVE_TOGGLE)"),
             FbPb("FUEL_XFEED", "A:FUELSYSTEM VALVE SWITCH:3,Bool", "A:FUELSYSTEM VALVE OPEN:3,Bool", "A:FUELSYSTEM VALVE SWITCH:3,Bool", PwShed,
                  VcIn("FUEL_XFEED", "(A:FUELSYSTEM VALVE SWITCH:3, Bool) !") + " 3 (>K:FUELSYSTEM_VALVE_TOGGLE)"),
             // MODE SEL: com el FBW, també les juncions 4 i 5 (1 AUTO, 2 MAN); FAULT amb més de 550 lb al central i una ala per sota d'11000 lb
@@ -208,8 +261,8 @@ namespace SimConnect3
             FbPos("AIRCOND_X_BLEED", "L:A32NX_KNOB_OVHD_AIRCOND_XBLEED_Position", FbS3),
             // ── ANTI ICE, PROBE / WINDOW HEAT ──
             FbPb("ANTI_ICE_WING", "L:A32NX_BUTTON_OVHD_ANTI_ICE_WING_POSITION", "L:A32NX_PNEU_WING_ANTI_ICE_HAS_FAULT", "L:A32NX_PNEU_WING_ANTI_ICE_SYSTEM_SELECTED", PwShed, TogVc("A32NX_BUTTON_OVHD_ANTI_ICE_WING_POSITION", "ANTIICE_WING")),
-            FbPb("ANTI_ICE_ENG1", "L:A32NX_BUTTON_OVHD_ANTI_ICE_ENG_1_POSITION", null, "L:A32NX_BUTTON_OVHD_ANTI_ICE_ENG_1_POSITION", PwAc1, TogVc("A32NX_BUTTON_OVHD_ANTI_ICE_ENG_1_POSITION", "ANTIICE_ENG1")),
-            FbPb("ANTI_ICE_ENG2", "L:A32NX_BUTTON_OVHD_ANTI_ICE_ENG_2_POSITION", null, "L:A32NX_BUTTON_OVHD_ANTI_ICE_ENG_2_POSITION", PwAc2, TogVc("A32NX_BUTTON_OVHD_ANTI_ICE_ENG_2_POSITION", "ANTIICE_ENG2")),
+            FbPb("ANTI_ICE_ENG1", "L:A32NX_BUTTON_OVHD_ANTI_ICE_ENG_1_POSITION", "@0", "L:A32NX_BUTTON_OVHD_ANTI_ICE_ENG_1_POSITION", PwAc1, TogVc("A32NX_BUTTON_OVHD_ANTI_ICE_ENG_1_POSITION", "ANTIICE_ENG1")),
+            FbPb("ANTI_ICE_ENG2", "L:A32NX_BUTTON_OVHD_ANTI_ICE_ENG_2_POSITION", "@0", "L:A32NX_BUTTON_OVHD_ANTI_ICE_ENG_2_POSITION", PwAc2, TogVc("A32NX_BUTTON_OVHD_ANTI_ICE_ENG_2_POSITION", "ANTIICE_ENG2")),
             FbPb("PROBE_WINDOW_HEAT", "L:A32NX_MAN_PITOT_HEAT", null, "L:A32NX_MAN_PITOT_HEAT", PwAc2, TogVc("A32NX_MAN_PITOT_HEAT", "PROBESWINDOW")),
             // ── CABIN PRESS (MAN V/S 0 UP, 1, 2 DN, amb molla; LDG ELEV 0 … 18: elevació = (valor − 4) × 1000, AUTO a baix) ──
             FbPos("PRESS_MAN_VS_CTL", "L:A32NX_OVHD_PRESS_MAN_VS_CTL_SWITCH", FbS3, hold: true),
@@ -240,7 +293,7 @@ namespace SimConnect3
                   (_, v) => $"(A:CABIN SEATBELTS ALERT SWITCH, Bool) {v:0} != if{{ (>K:CABIN_SEATBELTS_ALERT_SWITCH_TOGGLE) }} {v:0} (>L:XMLVAR_SWITCH_OVHD_INTLT_SEATBELT_Position)"),
             FbPos("SIGNS_NO_PED", "L:XMLVAR_SWITCH_OVHD_INTLT_NOSMOKING_Position", FbS3),
             FbPos("SIGNS_EMER_EXIT_LT", "L:XMLVAR_SWITCH_OVHD_INTLT_EMEREXIT_Position", FbS3),
-            FbLight("SIGNS_EMER_EXIT_LT_PB", null, "L:XMLVAR_SWITCH_OVHD_INTLT_EMEREXIT_Position>1.5"),
+            FbLight("SIGNS_EMER_EXIT_LT_PB", null, "L:XMLVAR_SWITCH_OVHD_INTLT_EMEREXIT_Position>1.5", PwEss),
             // ── columna dreta: COCKPIT DOOR, CARGO, VENT, ENG, WIPER ──
             FbPb("COCKPIT_DOOR_VIDEO", "L:A32NX_OVHD_COCKPITDOORVIDEO_TOGGLE", null, "!L:A32NX_OVHD_COCKPITDOORVIDEO_TOGGLE", PwAc1),
             FbLight("CARGO_SMOKE_FWD", "L:A32NX_FIRE_TEST_CARGO", "L:A32NX_FIRE_TEST_CARGO", PwShed),   // (SMOKE i DISCH amb el TEST; DISCH no queda encès després de descarregar: al FBW no fa res)
@@ -255,8 +308,10 @@ namespace SimConnect3
             FbPb("ENG_MAN_START2", "L:A32NX_ENGMANSTART2_TOGGLE", null, "L:A32NX_ENGMANSTART2_TOGGLE", PwEss, null, "L:A32NX_ENGMANSTART2_TOGGLE_LOCK"),
             FbWiper("WIPER_1", 77), FbWiper("WIPER_2", 80),
             FbHeld("RAIN_RPLNT_1", "A32NX_RAIN_REPELLENT_LEFT_ON"), FbHeld("RAIN_RPLNT_2", "A32NX_RAIN_REPELLENT_RIGHT_ON"),
-            // (al FBW no fan res: PA, CARGO AFT ISOL VALVE)
-            FbMom("PA_SYS", null), FbMom("CARGO_AFT_ISOL_VALVE_2", null),
+            // PA (FBW_Airbus_PA_Button): no es prem; el llum de dalt s'encén 5 s quan la cabina queda a punt (CABIN READY)
+            FbLight("PA_SYS", "L:A32NX_CABIN_READY&@CABIN", null, PwAc1),
+            // (al FBW no fa res: CARGO AFT ISOL VALVE)
+            FbLight("CARGO_AFT_ISOL_VALVE_2", "@0", "@0", PwShed),
         };
 
         static readonly Dictionary<string, FbOv> FbwOvhdById = FbwOvhd.ToDictionary(e => e.Id);
@@ -283,6 +338,8 @@ namespace SimConnect3
         /// Si s'hi arriba (la resta del "&amp;" és certa), cal repintar sovint (_fbBlinkSeen).
         /// </summary>
         bool _fbBlinkSeen;
+        bool _fbCabWas; DateTime _fbCabT;   // "@CABIN": cert els 5 s després que CABIN_READY i TO_CONFIG_NORMAL passin a ser certs
+        const string FbCab = "L:A32NX_CABIN_READY", FbToCfg = "L:A32NX_TO_CONFIG_NORMAL";
         bool FbEval(string e, double[] v)
         {
             foreach (var and in FbParse(e))
@@ -294,6 +351,14 @@ namespace SimConnect3
                     {
                         _fbBlinkSeen = true;
                         if ((DateTime.Now.TimeOfDay.TotalSeconds % 1.0 > 0.4) == a.Not) { all = false; break; }
+                        continue;
+                    }
+                    if (a.Spec == "@0") { if (!a.Not) { all = false; break; } continue; }   // mai (només amb la prova de llums)
+                    if (a.Spec == "@CABIN")
+                    {
+                        bool c5 = (DateTime.Now - _fbCabT).TotalSeconds < 5;
+                        if (c5) _fbBlinkSeen = true;   // (repinta fins que passin els 5 s)
+                        if (c5 == a.Not) { all = false; break; }
                         continue;
                     }
                     double x = v[_fbIdx[a.Spec]];
@@ -323,7 +388,9 @@ namespace SimConnect3
                 if (e.K is FbK.Mom or FbK.Light) panelAIR1000.A320OverheadControl.FbwShortPress.Add(e.Id);
             // tapes que l'app mou només quan el FBW ho confirma (les que tenen variable coneguda)
             foreach (var e in FbwOvhd) if (e.Cover != null && !FbLockCover(e)) panelAIR1000.A320OverheadControl.FbwSimGuards.Add(e.Id);
-            var specs = new List<string> { FbAnn, FbDc2, FbBat1, FbBat2 };
+            var specs = new List<string> { FbAnn, FbDc2, FbBat1, FbBat2, FbCab, FbToCfg, FbHot1 };
+            foreach (var m in FbwMain)
+                foreach (var x in new[] { m.U, m.L, m.PwU, m.PwL, m.Key, m.In }) specs.AddRange(FbSpecs(x));
             foreach (var e in FbwOvhd)
             {
                 if (e.K == FbK.Pos) { if (e.In != null) specs.Add(e.In); }
@@ -459,11 +526,31 @@ namespace SimConnect3
             double G(string s) => v[_fbIdx[s]];
             // prova de llums (ANN LT a TEST amb DC 2): totes les llegendes que el FBW té
             bool test = Math.Abs(G(FbAnn)) < 0.5 && G(FbDc2) > 0.5;
+            bool hot = G(FbHot1) > 0.5;
+            if (test != _fbTest || hot != _fbHot1) { _fbTest = test; _fbHot1 = hot; ApplyFbwTestDisplays(); }
+            float on = Math.Abs(G(FbAnn) - 2) < 0.5 ? 0.55f : 1f;   // ANN LT a DIM: les llegendes baixen de to
+            bool cab = G(FbCab) > 0.5 && G(FbToCfg) > 0.5;
+            if (cab && !_fbCabWas) _fbCabT = DateTime.Now;
+            _fbCabWas = cab;
+            foreach (var m in FbwMain)
+                try
+                {
+                    bool Pw(string? p) => p == null || FbEval(p, v);
+                    float? Mn(string? x, string? p) => x == null ? null : (FbEval(x, v) || test) && Pw(p) ? on : 0f;
+                    if (m.Key != null) ov.SetLight(m.Id, (FbEval(m.Key, v) || test) && Pw(m.PwU));
+                    else ov.SetLegend(m.Id, Mn(m.U, m.PwU), Mn(m.L, m.PwL));
+                    if (m.In != null) ov.SetPosition(m.Id, FbEval(m.In, v) ? 1 : 0);
+                }
+                catch (Exception ex)
+                {
+                    if (_fbErr.Add(m.Id))
+                        try { System.IO.File.AppendAllText("panelAIR_App_crash.txt", $"\r\n[FBW OVHD] {m.Id}: {ex.GetType().Name} {ex.Message}"); } catch { }
+                }
             foreach (var e in FbwOvhd)
             try
             {
                 bool pw = e.Pwr == null || FbEval(e.Pwr, v);
-                float? Lit(string? x) => x == null ? null : ((FbEval(x, v) || test) && pw ? 1f : 0f);
+                float? Lit(string? x) => x == null ? null : ((FbEval(x, v) || test) && pw ? on : 0f);
                 float? u = Lit(e.U), l = Lit(e.L);
                 if (u != null || l != null) ov.SetLegend(e.Id, u, l);
                 switch (e.K)
@@ -500,6 +587,30 @@ namespace SimConnect3
                 for (int i = 1; i < map.Length; i++) if (Math.Abs(map[i] - x) < Math.Abs(map[best] - x)) best = i;
                 return best;
             }
+        }
+
+        // ── pantalles amb la prova de llums (ANN LT a TEST i corrent al DC 2), com el FBW ──
+        private bool _fbTest, _fbHot1 = true;
+        const string FbHot1 = "L:A32NX_ELEC_DC_HOT_1_BUS_IS_POWERED";
+        private void ApplyFbwTestDisplays()
+        {
+            var ov = _a320Overhead; if (ov == null || !IsA320FBW()) return;
+            ApplyMsfsRmp(); ApplyMsfsAcp();
+            if (_msXpdr != null) ov.SetDisplay("PED_ATC_CODE", FbwXpdrText());
+            if (_msFcu != null) ov.SetFcu(FbwTestFcu(_msFcu));
+            if (_a320Baro is A320BaroStruct b) ov.SetBaro(b.powered > 0.5, FbwBaroMode(b), b.value, b.isInhg > 0.5);
+            FbwSetClock(ov);
+        }
+        private string FbwXpdrText() => _fbTest && !string.IsNullOrEmpty(_msXpdr) ? "8888" : _msXpdr ?? "";
+        private panelAIR1000.FcuState FbwTestFcu(panelAIR1000.FcuState s) => _fbTest && IsA320FBW() && s.On ? s with { Test = true } : s;
+        private int FbwBaroMode(A320BaroStruct b) => _fbTest && IsA320FBW() && b.powered > 0.5 ? 3 : (int)Math.Round(b.mode);
+        /// <summary>Rellotge (clock.js del FBW): apagat sense DC ESS; text en blanc sense DC HOT 1; amb la prova de llums, tot 8.</summary>
+        private void FbwSetClock(panelAIR1000.A320OverheadControl ov)
+        {
+            if (_msClock is not var (c, u, e)) return;
+            if (_msFcu is { On: false }) ov.SetClock("", "", "");   // (el FCU i el rellotge, tots dos al DC ESS)
+            else if (_fbTest) ov.SetClock("88:88", "88:88:88", "88:88");
+            else ov.SetClock(_fbHot1 ? c : "", _fbHot1 ? u : "", _fbHot1 ? e : "");
         }
 
         private readonly HashSet<string> _fbErr = new();

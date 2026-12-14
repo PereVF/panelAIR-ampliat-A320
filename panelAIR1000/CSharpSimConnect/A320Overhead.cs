@@ -1932,9 +1932,22 @@ namespace panelAIR1000
                 if (_depth > 0.01f) using (var db = new SolidBrush(Color.FromArgb((int)(40 * _depth), 0, 0, 0))) g.FillRectangle(db, mf);
                 float mh = mf.Height / 2f;
                 using (var sep = new Pen(Color.FromArgb(140, 0, 0, 0), 0.35f)) g.DrawLine(sep, mf.X + mf.Width * 0.12f, mf.Y + mh, mf.Right - mf.Width * 0.12f, mf.Y + mh);
+                // (FBW, 2026-12-14) com la cabina 3D: BRK FAN ON blanc, TERR ON ND ON verd, CAPT requadrat i AUTO LAND amb el fons vermell
+                Color uc = UpperColor, lc = LowerColor; bool lb = Oh.Boxed(Lower);
+                if (A320OverheadControl.OvhdSim == 1)
+                {
+                    if (Id == "MIP_BRK_FAN") lc = Oh.White;
+                    else if (Id is "MIP_TERR_ON_ND_1" or "MIP_TERR_ON_ND_2") lc = Oh.Green;
+                    else if (Id == "MIP_SIDESTICK_PRIORITY") lb = true;
+                    else if (Id == "MIP_AUTO_LAND" && Owner.Level(UpperLevel, Test) is float al && al > 0.02f)
+                    {
+                        using (var rb = new SolidBrush(Oh.Lerp(Color.FromArgb(60, 18, 20), Oh.Red, al))) g.FillRectangle(rb, RectangleF.Inflate(mf, -mf.Width * 0.08f, -mf.Height * 0.08f));
+                        uc = lc = Color.FromArgb(30, 8, 10);
+                    }
+                }
                 // (Pere 2026-12-05) només s'encén el text: la meitat del botó es queda del mateix color
-                Oh.Legend(g, new RectangleF(mf.X, mf.Y + mf.Height * 0.05f, mf.Width, mh), Upper, UpperColor, Owner.Level(UpperLevel, Test), false, false);
-                Oh.Legend(g, new RectangleF(mf.X, mf.Y + mh - mf.Height * 0.05f, mf.Width, mh), Lower, LowerColor, Owner.Level(LowerLevel, Test), Oh.Boxed(Lower), false);
+                Oh.Legend(g, new RectangleF(mf.X, mf.Y + mf.Height * 0.05f, mf.Width, mh), Upper, uc, Owner.Level(UpperLevel, Test), false, false);
+                Oh.Legend(g, new RectangleF(mf.X, mf.Y + mh - mf.Height * 0.05f, mf.Width, mh), Lower, lc, Owner.Level(LowerLevel, Test), lb, false);
                 return;
             }
             using (var sp = Oh.RoundRect(r, 3f)) Oh.SoftShadow(g, sp, 1.2f, 2f, 2.6f, 120);
@@ -5367,6 +5380,29 @@ namespace panelAIR1000
         }
     }
 
+    /// <summary>
+    /// Fletxa vermella de la palanca del tren (2026-12-14, FBW): meitat de baix de la fletxa DOWN, encesa quan el FWC ho diu
+    /// (tren no estès a l'aproximació) o amb la prova de llums. Apagada no es dibuixa res.
+    /// </summary>
+    internal sealed class OhRedArrow : OhElement
+    {
+        readonly float _cx, _y0, _y1, _hw, _sw, _head;
+        public float Level;
+        public OhRedArrow(string id, float cx, float tip, float tail, float halfWidth, float shaftHalf, float head)
+        { Id = id; _cx = cx; _y0 = tip; _y1 = (tip + tail) / 2f; _hw = halfWidth; _sw = shaftHalf; _head = head; Bounds = RectangleF.FromLTRB(cx - halfWidth - 2, _y1 - 2, cx + halfWidth + 2, tip + 2); }
+        public override bool HitTest(PointF p) => false;
+        public override IEnumerable<RectangleF> HitAreas { get { yield break; } }
+        public override void Draw(Graphics g)
+        {
+            float lv = Owner.Level(Level, false);
+            if (lv < 0.02f) return;
+            float hb = _y0 - _head;
+            var pts = new[] { new PointF(_cx, _y0), new PointF(_cx + _hw, hb), new PointF(_cx + _sw, hb), new PointF(_cx + _sw, _y1), new PointF(_cx - _sw, _y1), new PointF(_cx - _sw, hb), new PointF(_cx - _hw, hb) };
+            using (var b = new SolidBrush(Color.FromArgb((int)(255 * Math.Clamp(lv, 0f, 1f)), Oh.Red))) g.FillPolygon(b, pts);
+            using (var p = new Pen(Oh.Silk, 1.0f) { LineJoin = LineJoin.Miter }) g.DrawLines(p, new[] { pts[3], pts[2], pts[1], pts[0], pts[6], pts[5], pts[4] });
+        }
+    }
+
     /// <summary>Indicador triple de pressió de frens (ACCU / BRAKES L-R) amb agulles mòbils animades.</summary>
     internal sealed class OhBrakeGauge : OhElement
     {
@@ -6451,6 +6487,7 @@ namespace panelAIR1000
                 if (changed) { pb.UpperLevel = u; pb.LowerLevel = l; }
             }
             else if (el is OhFireButton fb && upper.HasValue) { float f = fb.Lit; Put(ref f, upper); if (changed) fb.Lit = f; }
+            else if (el is OhRedArrow ra && upper.HasValue) { float f = ra.Level; Put(ref f, upper); if (changed) ra.Level = f; }
             else if (el is OhLitText lt && upper.HasValue) { float f = lt.Level; Put(ref f, upper); if (changed) lt.Level = f; }
             else if (el is OhAnnunciator an)
             {
@@ -6593,6 +6630,8 @@ namespace panelAIR1000
 
         internal float Level(float level, bool test)
         {
+            // (FBW, 2026-12-14) la prova i el DIM ja venen de l'avió, llegenda per llegenda i segons el corrent (regla d'or)
+            if (SimDriven && OvhdSim == 1) return test ? 1f : level;
             if (_annMode == 0 || test) return 1f;
             return _annMode == 2 ? level * 0.55f : level;
         }
@@ -8734,6 +8773,8 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                         // (només llum al FBW: mai enfonsats i tocar-los no fa res)
                         if (e is OhPushButton { Id: "SIGNS_EMER_EXIT_LT_PB" or "EMER_RAT_EMER_GEN" or "OXY_PASSENGER" or "CARGO_SMOKE_FWD" or "CARGO_SMOKE_AFT" } sgn)
                         { sgn.MakeMomentary(); sgn.NoTap = true; }
+                        if (e is OhPushButton { Id: "PA_SYS" or "CARGO_AFT_ISOL_VALVE_2" } fdm) { fdm.MakeMomentary(); fdm.NoTap = true; }   // (DUMMY_BUTTON al FBW)
+                        if ((e as OhPushButton ?? (e as OhGuard)?.Inner as OhPushButton) is OhPushButton fwb) FbwPbLook(fwb);
                         continue;
                     }
                     if (OvhdSim is 2 or 3)
@@ -8794,6 +8835,20 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                 case "SIGNS_EMER_EXIT_LT_PB": b.Upper = ""; b.LowerColor = Oh.Red; b.LowerBoxed = false; break;
                 case "PA_SYS": b.Upper = "IN USE"; b.UpperColor = Oh.Blue; break;
                 case "CARGO_SMOKE_FWD": case "CARGO_SMOKE_AFT": b.UpperColor = Oh.Red; b.Lower = "SQUIB"; b.LowerColor = Oh.White; break;
+                case "ENG1_AGENT1": case "ENG1_AGENT2": case "ENG2_AGENT1": case "ENG2_AGENT2": case "APU_AGENT": b.LowerBoxed = true; break;
+            }
+        }
+
+        /// <summary>(FBW, 2026-12-14) Textos i colors de les llegendes com la cabina 3D, mirats un per un amb la prova de llums a l'MSFS 2024.</summary>
+        static void FbwPbLook(OhPushButton b)
+        {
+            switch (b.Id)
+            {
+                case "HYD_YELLOW_ELEC_PUMP": case "FUEL_XFEED": case "GPWS_LDG_FLAP3": case "EVAC_COMMAND": case "AIRCOND_RAM_AIR":
+                case "PRESS_DITCHING": case "CALLS_EMER": b.LowerColor = Oh.White; break;
+                case "EMER_RAT_EMER_GEN": case "CARGO_SMOKE_FWD": case "CARGO_SMOKE_AFT": b.UpperColor = Oh.Red; break;
+                case "ELEC_COMMERCIAL": b.Upper = "••"; b.UpperColor = Oh.White; break;
+                case "SIGNS_EMER_EXIT_LT_PB": b.LowerColor = Oh.Amber; b.LowerBoxed = false; break;
                 case "ENG1_AGENT1": case "ENG1_AGENT2": case "ENG2_AGENT1": case "ENG2_AGENT2": case "APU_AGENT": b.LowerBoxed = true; break;
             }
         }
@@ -9961,6 +10016,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
             Lb("UP", 1800, 768); Lb("DOWN", 1802, 940);
             _silk.Add(new OhHollowArrow(1802 * k, 777 * k, 816 * k, 6.5f * k, 2.4f * k, 15 * k, true, false));
             _silk.Add(new OhHollowArrow(1802 * k, 918 * k, 838 * k, 6.5f * k, 2.4f * k, 15 * k, false, true));
+            Add(new OhRedArrow("MIP_GEAR_ARROW", 1802 * k, 918 * k, 838 * k, 6.5f * k, 2.4f * k, 15 * k));
             // ranura més curta (retallada per baix): avall, el pom (54 d'alt) queda a sota, fora de la ranura
             Add(new OhGearLever("MIP_GEAR_LEVER", 1756 * k, 791 * k, 879 * k, 12f * k, 54f * k));
 
