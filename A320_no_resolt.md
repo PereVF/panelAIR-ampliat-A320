@@ -36,8 +36,9 @@ Tipus:
 | Què | Tipus | Detall |
 |---|---|---|
 | PA SYS i CKPT DOOR BKUP | Avió | No són als fitxers del Fenix. |
-| Pas de 0,1 per clic del RUD TRIM | Pendent | Sense comprovar. |
-| SQUIB / DISCH de FIRE | Pendent | Com al FBW: cal tornar-los a mirar. |
+| NAV de l'RMP3 | Avió | La pulsació arriba al Fenix, però l'avió no hi reacciona (MSFS 2024, 14 de desembre). |
+| LOC sol, sense APPR | Avió | Amb l'ILS posat a RAD NAV, APPR s'arma i LOC no. El botó del VC fa el mateix (vol de prova a l'MSFS 2024, 14 de desembre). |
+| Tecles del DCDU | App | No programades en cap dels 5 avions. |
 
 ## ToLiss
 

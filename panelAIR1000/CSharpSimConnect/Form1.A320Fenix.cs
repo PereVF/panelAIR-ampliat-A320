@@ -227,6 +227,8 @@ namespace SimConnect3
             ("PED_ENG_FIRE_1", "I_ENG_FIRE_1", true), ("PED_ENG_FIRE_1", "I_ENG_FAULT_1", false),
             ("PED_ENG_FIRE_2", "I_ENG_FIRE_2", true), ("PED_ENG_FIRE_2", "I_ENG_FAULT_2", false),
             ("PED_COCKPIT_DOOR", "I_PED_COCKPIT_DOOR_U", true), ("PED_COCKPIT_DOOR", "I_PED_COCKPIT_DOOR_L", false),
+            // (2026-12-14) SIDE STICK PRIORITY: fletxa vermella a dalt i CAPT verd a baix (Cockpit_Behavior.xml)
+            ("MIP_SIDESTICK_PRIORITY", "I_FC_SIDESTICK_PRIORITY_CAPT_ARROW", true), ("MIP_SIDESTICK_PRIORITY", "I_FC_SIDESTICK_PRIORITY_CAPT", false),
         };
 
         /// <summary>Rellotge: les tres pantalles (en el format de la pantalla) i el mode de la UTC.</summary>
@@ -266,7 +268,7 @@ namespace SimConnect3
         };
 
         // pantalla+QNH+palanques, llums, selectors, llegendes, rellotge i data
-        const int FenixReadCount = 20 + 33 + 30 + 20 + 4 + 4 + 1 + 2 + 5 + 1 + 1 + 4 + 2 + 4;   // (+ 4: pantalla de l'XPDR)   // (+ RUD TRIM: 4 L-vars del Fenix) (+ GRAVITY GEAR: maneta i voltes)   // (lluminositats: ECAM i FLOOD / INTEG LT)   // (+ codi del transponedor)   // … + flaps + lluminositat de l'ECAM + GCS
+        const int FenixReadCount = 20 + 33 + 30 + 22 + 4 + 4 + 1 + 2 + 5 + 1 + 1 + 4 + 2 + 4;   // (+ 4: pantalla de l'XPDR)   // (+ RUD TRIM: 4 L-vars del Fenix) (+ GRAVITY GEAR: maneta i voltes)   // (lluminositats: ECAM i FLOOD / INTEG LT)   // (+ codi del transponedor)   // … + flaps + lluminositat de l'ECAM + GCS
         /// <summary>
         /// FLAPS del Fenix (PROVISIONAL, per confirmar amb Pere): es llegeixen dues L-vars candidates i cada canvi
         /// s'apunta al registre (finestra de lectura en directe); la que es mogui és la bona. S'aplica S_FC_FLAPS (0 … 4).

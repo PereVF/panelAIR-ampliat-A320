@@ -2051,7 +2051,9 @@ namespace panelAIR1000
             if (!_grab) return;
             _grab = false;
             if (!_moved) return;
-            // palanca contínua: es queda exactament on la deixes (sense enganxar-se a RET / 1/2 / FULL)
+            // palanca contínua: es queda exactament on la deixes (sense enganxar-se a RET / 1/2 / FULL). Només el final de
+            // recorregut (l'últim 1%, uns píxels) és RET o FULL de debò: un 0,2% deixava l'ECAM amb SPEED BRK encès
+            if (Pos < 0.01f) Pos = 0f; else if (Pos > 0.99f) Pos = 1f;
             Send(); Changed();
         }
         public override void Tap(PointF p)
