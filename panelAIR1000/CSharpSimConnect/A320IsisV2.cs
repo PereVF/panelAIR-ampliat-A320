@@ -179,11 +179,13 @@ internal sealed class OhIsis : OhElement
             {
                 float y = c.Y - (float)(k - alt) * ppf;
                 g.DrawLine(tp, X(0.825f), y, X(0.86f), y);
-                if (k % 500 == 0) g.DrawString((k < 0 ? "-" : "") + Math.Abs(k / 100).ToString("000"), Oh.F(fsT), white, X(0.86f), y, LeftMid);
+                if (k % 500 == 0) g.DrawString(Math.Abs(k / 100).ToString("000"), Oh.F(fsT), white, X(0.86f), y, LeftMid);
             }
             g.Restore(ts);
         }
-        // finestra de l'altitud: fletxa groga; centenars grans i les dues últimes xifres en un tambor de 20 en 20 peus
+        // finestra de l'altitud: fletxa groga; centenars grans i les dues últimes xifres en un tambor de 20 en 20 peus. (2026-12-14,
+        // mesurat al v2 de l'MSFS 2024) Per sota de zero, les mateixes xifres sense signe (el tambor creix cap avall i a dalt surt
+        // "NEG"); amb menys de 100 peus, els centenars queden en blanc
         {
             float bh = h * 0.065f;
             var pts = new[] { new PointF(X(0.70f), c.Y), new PointF(X(0.72f), c.Y - bh), new PointF(b.Right - w * 0.004f, c.Y - bh),
@@ -191,10 +193,11 @@ internal sealed class OhIsis : OhElement
             g.FillPolygon(Brushes.Black, pts);
             using (var yp = new Pen(Yel, h * 0.007f)) g.DrawPolygon(yp, pts);
             using var gb = new SolidBrush(Grn);
-            double a = Math.Round(alt);
+            double a = Math.Round(Math.Abs(alt));
+            float dir = alt < 0 ? -1 : 1;
             long hund = (long)Math.Floor(a / 100);
             double m = a - hund * 100;   // 0 … 99
-            g.DrawString(hund.ToString(), Oh.F(h * 0.085f), gb, X(0.838f), c.Y, RightMid);
+            if (hund > 0) g.DrawString(hund.ToString(), Oh.F(h * 0.085f), gb, X(0.838f), c.Y, RightMid);
             var ds = g.Save();
             g.SetClip(RectangleF.FromLTRB(X(0.835f), c.Y - bh + lw, b.Right - w * 0.01f, c.Y + bh - lw), CombineMode.Intersect);
             float step = bh;   // (captura: un tambor de 20 peus = mitja finestra)
@@ -202,18 +205,22 @@ internal sealed class OhIsis : OhElement
             for (int k = -1; k <= 2; k++)
             {
                 int val = b20 + 20 * k;
-                float y = c.Y - (float)((val - m) / 20.0) * step;
+                if (val < 0 && hund == 0) continue;
+                float y = c.Y - dir * (float)((val - m) / 20.0) * step;
                 g.DrawString(((val % 100 + 100) % 100).ToString("00"), Oh.F(h * 0.05f), gb, X(0.84f), y, LeftMid);
             }
             g.Restore(ds);
         }
 
-        // ── altitud en metres a dalt i BARO a baix (captura: "1440 M", "1013/29.92") ──
-        using (var gb = new SolidBrush(Grn)) g.DrawString((Math.Round(alt * 0.3048 / 5) * 5).ToString("0"), Oh.F(h * 0.062f), gb, X(0.725f), Y(0.09f), RightMid);
+        // ── altitud en metres a dalt (de 10 en 10; "NEG" blanc per sota de zero) i BARO a baix (captura: "1440 M", "1013/29.92";
+        //    les polzades es tallen, no s'arrodoneixen: 1026 hPa = 30.29) ──
+        double mts = Math.Round(Math.Abs(alt) * 0.3048 / 10) * 10;
+        using (var gb = new SolidBrush(Grn)) g.DrawString(mts.ToString("0"), Oh.F(h * 0.062f), gb, X(0.725f), Y(0.09f), RightMid);
+        if (alt < 0 && mts > 0) g.DrawString("NEG", Oh.F(h * 0.062f), white, X(0.575f), Y(0.09f), RightMid);
         using (var cb = new SolidBrush(Cyan))
         {
             g.DrawString("M", Oh.F(h * 0.062f), cb, X(0.745f), Y(0.09f), LeftMid);
-            string baro = d.Std ? "STD" : $"{Math.Round(d.BaroMb):0}/{(d.BaroMb * 0.0295300).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}";
+            string baro = d.Std ? "STD" : $"{Math.Round(d.BaroMb):0}/{(Math.Floor(d.BaroMb * 2.95300 + 1e-6) / 100).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}";
             g.DrawString(baro, Oh.F(h * 0.062f), cb, X(0.55f), Y(0.94f), Oh.Center);
         }
         g.Restore(st);

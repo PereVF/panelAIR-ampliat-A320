@@ -238,6 +238,14 @@ namespace SimConnect3
             IniGuard("HYD_RAT_MAN_ON", "HYD_RAT_GUARD"), IniGuard("HYD_BLUE_ELEC_PUMP", "HYD_ELEC_PUMP_BLUE_GUARD"),
             IniGuard("PRESS_DITCHING", "PRESS_DITCHING_GUARD"),
         };
+        /// <summary>Trim del timó del v2 (posició del timó, -1 … 1) com el mostra la cabina. (2026-12-14) Mesurat a l'MSFS 2024 amb 14
+        /// punts de L 21.1 a R 22.4: 32,5 × posició − 0,1 (± 0,1; abans × 30, que es quedava curt: 20.8 en comptes de 22.4). A
+        /// zero, la cabina hi deixa la lletra: "R 0.0".</summary>
+        internal static string IniRudText(double pos)
+        {
+            string t = RudText(Math.Sign(pos) * Math.Max(0, Math.Abs(pos) * 32.5 - 0.1));
+            return t[0] == ' ' ? (pos < -0.001 ? "L" : "R") + t[1..] : t;
+        }
         /// <summary>Tapa del v2: id de l'app (polsador de sota + "_GUARD") ↔ L:__x_State (0 tancada, 1 oberta).</summary>
         static FbOv IniGuard(string inner, string v2) => IniPos(inner + "_GUARD", $"__{v2}_State", new double[] { 0, 1 });
 
@@ -927,7 +935,7 @@ namespace SimConnect3
             ov.SetTrim((float)trim);
             bool pw = _iniMain.V is double[] mv && IniEval(_iniMain, mv, IniPw);
             bool test = pw && Math.Abs(v[7]) < 0.5;
-            ov.SetDisplay("PED_RUD_TRIM_DISP", !pw ? "" : test ? "888.8" : RudText(v[2] * 0.30));   // (% del timó × 30, com el VC: 1,0° de deflexió = 1.2)
+            ov.SetDisplay("PED_RUD_TRIM_DISP", !pw ? "" : test ? "888.8" : IniRudText(v[2] / 100));
             ov.SetBrakeGauge((float)v[3], (float)v[4], (float)v[5]);
             int s = (int)Math.Floor(Math.Max(0, v[6])) % 86400;
             // la data es veu mentre DATE està premut
@@ -936,9 +944,10 @@ namespace SimConnect3
             ov.SetClock(pw ? chr : "", pw ? utc : "", pw ? et : "");
             ov.SetThrottle(IniLeverPos(v[17]), IniLeverPos(v[18]));
             // ISIS (A320IsisV2.cs). PROVISIONAL, sense comprovar amb el VC: signes de cabrejada / inclinació de l'MSFS (positiu =
-            // morro avall / ala esquerra avall), alineació = INI_ISIS_TIMER < 90 s, STD = 29,92 inHg exactes, LS amb el NAV 3
+            // morro avall / ala esquerra avall), alineació = INI_ISIS_TIMER < 90 s, STD = 29,92 inHg exactes, LS amb el NAV 3.
+            // (2026-12-14) A l'MSFS 2024 l'STD del v2 deixa 1013,25037 hPa; girant el pom s'hi passa per 1013,25000, que no és STD
             double tmr = v[27];
-            ov.SetIsisV2(new panelAIR1000.IsisData(pw, -v[20], -v[21], v[22], v[23], v[24], Math.Abs(v[24] - 1013.2424) < 0.004, v[26], v[25],
+            ov.SetIsisV2(new panelAIR1000.IsisData(pw, -v[20], -v[21], v[22], v[23], v[24], Math.Abs(v[24] - 1013.2424) < 0.004 || Math.Abs(v[24] - 1013.2503662) < 0.0002, v[26], v[25],
                 tmr >= 0 && tmr < 90 ? (int)Math.Ceiling(90 - tmr) : -1, v[28] > 0.5, v[30] > 0.5, v[31] / 127.0 * 2, v[32] > 0.5, v[33] / 119.0 * 2, v[29] > 0.5));
         }
 
