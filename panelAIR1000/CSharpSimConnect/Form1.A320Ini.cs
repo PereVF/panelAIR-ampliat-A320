@@ -546,6 +546,8 @@ namespace SimConnect3
                 ir = Math.Clamp(ir, 0, 2);
                 IniSend($"{ir} (>{IniIntRadVar(u)})");
                 if (ir == 2) IniSendLater($"1 (>{IniIntRadVar(u)})", 350);   // (RAD momentani, com al VC)
+                // (2026-12-14) després d'un RAD, el v2 torna a posar l'interruptor al mig la primera vegada que es vol INT: s'hi insisteix
+                if (ir == 0) foreach (int ms in new[] { 400, 900 }) IniSendLater($"({IniIntRadVar(u)}) 1 == if{{ 0 (>{IniIntRadVar(u)}) }}", ms);
             }
             // (Pere 2026-12-08) tecla PA: al v2 és INI_Push_Held, momentània (L:INI_PA_CAPTAIN / _FO / _STBY a 1 mentre es
             // prem; el LED la segueix). L'app només envia PUSH: 1 i, 0,3 s després, 0 (abans es quedava premuda)
