@@ -996,6 +996,22 @@ namespace SimConnect3
         // ── ordres ──
         /// <summary>L'RPN genèric és una sola bústia que el simulador llegeix un cop per fotograma: cua, un cada 35 ms.</summary>
         private readonly Queue<string> _iniQ = new();
+        private int _iniFlapTok;
+        /// <summary>
+        /// FLAPS del v2: posició a posició, com la palanca de la cabina. (2026-12-14, mesurat a l'MSFS 2024) si la palanca salta
+        /// de 3 a 1 de cop, els flaps de l'avió es queden encallats a 20°; amb una parada curta a 2 baixen bé.
+        /// </summary>
+        private void IniFlapsTo(int target, int tok, int? from)
+        {
+            if (tok != _iniFlapTok || !IsA320Ini()) return;   // (hi ha una ordre més nova)
+            int cur = from ?? (_iniMain.V is double[] v && _iniMain.Idx.TryGetValue("A:FLAPS HANDLE INDEX,Number", out int i) && i < v.Length
+                ? (int)Math.Round(Math.Clamp(v[i], 0, 4)) : target);
+            int next = cur + Math.Sign(target - cur);
+            IniSend(next switch { 0 => "(>K:FLAPS_UP)", 1 => "(>K:FLAPS_1)", 2 => "(>K:FLAPS_2)", 3 => "(>K:FLAPS_3)", _ => "(>K:FLAPS_DOWN)" });
+            if (next != target)
+                Task.Delay(500).ContinueWith(_ => { try { BeginInvoke(new Action(() => IniFlapsTo(target, tok, next))); } catch { } });
+        }
+
         private System.Windows.Forms.Timer? _iniQT;
         private DateTime _iniLast;
         private void IniSend(string rpn)
@@ -1066,8 +1082,7 @@ namespace SimConnect3
             // FLAPS: posició 0 … 4
             if (id == "PED_FLAPS")
             {
-                if (cmd.StartsWith("POS:") && int.TryParse(cmd.AsSpan(4), out int fp))
-                    IniSend(Math.Clamp(fp, 0, 4) switch { 0 => "(>K:FLAPS_UP)", 1 => "(>K:FLAPS_1)", 2 => "(>K:FLAPS_2)", 3 => "(>K:FLAPS_3)", _ => "(>K:FLAPS_DOWN)" });
+                if (cmd.StartsWith("POS:") && int.TryParse(cmd.AsSpan(4), out int fp)) IniFlapsTo(Math.Clamp(fp, 0, 4), ++_iniFlapTok, null);
                 return;
             }
             // SPEED BRAKE: posició (0 … 1) i armar / desarmar
