@@ -414,9 +414,20 @@ namespace SimConnect3
             // 29-30 corrent de cada RMP (rmp.js: L = DC ESS, R = DC 2). Sense corrent la pantalla del FBW es desmunta i, en
             // tornar, surt a la vista VHF: l'app ho ha de seguir igual
             ("L:A32NX_ELEC_DC_ESS_BUS_IS_POWERED", "Number"), ("L:A32NX_ELEC_DC_2_BUS_IS_POWERED", "Number"),
+            // 31 tapa de l'EMER CANC (1 = oberta): variable de l'app, hi copia l'estat FbwPollCover
+            ("L:" + FbwCoverVar, "Number"),
         };
+        // (Pere 2026-12-14) tapa de l'EMER CANC del FBW (A32NX_ECP.xml, igual a l'MSFS 2020 i al 2024): l'estat només és a
+        // l'esdeveniment B:, que SimConnect no llegeix; l'app el fa copiar 4 cops per segon a una variable L: pròpia
+        const string FbwCover = "B:A32NX_PED_ECP_EMER_CANCEL_COVER", FbwCoverVar = "PANELAIR_FBW_EMERCANC_COVER";
+        private System.Windows.Forms.Timer? _fbCoverTimer;
+        private void FbwPollCover()
+        {
+            if (simconnect != null && _a320Active && IsA320FBW() && (_xp == null || !_xp.A320Loaded))
+                SendGenericRpn($"({FbwCover}, Bool) (>L:{FbwCoverVar})");
+        }
         [StructLayout(LayoutKind.Sequential, Pack = 1)]
-        struct MsfsRmpStruct { [MarshalAs(UnmanagedType.ByValArray, SizeConst = 31)] public double[] v; }
+        struct MsfsRmpStruct { [MarshalAs(UnmanagedType.ByValArray, SizeConst = 32)] public double[] v; }
         private double[]? _msRmp;
         // (com el FBW) la vista de navegació només s'activa quan es tria VOR / ILS / GLS / MLS / ADF amb l'RMP engegat; en
         // apagar-lo i tornar-lo a engegar torna a la vista VHF amb el mode de navegació desat, i mostra "dAtA" a les dues pantalles
@@ -438,6 +449,12 @@ namespace SimConnect3
             var def = (DEFINITIONS)MsfsRmpDef;
             foreach (var (name, unit) in MsfsRmpReads) simconnect.AddToDataDefinition(def, name, unit, SIMCONNECT_DATATYPE.FLOAT64, 0, SimConnect.SIMCONNECT_UNUSED);
             simconnect.RegisterDataDefineStruct<MsfsRmpStruct>(def);
+            if (_fbCoverTimer == null)
+            {
+                _fbCoverTimer = new System.Windows.Forms.Timer { Interval = 250 };
+                _fbCoverTimer.Tick += (s, e) => FbwPollCover();
+                _fbCoverTimer.Start();
+            }
             simconnect.RequestDataOnSimObject((REQUESTS)MsfsRmpReq, def, SimConnect.SIMCONNECT_OBJECT_ID_USER,
                 SIMCONNECT_PERIOD.VISUAL_FRAME, SIMCONNECT_DATA_REQUEST_FLAG.CHANGED, 0, 0, 0);
         }
@@ -576,7 +593,8 @@ namespace SimConnect3
                 ov.SetPosition(p + "_ON_OFF", sw ? 0 : 1);   // app 0 = ON (amunt)
                 ov.SetPosition(p + "_NAV_GUARD", v[15 + u] > 0.5 ? 1 : 0);   // tapa del NAV
                 ov.SetKeyHidden(p + "_LOAD", false);                        // LOAD: només el FBW
-                ov.SetKeyHidden("PED_ECP_EMERCANC_GUARD", true);            // (tapa de l'EMER CANC: el FBW no en té)
+                ov.SetKeyHidden("PED_ECP_EMERCANC_GUARD", false);           // (tapa de l'EMER CANC: el FBW en té)
+                ov.SetPosition("PED_ECP_EMERCANC_GUARD", v.Length > 31 && v[31] > 0.5 ? 1 : 0);
                 ov.SetWxV2(false);                                           // (WXR de l'app: el del v2 només amb el v2)
                 ov.SetIsisV2(null);                                              // (ISIS pintada per l'app: només amb el v2)
                 ov.ClearAcpLitSim();                                            // (LED dels rotatius de l'ACP: els del v2 no es queden)
@@ -668,6 +686,15 @@ namespace SimConnect3
             if (TrySendMsfsRmp(id, cmd)) return true;
             if (TrySendMsfsAcp(id, cmd)) return true;
             if (TrySendFbwOvhd(id, cmd)) return true;   // overhead nou (Form1.A320FbwOvhd.cs)
+            if (id == "PED_ECP_EMERCANC_GUARD")   // tapa de l'EMER CANC (i es torna a llegir de seguida)
+            {
+                if (cmd is "OPEN" or "CLOSE")
+                {
+                    SendGenericRpn($"{(cmd == "OPEN" ? 1 : 0)} (>{FbwCover}_Set)");
+                    Task.Delay(80).ContinueWith(_ => { try { BeginInvoke(new Action(FbwPollCover)); } catch { } });
+                }
+                return true;
+            }
             // ATC: tecles del codi (H:A320_Neo_ATC_BTN_x, com la cabina 3D) i IDENT
             if (cmd == "PUSH" && id.StartsWith("PED_ATC_KEY_")) { SendGenericRpn($"(>H:A320_Neo_ATC_BTN_{id[12..]})"); return true; }
             if (cmd == "PUSH" && id == "PED_ATC_IDENT") { SendGenericRpn("0 (>K:XPNDR_IDENT_ON)"); return true; }

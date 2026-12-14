@@ -713,7 +713,7 @@ namespace panelAIR1000
                         if (isPage || s == "CLR" || s == "ALL" || s == "RCL" || s == "T.O|CONFIG") { kk.Led = true; kk.LedWide = true; }   // (EMER CANC: sense barreta, s'il·lumina tota la cara)
                         if (isPage) kk.Group = "ECAM_PAGE";
                         // tapa transparent de l'EMER CANC (Pere: el ToLiss en té; frontissa a l'esquerra, s'obre uns 125°). Amagada
-                        // fins que l'app es connecta a un ToLiss (el Fenix i el FBW no en tenen)
+                        // fins que es carrega un dels A320 (tots 5 en tenen)
                         if (s == "EMER|CANC")
                         {
                             var eg = Guarded(kk, Color.FromArgb(170, 180, 190), 38);

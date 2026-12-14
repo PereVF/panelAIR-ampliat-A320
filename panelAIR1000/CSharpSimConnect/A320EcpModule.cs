@@ -68,7 +68,7 @@ internal sealed class OhEcpModule : OhElement, IOhModule
                 if (isPage) kk.Group = "ECAM_PAGE";
                 keys.Add(kk);
                 // (Pere 2026-12-08) tapa de l'EMER CANC, com la del pedestal (mateix id: PED_ECP_EMERCANC_GUARD). Amagada fins
-                // que l'avió en té (ToLiss, FF, v2). La tecla la dibuixa la tapa (no es dibuixa dues vegades).
+                // que es carrega un dels A320 (tots 5 en tenen). La tecla la dibuixa la tapa (no es dibuixa dues vegades).
                 if (s == "EMER|CANC")
                 {
                     var eg = new OhGuard(kk, Color.FromArgb(170, 180, 190), 38) { HingeLeft = true, OpenDeg = 85f, Hidden = true, SimConfirmed = true };
