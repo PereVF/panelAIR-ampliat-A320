@@ -1143,6 +1143,7 @@ namespace SimConnect3
             var th = new System.Threading.Thread(() =>
             {
                 var last = new ulong[2];
+                var seen = new Dictionary<IntPtr, (byte[] px, ulong hash)>();   // darrera imatge diferent de cada pop-out
                 while (!IsDisposed)
                 {
                     try
@@ -1157,7 +1158,7 @@ namespace SimConnect3
                             {
                                 bmp = XPlaneWindows.Capture(h);
                                 if (bmp == null) continue;   // (simulador ocupat: es torna a provar)
-                                hash = ImageHash(bmp);
+                                hash = StableHash(seen, h, bmp);
                                 lock (_iniWinHash) _iniWinHash[h] = hash;
                             }
                             if (h != IntPtr.Zero && !onScreen) continue;   // (no es veu: es deixa la darrera imatge)
@@ -1226,6 +1227,29 @@ namespace SimConnect3
             _fxSlots[win] = want;
             try { System.IO.File.AppendAllText("panelAIR_App_crash.txt", $"\r\n[A320 v2 {DateTime.Now:HH:mm:ss}] MCDU {unit}: pop-out canviada de costat"); } catch { }
             IniPlaceMcdus();
+        }
+
+        /// <summary>
+        /// Empremta de la imatge d'una pop-out sense comptar el soroll. (2026-12-14) A l'MSFS 2024 alguns píxels ballen ±1 de
+        /// color a cada fotograma: totes dues MCDU semblaven canviar sempre i no se sabia quina és de cada costat. Si cap color
+        /// no es mou més de 12, la imatge és la mateixa d'abans.
+        /// </summary>
+        private static ulong StableHash(Dictionary<IntPtr, (byte[] px, ulong hash)> seen, IntPtr h, System.Drawing.Bitmap b)
+        {
+            var d = b.LockBits(new System.Drawing.Rectangle(0, 0, b.Width, b.Height), System.Drawing.Imaging.ImageLockMode.ReadOnly,
+                System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            var px = new byte[Math.Abs(d.Stride) * d.Height];
+            try { Marshal.Copy(d.Scan0, px, 0, px.Length); } finally { b.UnlockBits(d); }
+            if (seen.TryGetValue(h, out var old) && old.px.Length == px.Length)
+            {
+                bool same = true;
+                for (int i = 0; i < px.Length; i++)
+                    if (Math.Abs(px[i] - old.px[i]) > 12) { same = false; break; }
+                if (same) return old.hash;
+            }
+            ulong hash = ImageHash(b);
+            seen[h] = (px, hash);
+            return hash;
         }
 
         /// <summary>Empremta del contingut d'una imatge (per no tornar a dibuixar la MCDU si no ha canviat).</summary>
