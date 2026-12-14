@@ -24,13 +24,17 @@ Tipus:
 |---|---|---|
 | Tapes IDG, EMER GEN TEST, MAN ON, RAT MAN ON, MASK MAN ON, EVAC COMMAND | Avió | No tenen cap variable: a l'app només es mouen a l'app. |
 | Tapes ELEC PUMP, RAM AIR, DITCHING, ENG MAN START 1 i 2, EMER de CALLS (`_LOCK`) | Avió | MSFS 2020 i 2024. Un clic al VC mou la tapa de l'app. Al revés no: la tapa tocada a l'app s'obre només a l'app, perquè la posició de la del VC és una variable interna de la peça (`O:SwitchState`) i el FBW no dona cap ordre per moure-la. Acceptat per Pere (14 de desembre): l'interruptor de sota respon igual amb la tapa del VC tancada. |
-| Polsadors ANTI ICE WING / ENG, PROBE HEAT, APU START | Avió | Des de l'app funcionen, però al VC el polsador no s'enfonsa. |
+| Polsador APU START | Avió | Des de l'app funciona, però al VC el polsador no s'enfonsa. |
+| Botons rodons que es mantenen premuts (EVAC HORN SHUT OFF, CVR ERASE / TEST, CALLS, RAIN RPLNT, interruptor de la porta) | Avió | Des de l'app funcionen, però al VC el botó no s'enfonsa. |
 | Palanca MAN V/S | Avió | Funciona, però la palanca 3D del VC no es mou. |
 | ACP3 | Avió | Inoperatiu al FBW: a l'app no fa res. |
 | PA i CARGO AFT ISOL | Avió | No simulats. |
 | INT / RAD de l'ACP | Avió | No fa res. |
-| Pas de 0,1 per clic del RUD TRIM | Pendent | Sense comprovar. |
-| SQUIB / DISCH de FIRE | Pendent | Acceptats amb un error que després es va corregir: cal tornar-los a mirar. |
+| Codi de l'ATC escrit al VC | Avió | Les xifres que es teclegen al VC arriben a l'app quan el codi és complet (al revés, l'app ja les mostra mentre s'escriuen). |
+| Llum APPR del FCU | Pendent | Només s'encén en una aproximació ILS de debò: sense comprovar (al VC tampoc s'encenia en les proves). |
+| Matrícula | App | Al VC és la del decal de la llivrea (D-AFBW); l'app mostra FBW320. |
+| MCDU (SimBridge) | Avió | Cal que SimBridge estigui obert i que l'avió s'hi connecti en els 5 minuts després de carregar-lo; si no, al flyPad: Settings > Sim Options > SimBridge Connection > Auto. L'app ja ho explica a la pantalla de la MCDU. |
+| BRT / DIM de la MCDU | App | Només canvia la pantalla del VC; la de l'app queda igual (com als altres avions). |
 
 ## Fenix
 
