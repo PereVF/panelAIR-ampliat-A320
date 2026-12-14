@@ -320,12 +320,13 @@ namespace SimConnect3
             simconnect.RequestDataOnSimObject((REQUESTS)MsfsA320ReadReq, readDef, SimConnect.SIMCONNECT_OBJECT_ID_USER,
                 SIMCONNECT_PERIOD.VISUAL_FRAME, SIMCONNECT_DATA_REQUEST_FLAG.CHANGED, 0, 0, 0);
 
-            // matrícula de l'avió (FlyByWire i Fenix): variable estàndard ATC ID, un cop per segon i només si canvia
+            // matrícula de l'avió (A320 de l'MSFS): variable estàndard ATC ID, un cop per segon. (2026-12-14) sense CHANGED: un de
+            // cada quatre inicis es perdia l'única lectura i la placa quedava en blanc tot el vol
             var regDef = (DEFINITIONS)MsfsRegDef;
             simconnect.AddToDataDefinition(regDef, "ATC ID", null, SIMCONNECT_DATATYPE.STRING64, 0, SimConnect.SIMCONNECT_UNUSED);
             simconnect.RegisterDataDefineStruct<MsfsRegStruct>(regDef);
             simconnect.RequestDataOnSimObject((REQUESTS)MsfsRegReq, regDef, SimConnect.SIMCONNECT_OBJECT_ID_USER,
-                SIMCONNECT_PERIOD.SECOND, SIMCONNECT_DATA_REQUEST_FLAG.CHANGED, 0, 0, 0);
+                SIMCONNECT_PERIOD.SECOND, SIMCONNECT_DATA_REQUEST_FLAG.DEFAULT, 0, 0, 0);
 
             RegisterMsfsRmp();
             RegisterMsfsAcp();
