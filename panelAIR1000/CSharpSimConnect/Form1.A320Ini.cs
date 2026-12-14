@@ -476,6 +476,8 @@ namespace SimConnect3
             "L:INI_PA_CAPTAIN", "L:INI_PA_FO", "L:INI_PA_STBY",
             // WXR del v2: TURB / HZD (1 = premut: LED apagat) i angle dels poms ELEVN (graus)
             "L:A320_WXR_SEL_TURB", "L:A320_WXR_SEL_HZD", "L:__KNOB_WER_CPT_ELEVN", "L:__KNOB_WER_FO_ELEVN",
+            // (2026-12-14, MSFS 2024) finestra STBY / CRS de l'RMP en VOR / ILS: 0 = mode curs ("C-ddd"), 1 = freqüència
+            "L:INI_RMP1_VOR_STATE", "L:INI_RMP2_VOR_STATE", "L:INI_RMP1_ILS_STATE", "L:INI_RMP2_ILS_STATE",
         };
 
         // ACP del v2 (Pere 2026-12-08): cada rotatiu té el volum L:INI_<nom>_VOLUME_<costat> (0 … 1) i l'estirat
@@ -934,6 +936,12 @@ namespace SimConnect3
                         if (stby == "dAtA") stby = "";
                     }
                 }
+                // (2026-12-14, MSFS 2024, fotos del VC) amb VOR / ILS, cada ↔ passa la STBY a l'ACTIVE i commuta la finestra entre
+                // freqüència i curs. El número del curs el v2 no el publica enlloc: guions (no s'inventa)
+                if (_isMsfs2024 && navMode && G($"L:INI_COMM_ADF_{sd}") <= 0.5
+                    && ((G($"L:INI_COMM_VOR_{sd}") > 0.5 && G($"L:INI_RMP{u}_VOR_STATE") < 0.5)
+                     || (G($"L:INI_COMM_VOR_{sd}") <= 0.5 && G($"L:INI_COMM_LS_{sd}") > 0.5 && G($"L:INI_RMP{u}_ILS_STATE") < 0.5))) stby = "C----";
+                _iniRmpNav[u - 1] = navMode;
                 ov.SetDisplay(p + "_ACTIVE", lit ? (test ? "888.888" : act) : "");
                 ov.SetDisplay(p + "_STBY", lit ? (test ? "888.888" : stby) : "");
                 for (int n = 1; n <= 3; n++) ov.SetLight($"{p}_VHF{n}", lit && (sel == n || test));
@@ -964,6 +972,7 @@ namespace SimConnect3
         }
         private readonly int[] _iniRmpSel = { 1, 2 };
         private readonly bool[] _iniRmpOn = { true, true };
+        private readonly bool[] _iniRmpNav = { false, false };   // (mode NAV: el ↔ és de la ràdio de navegació, no de la VHF triada)
         /// <summary>Ràdio triada a l'RMP del v2 (1 … 3); si no n'hi ha cap de vàlida, la del seu costat.</summary>
         static int IniRmpSel(int u, double v) { int s = (int)Math.Round(v); return s is >= 1 and <= 3 ? s : u; }
 
@@ -1121,9 +1130,24 @@ namespace SimConnect3
             if (id is "PED_WX2_TURB" or "PED_WX2_HZD" && cmd == "PUSH") { string v = "A320_WXR_SEL_" + id[8..]; IniSend($"(L:{v}) ! (>L:{v})"); return; }
             if (id is "PED_WX2_ELEVN_CPT" or "PED_WX2_ELEVN_FO" && cmd is "INC" or "DEC")
             {
-                // (Pere 2026-12-08) al v2 el pom ELEVN és només decoratiu (INI_Infinite_Knob_Template sense cap codi) i el VC
-                // només el gira amb l'esdeveniment B:, que des de l'app no fa res: l'app no envia res (regla d'or: no es mou
-                // fins que el VC el gira; L:__KNOB_WER_x_ELEVN compta 1 per clic i el VC gira 10° per clic)
+                // pom decoratiu: un clic = el mateix esdeveniment que la cabina (a l'MSFS 2024 s'executa des de l'app; al 2020 no feia
+                // res). L'app gira quan el v2 compta el clic a L:__KNOB_WER_x_ELEVN (regla d'or)
+                IniSend($"1 (>B:INSTRUMENT_WER_{(id.EndsWith("_FO") ? "FO" : "CPT")}_ELEVN_{(cmd == "INC" ? "Inc" : "Dec")})");
+                return;
+            }
+            // (2026-12-14) porta, MSFS 2024: la palanca del VC només es mou amb l'esdeveniment B: i la molla la torna al cap de ~0,3 s:
+            // mentre el dit l'aguanta es repeteix. Al 2020, només la L-var (taula)
+            if (_isMsfs2024 && id == "PED_COCKPIT_DOOR_SW" && (cmd is "POS:0" or "POS:1" or "POS:2"))
+            {
+                string door = $"{cmd[4]} (>B:INSTRUMENT_CKCPT_DOOR_SWITCH_IE_ID_Set) {cmd[4]} (>L:INI_COCKPIT_DOOR_LOCK_SWITCH)";
+                _iniHoldTimer?.Stop(); _iniHoldTimer?.Dispose(); _iniHoldTimer = null;
+                IniSend(door);
+                if (cmd != "POS:1")
+                {
+                    _iniHoldTimer = new System.Windows.Forms.Timer { Interval = 30 };
+                    _iniHoldTimer.Tick += (_, _) => { if (_iniQ.Count == 0) IniSend(door); };   // (sense acumular ordres a la cua)
+                    _iniHoldTimer.Start();
+                }
                 return;
             }
             // FLAPS: posició 0 … 4
@@ -1399,7 +1423,8 @@ namespace SimConnect3
                     // la tecla del v2 (RADIO_x_SEL_TRANS) només escriu INI_x_VHF_TRANSFER_SWITCH_COMMAND (el v2 fa el canvi);
                     // abans l'app hi afegia el K:COMn_RADIO_SWAP de l'MSFS
                     // (Pere 2026-12-09) a la VHF3 el swap del v2 només canvia L:INI_COM3_VHF_ACTIVE (l'ordre de transferència no hi fa res)
-                    if (sel == 3) IniSend("(L:INI_COM3_VHF_ACTIVE) ! (>L:INI_COM3_VHF_ACTIVE)");
+                    // (2026-12-14) en mode NAV, sempre l'ordre de transferència: amb la VHF3 triada, el ↔ de l'app no feia res a l'ILS / VOR
+                    if (sel == 3 && !_iniRmpNav[u - 1]) IniSend("(L:INI_COM3_VHF_ACTIVE) ! (>L:INI_COM3_VHF_ACTIVE)");
                     else IniSend($"1 (>L:INI_{sd}_VHF_TRANSFER_SWITCH_COMMAND)");
                     break;
                 case "VHF1" or "VHF2" or "VHF3" when cmd == "PUSH":
@@ -1538,7 +1563,12 @@ namespace SimConnect3
             if (id.EndsWith("_GUARD"))                                        // (tapes del v2: L:__x_State; les altres, només a l'app)
             {
                 if (cmd is "OPEN" or "CLOSE" && IniById.TryGetValue(id, out var ge) && ge.In is string gv && gv.StartsWith("L:__"))
-                    IniSend($"{(cmd == "OPEN" ? 1 : 0)} (>{gv})");
+                    {
+                    string mv = $"{(cmd == "OPEN" ? 1 : 0)} (>{gv})";
+                    // (2026-12-14) FIRE: amb el tirador fora, la tapa de la cabina no es mou
+                    if (id.EndsWith("_FIRE_GUARD") && IniById.TryGetValue(id[..^6], out var fe)) mv = $"({fe.In}) 0 == if{{ {mv} }}";
+                    IniSend(mv);
+                }
                 return;
             }
             if (!IniById.TryGetValue(id, out var e)) return;

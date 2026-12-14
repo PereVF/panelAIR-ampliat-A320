@@ -72,7 +72,7 @@ Tipus:
 
 ## v2 (A320neo d'iniBuilds)
 
-Des de fora, l'app no pot enviar els esdeveniments `B:` del v2 (no fan res); només funcionen les variables `L:`. Tot el que al VC només es mou amb `B:` no ho pot moure l'app.
+A l'MSFS 2020, des de fora, l'app no pot enviar els esdeveniments `B:` del v2 (no fan res); només funcionen les variables `L:`. Tot el que al VC només es mou amb `B:` no ho pot moure l'app. A l'MSFS 2024 sí que n'accepta alguns (ELEVN i porta, comprovats el 14 de desembre).
 
 | Què | Tipus | Detall |
 |---|---|---|
@@ -82,11 +82,11 @@ Des de fora, l'app no pot enviar els esdeveniments `B:` del v2 (no fan res); nom
 | RAT MAN ON | Avió | No fa res al v2, ni des del VC ni des de l'app (provat a terra el 9 de desembre i en vol a 10.000 ft el 14): la RAT no surt. |
 | AGENT 1 / 2 de FIRE (ENG i APU) | Avió | L'app fa el mateix que el VC (L:INI_ENGn_AGENTn_DISCH = 1, que el v2 torna a 0 de seguida; comprovat), però al v2 no es veu cap efecte: SQUIB / DISCH només s'encenen amb el TEST. |
 | GRAVITY GEAR | Avió | No fa res al v2, ni des del VC: a l'app sense funció. |
-| Pom ELEVN del WXR | Avió | Decoratiu al v2. L'app el gira quan el gires al VC, però des de l'app no el pot girar. |
-| Palanca de la porta | Avió | La funció va (UNLOCK desbloqueja), però la palanca del VC no es mou quan la mou l'app. |
+| Pom ELEVN del WXR | Avió | Només a l'MSFS 2020: decoratiu; l'app el gira quan el gires al VC, però des de l'app no el pot girar. A l'MSFS 2024, resolt en els dos sentits (14 de desembre). |
+| Palanca de la porta | Avió | MSFS 2020: la funció va (UNLOCK desbloqueja), però la palanca del VC no es mou quan la mou l'app. MSFS 2024: sí que es mou (14 de desembre), però si la mantens premuda a l'app, al VC tremola: la seva molla la torna cada ~0,3 s. |
 | Llums NAV, ADF del F/O i SEL de l'RMP | VC | No s'encenen mai al VC; l'app mostra l'estat real. |
 | ISIS | App | El v2 no en té pop-out: la pinta l'app amb les dades del v2 (actitud, velocitat, altitud, metres, BARO, LS). Sense els menús ni la pàgina BUGS (Pere, 9 de desembre: es deixa així). Per a la llista de compatibilitats: als altres 4 avions cal fer pop-out de l'ISIS i no de les MCDU; al v2, al revés. |
-| Finestra STBY/CRS en mode curs ("C-000") | Avió | El v2 no publica quan la mostra: l'app no la sap reproduir. |
+| Finestra STBY/CRS en mode curs ("C-000") | Avió | El v2 no publica el número del curs. MSFS 2024: l'app sap quan hi ha el mode curs i mostra "C----" (14 de desembre). MSFS 2020: no publica tampoc quan la mostra, i l'app hi deixa la freqüència. |
 | Codi de l'XPDR | Avió | El v2 només el publica sencer (4 xifres). Mentre s'escriu, l'app imita el VC i després fa cas del v2. Comprovat igual que la cabina amb un CLR, dos CLR i una xifra sense CLR (14 de desembre); un codi a mitges torna a l'anterior amb 1 o 2 s de diferència. |
 | CHR / ET del rellotge | Avió | El v2 no publica els temps: els compta l'app (pot diferir del v2). L'app no pot engegar l'ET del v2. |
 | Valor del trim de timó | Avió | El v2 no el publica: l'app el calcula de la posició del timó (× 32,5 − 0,1, mesurat a l'MSFS 2024): pot diferir del VC en una dècima. |
