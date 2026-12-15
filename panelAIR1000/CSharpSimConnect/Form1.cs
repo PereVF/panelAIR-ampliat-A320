@@ -2198,6 +2198,10 @@ namespace SimConnect3
                 // cada vegada que la finestra es redimensiona (arrossegar-la sola no cal: la Region
                 // és relativa al propi Form, es mou sola amb la finestra).
                 pbMain.SizeChanged += (s, e) => ApplyCurrentRegion();
+                // Les pop-out del G1000 / G3000 col·locades segueixen la finestra (Form1.GaPopouts.cs)
+                pbMain.SizeChanged += (s, e) => FollowGaScreens();
+                this.LocationChanged += (s, e) => FollowGaScreens();
+                this.Resize += (s, e) => { if (this.WindowState == FormWindowState.Minimized) ParkGaScreens(); else FollowGaScreens(); };
                 // El primer càlcul (fet just aquí, dins el constructor) pot agafar encara la mida
                 // "de fàbrica" de pbMain (3840x2160) abans que el Dock=Fill s'apliqui de veritat.
                 // Es recalcula un cop més quan la finestra ja s'ha mostrat, amb la mida definitiva.
@@ -4705,7 +4709,8 @@ namespace SimConnect3
                 992    // Height
             );
 
-            if (IsDemoMode) { ApplyDemoRegionHoles(pfdHole, mfdHole); return; }
+            // (un forat amb la instrucció de pop-out no s'obre, tampoc en DEMO: Form1.GaPopouts.cs)
+            if (IsDemoMode) { ApplyDemoRegionHoles(new[] { pfdHole, mfdHole }.Where((_, i) => !GaHinted(i)).ToArray()); return; }
 
             // Regió completa del Form
             Region formRegion = new Region(new Rectangle(
@@ -4729,7 +4734,7 @@ namespace SimConnect3
             Rectangle tscLeftHole = new Rectangle(1867, 1654, 721, 439);
             Rectangle tscRightHole = new Rectangle(2821, 1653, 724, 442);
 
-            if (IsDemoMode) { ApplyDemoRegionHoles(pfdHole, mfdHole, tscLeftHole, tscRightHole); return; }
+            if (IsDemoMode) { ApplyDemoRegionHoles(new[] { pfdHole, mfdHole, tscLeftHole, tscRightHole }.Where((_, i) => !GaHinted(i)).ToArray()); return; }
 
             Region formRegion = new Region(new Rectangle(
                 0, 0, this.Width, this.Height));
@@ -4947,6 +4952,8 @@ namespace SimConnect3
                                     endedForm.ShowDialog(this);
                                 }
 
+                                // les pop-out del G1000 / G3000 col·locades tornen al cockpit virtual (Kill no passa per FormClosing)
+                                try { CloseGaScreens(); } catch { }
                                 Process.GetCurrentProcess().Kill();
                             }
                             else

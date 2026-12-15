@@ -1738,6 +1738,13 @@ namespace SimConnect3
         /// <summary>Demana a la finestra que es tanqui (WM_CLOSE), com si es premés la seva creu.</summary>
         public static void Close(IntPtr h) => PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero);
 
+        /// <summary>(DEMO minimitzada) Aparta la finestra fora de la pantalla, sense canviar-ne la mida (Place la torna al seu lloc).</summary>
+        public static void Park(IntPtr h)
+        {
+            if (!Responds(h)) return;
+            SetWindowPos(h, IntPtr.Zero, -32000, -32000, 0, 0, 0x0001 | 0x0004 | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);   // NOSIZE | NOZORDER
+        }
+
         /// <summary>
         /// Treu el marc a la finestra i la posa exactament a <paramref name="screen"/>, just darrere de <paramref name="behind"/>.
         /// Només toca la finestra si no hi és ja (es pot cridar sovint).

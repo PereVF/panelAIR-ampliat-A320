@@ -11,7 +11,8 @@ namespace SimConnect3
     /// les pantalles del simulador pel títol, les posa sense marc al seu forat i darrere de l'app; mentre en falta alguna, tapa
     /// el seu forat i hi escriu quina pantalla cal treure i com (dibuix: A320PopHints.cs). Números fixos: G1000 1 PFD, 2 MFD;
     /// G3000 1 PFD, 2 MFD, 3 TSC 1 (esquerra), 4 TSC 2 (dreta). La primera que falta, en verd; les altres, en gris.
-    /// Només en mode complet (pantalla panelAIR), no en DEMO.
+    /// També en DEMO (Pere 2026-12-15): els forats i les finestres van a l'escala de la finestra de la demo i la segueixen
+    /// quan es mou o es redimensiona.
     /// </summary>
     public partial class frmMain
     {
@@ -29,8 +30,8 @@ namespace SimConnect3
 
         private Rectangle[] GaHoles => _g3000Active ? G3kHoles : G1kHoles;
 
-        /// <summary>G1000 / G3000 de l'MSFS a la pantalla panelAIR (no A320, no DEMO, no calibratge).</summary>
-        private bool GaPopActive => !IsDemoMode && !_a320Active && !calibrationMode && simconnect != null
+        /// <summary>G1000 / G3000 de l'MSFS (pantalla panelAIR o DEMO; no A320, no calibratge).</summary>
+        private bool GaPopActive => !_a320Active && !calibrationMode && simconnect != null
                                     && (_xp == null || !_xp.A320Loaded);
 
         // títols de les finestres pop-out: AS1000_PFD / AS1000_MFD (C172 G1000, comprovat); variants amb _1 i prefixos d'altres avions
@@ -74,14 +75,16 @@ namespace SimConnect3
 
             var holes = GaHoles;
             var wins = found.Take(holes.Length).Where(h => h != IntPtr.Zero).ToList();
-            if (!SettleSkip(_gaSettle, wins, (_g3000Active ? "G3000|" : "G1000|") + _currentAircraftTitle))
+            // (DEMO: la posició i la mida de la finestra formen part de la clau: si es mou, es torna a col·locar tot)
+            string settleKey = (_g3000Active ? "G3000|" : "G1000|") + _currentAircraftTitle
+                               + (IsDemoMode ? "|" + pbMain.RectangleToScreen(pbMain.ClientRectangle) : "");
+            if (GaCanPlace && !SettleSkip(_gaSettle, wins, settleKey))
             {
                 int missing = 0;
                 for (int i = 0; i < holes.Length; i++)
                 {
                     if (found[i] == IntPtr.Zero) { missing++; continue; }
-                    // TSC (2, 3): pantalles tàctils, poden agafar el focus en tocar-les (com sense l'app)
-                    try { XPlaneWindows.Place(found[i], pbMain.RectangleToScreen(holes[i]), this.Handle, touch: i >= 2); } catch { }
+                    PlaceGa(i, found[i]);
                 }
                 SettleUpdate(_gaSettle, wins, missing == 0);
             }
@@ -100,6 +103,44 @@ namespace SimConnect3
             SetGaHints(hints);
         }
 
+        /// <summary>L'app és a la vista amb mida real (DEMO minimitzada o encara sense mostrar: no es col·loca res).</summary>
+        private bool GaCanPlace => this.Visible && this.WindowState != System.Windows.Forms.FormWindowState.Minimized
+                                   && pbMain.Width > 0 && pbMain.Height > 0;
+
+        /// <summary>Forat i a la pantalla: 1:1 a la pantalla panelAIR; en DEMO, a l'escala de la finestra (com ApplyDemoRegionHoles).</summary>
+        private Rectangle GaHoleScreen(int i)
+        {
+            var v = GaHoles[i];
+            if (!IsDemoMode) return pbMain.RectangleToScreen(v);
+            var (scale, offX, offY) = GetDemoTransform();
+            return pbMain.RectangleToScreen(new Rectangle((int)(offX + v.X * scale), (int)(offY + v.Y * scale),
+                Math.Max(1, (int)(v.Width * scale)), Math.Max(1, (int)(v.Height * scale))));
+        }
+
+        /// <summary>Posa la finestra h al forat i, darrere de l'app. TSC (2, 3): pantalles tàctils, poden agafar el focus en tocar-les (com sense l'app).</summary>
+        private void PlaceGa(int i, IntPtr h)
+        {
+            try { XPlaneWindows.Place(h, GaHoleScreen(i), this.Handle, touch: i >= 2); } catch { }
+        }
+
+        /// <summary>DEMO: la finestra de l'app s'ha mogut o redimensionat; les pop-out ja col·locades la segueixen de seguida.</summary>
+        private void FollowGaScreens()
+        {
+            if (!IsDemoMode || !GaPopActive || !GaCanPlace) return;
+            var holes = GaHoles;
+            for (int i = 0; i < holes.Length; i++)
+                if (_gaWin[i] != IntPtr.Zero) PlaceGa(i, _gaWin[i]);
+        }
+
+        /// <summary>DEMO minimitzada: les pop-out col·locades no es queden soles a l'escriptori; en restaurar, FollowGaScreens les torna.</summary>
+        private void ParkGaScreens()
+        {
+            if (!IsDemoMode || !GaPopActive) return;
+            _gaSettle.Title = null;   // en tornar, es col·loca tot de nou
+            foreach (var h in _gaWin)
+                if (h != IntPtr.Zero) try { XPlaneWindows.Park(h); } catch { }
+        }
+
         /// <summary>Canvia les instruccions dels forats: repinta el que canvia i, si un forat s'obre o es tapa, refà la Region.</summary>
         private void SetGaHints(panelAIR1000.PopHint?[]? hints)
         {
@@ -111,7 +152,7 @@ namespace SimConnect3
                 if (Equals(_gaHints[i], h)) continue;
                 if ((_gaHints[i] == null) != (h == null)) region = true;
                 _gaHints[i] = h;
-                if (i < holes.Length) pbMain.Invalidate(holes[i]);
+                if (i < holes.Length) pbMain.Invalidate(ToRealInvalidateRect(holes[i]));
             }
             if (region && !_a320Active) ApplyCurrentRegion();
         }
@@ -119,10 +160,10 @@ namespace SimConnect3
         /// <summary>El forat i té la instrucció de pop-out (no s'ha d'obrir a la Region).</summary>
         private bool GaHinted(int i) => _gaHints[i] != null;
 
-        /// <summary>Al final del repintat de l'app (fora de la DEMO): les instruccions dels forats buits.</summary>
+        /// <summary>Al final del repintat de l'app (en DEMO, ja amb l'escala aplicada): les instruccions dels forats buits.</summary>
         private void DrawGaPopHints(Graphics g)
         {
-            if (IsDemoMode || _a320Active) return;
+            if (_a320Active) return;
             var holes = GaHoles;
             for (int i = 0; i < holes.Length; i++)
                 _gaHints[i]?.Draw(g, holes[i]);
