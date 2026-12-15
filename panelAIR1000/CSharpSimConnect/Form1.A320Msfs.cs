@@ -131,7 +131,7 @@ namespace SimConnect3
             "A32NX_FCU_AFS_DISPLAY_HDG_TRK_MANAGED", "A32NX_FCU_AFS_DISPLAY_TRK_FPA_MODE",
             "A32NX_FCU_AFS_DISPLAY_ALT_VALUE", "A32NX_FCU_AFS_DISPLAY_LVL_CH_MANAGED",
             "A32NX_FCU_AFS_DISPLAY_VS_FPA_VALUE", "A32NX_FCU_AFS_DISPLAY_VS_FPA_DASHES",
-            "A32NX_ELEC_DC_ESS_BUS_IS_POWERED",                                    // corrent (pantalla encesa / apagada)
+            "A32NX_ELEC_AC_1_BUS_IS_POWERED",                                      // corrent: el FBW només pinta els dígits amb la llum de fons (AC BUS 1)
             "A32NX_FCU_ALT_INCREMENT_1000",                                        // selector ALT 100 (0) / 1000 (1)
             "A32NX_AUTOTHRUST_TLA:1", "A32NX_AUTOTHRUST_TLA:2",                    // angle de les palanques de gas (graus)
             // configuració de l'eix de gas a l'EFB (rangs de cada detent, -1 … 1) per poder enviar posicions

@@ -8029,7 +8029,7 @@ namespace SimConnect3
                 simconnect.AddToDataDefinition(DEFINITIONS.A320BaroRead, "L:A32NX_FCU_EFIS_L_DISPLAY_BARO_VALUE", "Number", SIMCONNECT_DATATYPE.FLOAT64, 0, SimConnect.SIMCONNECT_UNUSED);
                 simconnect.AddToDataDefinition(DEFINITIONS.A320BaroRead, "L:A32NX_FCU_EFIS_L_DISPLAY_BARO_MODE", "Number", SIMCONNECT_DATATYPE.FLOAT64, 0, SimConnect.SIMCONNECT_UNUSED);
                 simconnect.AddToDataDefinition(DEFINITIONS.A320BaroRead, "L:A32NX_FCU_EFIS_L_BARO_IS_INHG", "Number", SIMCONNECT_DATATYPE.FLOAT64, 0, SimConnect.SIMCONNECT_UNUSED);
-                simconnect.AddToDataDefinition(DEFINITIONS.A320BaroRead, "L:A32NX_ELEC_DC_ESS_BUS_IS_POWERED", "Number", SIMCONNECT_DATATYPE.FLOAT64, 0, SimConnect.SIMCONNECT_UNUSED);
+                simconnect.AddToDataDefinition(DEFINITIONS.A320BaroRead, "L:A32NX_ELEC_AC_1_BUS_IS_POWERED", "Number", SIMCONNECT_DATATYPE.FLOAT64, 0, SimConnect.SIMCONNECT_UNUSED);
                 simconnect.RegisterDataDefineStruct<A320BaroStruct>(DEFINITIONS.A320BaroRead);
                 simconnect.RequestDataOnSimObject(REQUESTS.RequestA320Baro, DEFINITIONS.A320BaroRead, SimConnect.SIMCONNECT_OBJECT_ID_USER, SIMCONNECT_PERIOD.VISUAL_FRAME, SIMCONNECT_DATA_REQUEST_FLAG.CHANGED, 0, 0, 0);
                 simconnect.AddToDataDefinition(DEFINITIONS.A320BaroUnitWrite, "L:A32NX_FCU_EFIS_L_BARO_IS_INHG", "Number", SIMCONNECT_DATATYPE.FLOAT64, 0, SimConnect.SIMCONNECT_UNUSED);
