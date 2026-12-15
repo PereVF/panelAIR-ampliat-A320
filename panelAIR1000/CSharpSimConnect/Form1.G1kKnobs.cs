@@ -11,8 +11,8 @@ namespace SimConnect3
     /// (Pere 2026-12-15) Rotatius dobles del G1000 amb el dit. Cada rotatiu és un quadrat gran fet de quatre quadrats:
     /// a dalt el rotatiu de fora (enters: − a l'esquerra, + a la dreta) i a baix el de dins (decimals: − i +), un 5 % més
     /// petits. Un cercle al mig, que talla les quatre cantonades de dins dels quadrats, és el polsador del rotatiu.
-    /// En prémer, s'ombregen les 5 zones del rotatiu (perímetre blanc amb cantonades una mica arrodonides, farciment taronja
-    /// translúcid i − / +, com a l'A320) fins a 2 s després de l'últim toc; la zona tocada, un instant més taronja. Amb F12 el conjunt es mou (arrossegant-lo) i es fa més gran
+    /// En prémer, es veuen les 5 zones del rotatiu (perímetre blanc amb cantonades una mica arrodonides, sense farciment,
+    /// i − / +, com a l'A320) fins a 2 s després de l'últim toc; la zona tocada, un instant més taronja. Amb F12 el conjunt es mou (arrossegant-lo) i es fa més gran
     /// o més petit des del centre (el quadradet taronja de baix a l'esquerra); es guarda al fitxer de calibratge (línia KNOB).
     /// De moment només el NAV del PFD.
     /// </summary>
@@ -89,7 +89,7 @@ namespace SimConnect3
                 float ix = left ? q.Right : q.Left, iy = top ? q.Bottom : q.Top;    // vores de dins
                 float ox = left ? q.Left : q.Right, oy = top ? q.Top : q.Bottom;    // vores de fora
                 float dx = ix - cx, dy = iy - cy;
-                float rc = Math.Min(10f, q.Width / 8f);   // cantonades una mica arrodonides
+                float rc = Math.Min(5f, q.Width / 16f);   // cantonades una mica arrodonides (Pere: la meitat del primer radi)
                 if (dx * dx + dy * dy >= rr * rr)          // el cercle no hi arriba
                 {
                     var o = new PointF(ox, oy); var a = new PointF(ix, oy); var c = new PointF(ix, iy); var b = new PointF(ox, iy);
@@ -301,15 +301,12 @@ namespace SimConnect3
                 }
                 else if (now < k.ZonesUntil)
                 {
-                    // les 5 zones del rotatiu mentre s'hi treballa (com a l'A320): perímetre blanc, farciment taronja
-                    // translúcid (el mateix que el botó del dit), − / +
+                    // les 5 zones del rotatiu mentre s'hi treballa (com a l'A320): perímetre blanc sense farciment, − / +
                     const float Stroke = 4f, Inset = 2f + Stroke / 2f;
-                    using var fb = new SolidBrush(Color.FromArgb(60, Color.Orange));
                     using var pe = new Pen(Color.FromArgb(240, 255, 255, 255), Stroke) { LineJoin = LineJoin.Round };
                     for (int z = 0; z < 5; z++)
                     {
                         using var path = k.ZonePath(z, Inset);
-                        g.FillPath(fb, path);
                         g.DrawPath(pe, path);
                         if (z < 4) DrawG1kKnobSign(g, k, z, Stroke);
                     }
