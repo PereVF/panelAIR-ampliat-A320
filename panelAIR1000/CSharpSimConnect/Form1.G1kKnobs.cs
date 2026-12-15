@@ -13,7 +13,7 @@ namespace SimConnect3
     /// petits. Un cercle al mig, que talla les quatre cantonades de dins dels quadrats, és el polsador del rotatiu.
     /// En prémer, es veuen les 5 zones del rotatiu (perímetre groc com el del botó del dit, cantonades una mica arrodonides,
     /// sense farciment, i − / +) fins a 2 s després de l'últim toc. Sense cap altre impuls de color en prémer.
-    /// Mantenint el dit a + o − més de 0,6 s, els números corren (10 passos per segon), com a l'A320. Amb F12 el conjunt es mou (arrossegant-lo) i es fa més gran
+    /// Mantenint el dit a + o − més de 0,6 s, els números corren (5 passos per segon). Les zones només es veuen amb l'opció "Show knob zones while turning" de l'AUX, com a l'A320. Amb F12 el conjunt es mou (arrossegant-lo) i es fa més gran
     /// o més petit des del centre (el quadradet taronja de baix a l'esquerra); es guarda al fitxer de calibratge (línia KNOB).
     /// De moment només el NAV del PFD.
     /// </summary>
@@ -191,10 +191,10 @@ namespace SimConnect3
         }
 
         // ── Com el rotatiu doble de l'A320 (OhKnob DualZones): un toc fa un pas en aixecar el dit; mantenint el dit a + o −
-        // més de 0,6 s, passos seguits, 10 per segon, fins que s'aixeca (llavors ja no fa el pas del toc). Amb el dit, Windows
+        // més de 0,6 s, passos seguits, 5 per segon, fins que s'aixeca (llavors ja no fa el pas del toc). Amb el dit, Windows
         // no envia el clic fins que el dit s'aixeca: el toc es pren directament del WM_POINTERDOWN / WM_POINTERUP tàctil
         // (G1kTouchFilter) i el clic que Windows fabrica després s'ignora.
-        private const double G1kRpDelay = 0.6, G1kRpRate = 10;
+        private const double G1kRpDelay = 0.6, G1kRpRate = 5;   // (Pere 2026-12-15: a 10 per segon corria massa)
         private static readonly System.Diagnostics.Stopwatch s_g1kClock = System.Diagnostics.Stopwatch.StartNew();
         private G1kDualKnob? _g1kPress;
         private int _g1kPressZone, _g1kRpDone;
@@ -378,7 +378,7 @@ namespace SimConnect3
                     using var pen = new Pen(Color.Orange, 2);
                     for (int z = 0; z < 5; z++) { using var path = k.ZonePath(z, 1); g.FillPath(br, path); g.DrawPath(pen, path); }
                 }
-                else if (now < k.ZonesUntil)
+                else if (panelAIR1000.A320OverheadControl.ShowKnobZones && now < k.ZonesUntil)   // (opció de l'AUX, com a l'A320)
                 {
                     // les 5 zones del rotatiu mentre s'hi treballa: el mateix perímetre groc que el botó del dit
                     // (Color.Orange, 2 px), sense farciment, i − / +
