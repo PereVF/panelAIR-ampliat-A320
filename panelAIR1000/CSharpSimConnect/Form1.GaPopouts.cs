@@ -47,7 +47,7 @@ namespace SimConnect3
             bool inFlight = active && _cameraState >= 2 && _cameraState <= 10;
             string? key = inFlight ? (_g3000Active ? "G3000|" : "G1000|") + _currentAircraftTitle : null;
             if (key != _gaKey) { _gaKey = key; _gaSince = DateTime.UtcNow; }
-            if (!active) { Array.Clear(_gaWin); _gaSettle.Title = null; SetGaHints(null); return; }
+            if (!active) { Array.Clear(_gaWin); TscTouch.Targets = Array.Empty<IntPtr>(); _gaSettle.Title = null; SetGaHints(null); return; }
 
             var found = new IntPtr[4];
             var tscs = new List<(IntPtr h, string t)>();
@@ -72,6 +72,9 @@ namespace SimConnect3
             foreach (var h in loose)
                 if (found[2] == IntPtr.Zero) found[2] = h; else if (found[3] == IntPtr.Zero) found[3] = h;
             Array.Copy(found, _gaWin, 4);
+            // TSC: el dit es converteix en clic de ratolí només dins d'aquestes dues finestres (TscTouch.cs)
+            if (_g3000Active) { TscTouch.EnsureInstalled(); TscTouch.Targets = new[] { found[2], found[3] }; }
+            else TscTouch.Targets = Array.Empty<IntPtr>();
 
             var holes = GaHoles;
             var wins = found.Take(holes.Length).Where(h => h != IntPtr.Zero).ToList();
