@@ -12,7 +12,8 @@ namespace SimConnect3
     /// a dalt el rotatiu de fora (enters: − a l'esquerra, + a la dreta) i a baix el de dins (decimals: − i +), un 5 % més
     /// petits. Un cercle al mig, que talla les quatre cantonades de dins dels quadrats, és el polsador del rotatiu.
     /// En prémer, es veuen les 5 zones del rotatiu (perímetre groc com el del botó del dit, cantonades una mica arrodonides,
-    /// sense farciment, i − / +) fins a 2 s després de l'últim toc. Sense cap altre impuls de color en prémer. Amb F12 el conjunt es mou (arrossegant-lo) i es fa més gran
+    /// sense farciment, i − / +) fins a 2 s després de l'últim toc. Sense cap altre impuls de color en prémer.
+    /// Mantenint el dit a + o − més de 0,6 s, els números corren (10 passos per segon), com a l'A320. Amb F12 el conjunt es mou (arrossegant-lo) i es fa més gran
     /// o més petit des del centre (el quadradet taronja de baix a l'esquerra); es guarda al fitxer de calibratge (línia KNOB).
     /// De moment només el NAV del PFD.
     /// </summary>
@@ -24,8 +25,6 @@ namespace SimConnect3
             public Point Center;            // centre del cercle (coordenades de l'app, 3840x2160)
             public int Size;                // costat del quadrat gran (amplada de la fila de dalt)
             public SIMCONNECT_EVENTS OuterDec, OuterInc, InnerDec, InnerInc, Push;
-            public int PressedZone = -1;    // 0 fora −, 1 fora +, 2 dins −, 3 dins +, 4 polsador
-            public DateTime PressedUntil = DateTime.MinValue;
             public DateTime ZonesUntil = DateTime.MinValue;
 
             float HalfGap => Math.Max(2f, Size * 0.02f);
@@ -177,12 +176,13 @@ namespace SimConnect3
                 _g1kKnobTimer.Tick += (s, e) =>
                 {
                     var now = DateTime.UtcNow;
-                    bool any = false;
+                    G1kKnobRepeatTick();
+                    bool any = _g1kPress != null;
                     foreach (var k in _g1kKnobs)
                     {
-                        if (k.PressedZone >= 0 && now >= k.PressedUntil) { k.PressedZone = -1; InvalidateG1kKnob(k); }
+                        if (k == _g1kPress) k.ZonesUntil = now.AddSeconds(2);   // mentre es manté el dit, queden a la vista
                         if (k.ZonesUntil != DateTime.MinValue && now >= k.ZonesUntil) { k.ZonesUntil = DateTime.MinValue; InvalidateG1kKnob(k); }
-                        any |= k.PressedZone >= 0 || k.ZonesUntil != DateTime.MinValue;
+                        any |= k.ZonesUntil != DateTime.MinValue;
                     }
                     if (!any) _g1kKnobTimer!.Stop();
                 };
@@ -190,13 +190,100 @@ namespace SimConnect3
             _g1kKnobTimer.Start();
         }
 
+        // ── Com el rotatiu doble de l'A320 (OhKnob DualZones): un toc fa un pas en aixecar el dit; mantenint el dit a + o −
+        // més de 0,6 s, passos seguits, 10 per segon, fins que s'aixeca (llavors ja no fa el pas del toc). Amb el dit, Windows
+        // no envia el clic fins que el dit s'aixeca: el toc es pren directament del WM_POINTERDOWN / WM_POINTERUP tàctil
+        // (G1kTouchFilter) i el clic que Windows fabrica després s'ignora.
+        private const double G1kRpDelay = 0.6, G1kRpRate = 10;
+        private static readonly System.Diagnostics.Stopwatch s_g1kClock = System.Diagnostics.Stopwatch.StartNew();
+        private G1kDualKnob? _g1kPress;
+        private int _g1kPressZone, _g1kRpDone;
+        private double _g1kPressStart;
+        private bool _g1kTouchFilterOn;
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr GetMessageExtraInfo();
+        /// <summary>El missatge de ratolí actual l'ha fabricat Windows a partir d'un toc.</summary>
+        private static bool IsTouchPromotedMouse() => ((long)GetMessageExtraInfo() & 0xFFFFFF00) == 0xFF515700;
+
+        private void G1kStep(G1kDualKnob k, int zone)
+        {
+            simconnect?.TransmitClientEvent(0, k.EventOf(zone), 1, SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENT_FLAG.GROUPID_IS_PRIORITY);
+            MarkCommandSent();
+        }
+
+        /// <summary>Comença a prémer (ratolí avall o dit avall). true si és una zona d'un rotatiu.</summary>
+        private bool G1kKnobPressStart(Point p)
+        {
+            if (!G1kKnobsActive || calibrationMode) return false;
+            foreach (var k in _g1kKnobs)
+            {
+                int zone = k.HitZone(p);
+                if (zone < 0 || IsHiddenByActiveCover(k.Bounds)) continue;
+                _g1kPress = k; _g1kPressZone = zone; _g1kPressStart = s_g1kClock.Elapsed.TotalSeconds; _g1kRpDone = 0;
+                k.ZonesUntil = DateTime.UtcNow.AddSeconds(2);   // (Pere 2026-12-15) les 5 zones, fins a 2 s després de l'últim toc
+                InvalidateG1kKnob(k);
+                pbMain.Update();
+                StartG1kKnobTimer();
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>Deixa de prémer: si no ha anat repetint, el pas del toc (o el polsador).</summary>
+        private void G1kKnobPressEnd()
+        {
+            if (_g1kPress is not G1kDualKnob k) return;
+            if (_g1kRpDone == 0) G1kStep(k, _g1kPressZone);
+            _g1kPress = null;
+            k.ZonesUntil = DateTime.UtcNow.AddSeconds(2);
+            StartG1kKnobTimer();
+        }
+
+        private void G1kKnobRepeatTick()
+        {
+            if (_g1kPress is not G1kDualKnob k || _g1kPressZone > 3) return;   // (el polsador no es repeteix)
+            double t = s_g1kClock.Elapsed.TotalSeconds - _g1kPressStart - G1kRpDelay;
+            if (t < 0) return;
+            int due = 1 + (int)Math.Floor(t * G1kRpRate);
+            while (_g1kRpDone < due) { _g1kRpDone++; G1kStep(k, _g1kPressZone); }
+        }
+
+        /// <summary>Dit a pbMain: WM_POINTERDOWN / WM_POINTERUP tàctils (veure TouchDetector).</summary>
+        private sealed class G1kTouchFilter : System.Windows.Forms.IMessageFilter
+        {
+            private readonly frmMain _f;
+            public G1kTouchFilter(frmMain f) { _f = f; }
+            [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool GetPointerType(uint pointerId, out int pointerType);
+            public bool PreFilterMessage(ref System.Windows.Forms.Message m)
+            {
+                const int WM_POINTERDOWN = 0x0246, WM_POINTERUP = 0x0247;
+                if (m.Msg != WM_POINTERDOWN && m.Msg != WM_POINTERUP) return false;
+                if (_f.IsDisposed || !_f.pbMain.IsHandleCreated || m.HWnd != _f.pbMain.Handle) return false;
+                uint id = (uint)((long)m.WParam & 0xFFFF);
+                if (!GetPointerType(id, out int type) || type != 2 /* PT_TOUCH */) return false;
+                if (m.Msg == WM_POINTERUP) { _f.G1kKnobPressEnd(); return false; }
+                long lp = (long)m.LParam;
+                var pt = _f.pbMain.PointToClient(new Point((short)(lp & 0xFFFF), (short)((lp >> 16) & 0xFFFF)));
+                _f.G1kKnobPressEnd();
+                _f.G1kKnobPressStart(_f.ToVirtualCoords(pt));
+                return false;   // no es consumeix: la resta de l'app continua igual
+            }
+        }
+
+        private void EnsureG1kTouchFilter()
+        {
+            if (_g1kTouchFilterOn) return;
+            _g1kTouchFilterOn = true;
+            System.Windows.Forms.Application.AddMessageFilter(new G1kTouchFilter(this));
+        }
+
         /// <summary>Clic / dit al panell (coordenades de l'app). true si l'ha agafat un rotatiu.</summary>
         private bool G1kKnobMouseDown(Point p)
         {
             if (!G1kKnobsActive) return false;
-            foreach (var k in _g1kKnobs)
+            if (calibrationMode)
             {
-                if (calibrationMode)
+                foreach (var k in _g1kKnobs)
                 {
                     if (k.ResizeHandle.Contains(p))
                     {
@@ -208,22 +295,13 @@ namespace SimConnect3
                         _g1kKnobDrag = k; _g1kKnobDragOffset = new Point(p.X - k.Center.X, p.Y - k.Center.Y);
                         return true;
                     }
-                    continue;
                 }
-                int zone = k.HitZone(p);
-                if (zone < 0 || IsHiddenByActiveCover(k.Bounds)) continue;
-                simconnect?.TransmitClientEvent(0, k.EventOf(zone), 1, SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENT_FLAG.GROUPID_IS_PRIORITY);
-                MarkCommandSent();
-                var now = DateTime.UtcNow;
-                k.PressedZone = zone;
-                k.PressedUntil = now.AddMilliseconds(120);
-                k.ZonesUntil = now.AddSeconds(2);   // (Pere 2026-12-15) les 5 zones del rotatiu, fins a 2 s després de l'últim toc
-                InvalidateG1kKnob(k);
-                pbMain.Update();
-                StartG1kKnobTimer();
-                return true;
+                return false;
             }
-            return false;
+            bool onKnob = _g1kKnobs.Any(k => k.HitZone(p) >= 0 && !IsHiddenByActiveCover(k.Bounds));
+            if (!onKnob) return false;
+            if (IsTouchPromotedMouse()) return true;   // (dit: ja s'ha fet amb el WM_POINTER*)
+            return G1kKnobPressStart(p);
         }
 
         private bool G1kKnobMouseMove(Point p)
@@ -248,6 +326,7 @@ namespace SimConnect3
 
         private bool G1kKnobMouseUp()
         {
+            if (_g1kPress != null && !IsTouchPromotedMouse()) { G1kKnobPressEnd(); return true; }   // (ratolí; el dit acaba al WM_POINTERUP)
             if (_g1kKnobDrag == null && _g1kKnobResize == null) return false;
             _g1kKnobDrag = null; _g1kKnobResize = null;
             try { ExportCalibrationPositions(silent: true); } catch { }

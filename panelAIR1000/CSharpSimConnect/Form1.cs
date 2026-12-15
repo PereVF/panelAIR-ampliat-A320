@@ -2108,6 +2108,7 @@ namespace SimConnect3
             mainSurface.IsHiddenByCover = IsHiddenByActiveCover;
             uiSurfaces.Add(mainSurface);
             mainSurface.SuppressInput = () => calibrationMode || _g3000Active;
+            EnsureG1kTouchFilter();   // dit mantingut als rotatius del G1000 (Form1.G1kKnobs.cs)
 
             this.KeyPreview = true;
             Action<KeyEventArgs> handleF12 = (e) => { if (e.KeyCode == Keys.F12) { calibrationMode = !calibrationMode; calibSelectedBtn = null; calibSelectedTri = null; calibSelectedOverlay = null; calibZoomBox.Visible = false; pbMain.Invalidate(); if (_a320Overhead != null) { _a320Overhead.CalibrationMode = calibrationMode; _a320Overhead.Invalidate(); } } };
