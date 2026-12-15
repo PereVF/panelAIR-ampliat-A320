@@ -11,8 +11,8 @@ namespace SimConnect3
     /// (Pere 2026-12-15) Rotatius dobles del G1000 amb el dit. Cada rotatiu és un quadrat gran fet de quatre quadrats:
     /// a dalt el rotatiu de fora (enters: − a l'esquerra, + a la dreta) i a baix el de dins (decimals: − i +), un 5 % més
     /// petits. Un cercle al mig, que talla les quatre cantonades de dins dels quadrats, és el polsador del rotatiu.
-    /// En prémer, es veuen les 5 zones del rotatiu (perímetre blanc amb cantonades una mica arrodonides, sense farciment,
-    /// i − / +, com a l'A320) fins a 2 s després de l'últim toc; la zona tocada, un instant més taronja. Amb F12 el conjunt es mou (arrossegant-lo) i es fa més gran
+    /// En prémer, es veuen les 5 zones del rotatiu (perímetre groc com el del botó del dit, cantonades una mica arrodonides,
+    /// sense farciment, i − / +) fins a 2 s després de l'últim toc. Sense cap altre impuls de color en prémer. Amb F12 el conjunt es mou (arrossegant-lo) i es fa més gran
     /// o més petit des del centre (el quadradet taronja de baix a l'esquerra); es guarda al fitxer de calibratge (línia KNOB).
     /// De moment només el NAV del PFD.
     /// </summary>
@@ -301,23 +301,16 @@ namespace SimConnect3
                 }
                 else if (now < k.ZonesUntil)
                 {
-                    // les 5 zones del rotatiu mentre s'hi treballa (com a l'A320): perímetre blanc sense farciment, − / +
-                    const float Stroke = 4f, Inset = 2f + Stroke / 2f;
-                    using var pe = new Pen(Color.FromArgb(240, 255, 255, 255), Stroke) { LineJoin = LineJoin.Round };
+                    // les 5 zones del rotatiu mentre s'hi treballa: el mateix perímetre groc que el botó del dit
+                    // (Color.Orange, 2 px), sense farciment, i − / +
+                    const float Stroke = 2f, Inset = 3f;
+                    using var pe = new Pen(Color.Orange, Stroke) { LineJoin = LineJoin.Round };
                     for (int z = 0; z < 5; z++)
                     {
                         using var path = k.ZonePath(z, Inset);
                         g.DrawPath(pe, path);
                         if (z < 4) DrawG1kKnobSign(g, k, z, Stroke);
                     }
-                }
-
-                if (k.PressedZone >= 0 && now < k.PressedUntil)
-                {
-                    // (la zona tocada, un instant una mica més taronja)
-                    using var shadow = new SolidBrush(Color.FromArgb(90, 255, 140, 0));
-                    using var path = k.ZonePath(k.PressedZone, 4);
-                    g.FillPath(shadow, path);
                 }
             }
             g.SmoothingMode = oldMode;
@@ -331,7 +324,7 @@ namespace SimConnect3
             float m = 2f + stroke + 4f + sz / 2f;
             float cx = zone % 2 == 0 ? q.Left + m : q.Right - m;
             float cy = zone < 2 ? q.Top + m : q.Bottom - m;
-            using var sp = new Pen(Color.FromArgb(220, 255, 255, 255), Math.Max(2f, sz / 6f)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            using var sp = new Pen(Color.Orange, Math.Max(2f, sz / 6f)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
             g.DrawLine(sp, cx - sz / 2, cy, cx + sz / 2, cy);
             if (zone % 2 == 1) g.DrawLine(sp, cx, cy - sz / 2, cx, cy + sz / 2);
         }
