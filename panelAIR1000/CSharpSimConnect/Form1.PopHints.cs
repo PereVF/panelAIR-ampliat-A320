@@ -25,7 +25,9 @@ namespace SimConnect3
         private FgEventProc? _fgProc;   // (referència viva mentre dura l'app: Windows la crida)
         private void KeepPopoutsBehind()
         {
-            if (!_a320Active || _a320Overhead == null || !_a320Overhead.Visible || !this.Visible || this.WindowState == System.Windows.Forms.FormWindowState.Minimized) return;
+            if (!this.Visible || this.WindowState == System.Windows.Forms.FormWindowState.Minimized) return;
+            // A320 amb el panell a la vista, o G1000 / G3000 de l'MSFS (Form1.GaPopouts.cs)
+            if (_a320Active ? _a320Overhead == null || !_a320Overhead.Visible : !GaPopActive) return;
             try { XPlaneWindows.KeepPlacedBehind(this.Handle); } catch { }
         }
         private void StartPopoutOrderWatch()

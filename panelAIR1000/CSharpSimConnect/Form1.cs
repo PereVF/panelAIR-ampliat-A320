@@ -4710,8 +4710,9 @@ namespace SimConnect3
             // Regió completa del Form
             Region formRegion = new Region(new Rectangle(
                 0, 0, this.Width, this.Height));
-            formRegion.Exclude(pfdHole);
-            formRegion.Exclude(mfdHole);
+            // (un forat amb la instrucció de pop-out no s'obre: Form1.GaPopouts.cs)
+            if (!GaHinted(0)) formRegion.Exclude(pfdHole);
+            if (!GaHinted(1)) formRegion.Exclude(mfdHole);
 
             // Aplica la regió al Form
             this.Region = formRegion;
@@ -4732,10 +4733,11 @@ namespace SimConnect3
 
             Region formRegion = new Region(new Rectangle(
                 0, 0, this.Width, this.Height));
-            formRegion.Exclude(pfdHole);
-            formRegion.Exclude(mfdHole);
-            formRegion.Exclude(tscLeftHole);
-            formRegion.Exclude(tscRightHole);
+            // (un forat amb la instrucció de pop-out no s'obre: Form1.GaPopouts.cs)
+            if (!GaHinted(0)) formRegion.Exclude(pfdHole);
+            if (!GaHinted(1)) formRegion.Exclude(mfdHole);
+            if (!GaHinted(2)) formRegion.Exclude(tscLeftHole);
+            if (!GaHinted(3)) formRegion.Exclude(tscRightHole);
 
             this.Region = formRegion;
         }
@@ -5469,6 +5471,7 @@ namespace SimConnect3
             _xpPfdTimer = new System.Windows.Forms.Timer { Interval = 1000 };
             _xpPfdTimer.Tick += (s, ev) => PlaceXPlanePfd();
             _xpPfdTimer.Tick += (s, ev) => UpdatePopHints();   // instruccions de pop-out als forats buits (Form1.PopHints.cs)
+            _xpPfdTimer.Tick += (s, ev) => PlaceGaScreens();   // G1000 / G3000: el mateix (Form1.GaPopouts.cs)
             _xpPfdTimer.Tick += (s, ev) => KeepPopoutsBehind();
             StartPopoutOrderWatch();
             _xpPfdTimer.Start();
@@ -6387,6 +6390,7 @@ namespace SimConnect3
         /// <summary>En tancar l'app: tanca a X-Plane les pantalles del ToLiss que l'app tenia encaixades.</summary>
         private void CloseXPlaneScreens()
         {
+            CloseGaScreens();   // G1000 / G3000 (Form1.GaPopouts.cs)
             // MSFS (FlyByWire): es tanquen les finestres pop-out (les pantalles tornen al cockpit virtual)
             if (simconnect != null && (IsA320Fenix() || IsA320Ini())) CloseFenixScreens();
             if (simconnect != null && IsA320FBW())
@@ -11725,6 +11729,7 @@ namespace SimConnect3
                     e.Graphics.DrawRectangle(overlayPen, _g3kRudderTrimZone);
                 }
 
+                DrawGaPopHints(e.Graphics);   // instruccions de pop-out als forats buits del G3000 (Form1.GaPopouts.cs)
                 DrawShowAreasIcon(e.Graphics);
                 return;
             }
@@ -12537,6 +12542,7 @@ namespace SimConnect3
                 e.Graphics.DrawString("CALIBRATGE ACTIU — F12 per sortir", font, Brushes.Red, new Point(200, 15));
             }
 
+            DrawGaPopHints(e.Graphics);   // instruccions de pop-out als forats buits del G1000 / G3000 (Form1.GaPopouts.cs)
             DrawShowAreasIcon(e.Graphics);
 
 

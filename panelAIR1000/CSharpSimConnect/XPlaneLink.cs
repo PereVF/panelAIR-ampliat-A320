@@ -1622,7 +1622,9 @@ namespace SimConnect3
         }
 
         /// <summary>true si la finestra que té el focus és una de les pop-out que l'app ha col·locat als forats.</summary>
-        public static bool ForegroundIsPlaced() { var f = GetForegroundWindow(); return f != IntPtr.Zero && s_placed.Contains(f); }
+        public static bool ForegroundIsPlaced() { var f = GetForegroundWindow(); return f != IntPtr.Zero && s_placed.Contains(f) && !s_touch.Contains(f); }
+        /// <summary>(G3000) Pop-out tàctils (TSC): es poden activar en tocar-les i l'app no els pren el focus.</summary>
+        static readonly HashSet<IntPtr> s_touch = new();
 
         // Llista de processos: buscar-la (GetProcessesByName) és lent (desenes de ms) i abans es feia per a cada títol
         // cada segon, cosa que aturava l'app uns 300 ms; ara es reaprofita durant 3 s.
@@ -1656,6 +1658,24 @@ namespace SimConnect3
                 return true;
             }, IntPtr.Zero);
             return res;
+        }
+
+        /// <summary>Totes les finestres visibles d'aquests processos amb el seu títol, de la de dalt a la de sota (una sola passada).</summary>
+        public static List<(IntPtr h, string title)> ListAll(params string[] processNames)
+        {
+            var list = new List<(IntPtr, string)>();
+            var pids = Pids(processNames);
+            if (pids.Count == 0) return list;
+            EnumWindows((h, l) =>
+            {
+                GetWindowThreadProcessId(h, out int pid);
+                if (!pids.Contains(pid) || !IsWindowVisible(h)) return true;
+                var sb = new StringBuilder(256);
+                GetWindowText(h, sb, 256);
+                list.Add((h, sb.ToString()));
+                return true;
+            }, IntPtr.Zero);
+            return list;
         }
 
         /// <summary>Finestra visible d'X-Plane amb aquest títol (o IntPtr.Zero).</summary>
@@ -1763,13 +1783,19 @@ namespace SimConnect3
             (GetWindowLongPtr(h, GWL_STYLE).ToInt64() & WS_FRAME) == 0 &&   // (amb marc no: Place l'ha de tornar a treure)
             GetWindowRect(h, out var r) && r.L == screen.Left && r.T == screen.Top && r.R == screen.Right && r.B == screen.Bottom;
 
-        public static void Place(IntPtr h, System.Drawing.Rectangle screen, IntPtr behind)
+        /// <param name="touch">(G3000) pantalla tàctil (TSC): es deixa que agafi el focus en tocar-la, com sense l'app</param>
+        public static void Place(IntPtr h, System.Drawing.Rectangle screen, IntPtr behind, bool touch = false)
         {
             if (!Responds(h)) return;   // simulador penjat: no es toca (l'app no s'hi ha de quedar esperant)
             s_placed.Add(h);
-            // la pop-out no ha d'agafar mai el focus (un toc a un forat de l'app cau a la finestra de sota)
+            // la pop-out no ha d'agafar mai el focus (un toc a un forat de l'app cau a la finestra de sota); les tàctils, sí
             long ex = GetWindowLongPtr(h, GWL_EXSTYLE).ToInt64();
-            if ((ex & WS_EX_NOACTIVATE) == 0) SetWindowLongPtr(h, GWL_EXSTYLE, new IntPtr(ex | WS_EX_NOACTIVATE));
+            if (touch)
+            {
+                s_touch.Add(h);
+                if ((ex & WS_EX_NOACTIVATE) != 0) SetWindowLongPtr(h, GWL_EXSTYLE, new IntPtr(ex & ~WS_EX_NOACTIVATE));
+            }
+            else if ((ex & WS_EX_NOACTIVATE) == 0) SetWindowLongPtr(h, GWL_EXSTYLE, new IntPtr(ex | WS_EX_NOACTIVATE));
             long style = GetWindowLongPtr(h, GWL_STYLE).ToInt64();
             bool framed = (style & WS_FRAME) != 0;
             // Hi ha finestres a les quals algú (el simulador o una altra eina) torna a posar el marc just després de
