@@ -380,10 +380,11 @@ namespace SimConnect3
         private System.Windows.Forms.Timer? _msTrimTimer;
         private void OnMsfsTrim(double[] v)
         {
-            // (només ELEVATOR TRIM POSITION, que és el valor de l'indicador al FBW; canvis de menys de 0,01° no compten)
+            // (només ELEVATOR TRIM POSITION, que és el valor de l'indicador al FBW; canvis de menys de 0,001° no compten:
+            // l'AP mou el trim a passets de ~0,0001° per fotograma i la roda gira 180° per grau, amb 0,01° feia salts de 1,8°)
             if (v.Length == 0) return;
             _msTrimNow = v[0];
-            if (_msTrimRaw[0] is double o && Math.Abs(o - v[0]) < 0.01) return;
+            if (_msTrimRaw[0] is double o && Math.Abs(o - v[0]) < 0.001) return;
             _msTrimRaw[0] = v[0];
             if (IsA320FBW()) _a320Overhead?.SetTrim((float)v[0]);
         }
