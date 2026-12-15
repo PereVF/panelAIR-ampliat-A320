@@ -6227,6 +6227,7 @@ namespace panelAIR1000
 
         void ToggleMcduMod()
         {
+            if (!Licence.Ped && !McduModOpen) return;   // (el mòdul MCDU és del pedestal: Licence.cs)
             CreateMcduMod();
             if (_mcduMod == null) return;
             if (McduModOpen) _mcduMod.Visible = false;
@@ -6455,7 +6456,8 @@ namespace panelAIR1000
         /// (Pere 2026-12-07) botons de mòduls (PARK BRK, COM1 … ECAM CP) amagats: l'overhead és obert i desplegat més enllà del
         /// primer tram (la línia de tall, on només es veuen EXT LT, APU, INT LT, WIPER…)
         /// </summary>
-        bool ModulesHidden => _ov != null && _ov.Visible && !_ov._closing && _ov._scrollY < _ov.MaxScroll - 2;
+        bool ModulesHidden => !Licence.Ped   // (sense llicència PED el menú de mòduls no surt: Licence.cs)
+            || _ov != null && _ov.Visible && !_ov._closing && _ov._scrollY < _ov.MaxScroll - 2;
         bool _modulesWereHidden;
         void OnOverlayMoved()
         {

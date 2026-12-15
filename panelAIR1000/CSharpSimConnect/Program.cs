@@ -47,6 +47,14 @@
             }
             catch { }
 
+            // Llicència MAIN (panell principal de l'A320 + G1000 + TBM 930): sense ella l'app no s'obre (fora del mode
+            // DEMO). Aquí anirà la finestra d'activació (correu + codi); de moment només l'avís.
+            if (!frmMain.IsDemoMode && !panelAIR1000.Licence.Main)
+            {
+                MessageBox.Show("panelAIR needs a MAIN licence to run.", "panelAIR", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
             // En mode DEMO no hem detectat cap panell real: no té sentit donar la benvinguda com si
             // n'hi hagués un. No marquem WelcomeCompleted tampoc, perquè el dia que hi hagi panell
             // real detectat en aquest mateix PC, la benvinguda de debò encara s'ha de poder mostrar.
