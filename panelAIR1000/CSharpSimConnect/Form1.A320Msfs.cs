@@ -648,7 +648,8 @@ namespace SimConnect3
                             double a = v[b + ix], st = v[b + 3 + ix], crs = v[32 + u * 2 + ix], sent = mode == 6 ? v[36 + u] : v[38];
                             bool same = a > 0 && Math.Abs(a - st) < 1, sentOk = Math.Abs(Math.Round(crs) - Math.Round(sent)) % 360 == 0;
                             double la = _msRmpLast[u, 0], ls = _msRmpLast[u, 1], lc = _msRmpLast[u, 2], lm = _msRmpLast[u, 3];
-                            if (double.IsNaN(lm) || lm != mode) _msRmpCourse[u] = same && !sentOk;              // (primera lectura o mode nou)
+                            if (double.IsNaN(lm)) _msRmpCourse[u] = false;                                        // (app acabada d'obrir: com el FBW en muntar-se)
+                            else if (lm != mode) _msRmpCourse[u] = false;                                        // VOR ↔ ILS: rmp.js torna a freqüència
                             else if (Math.Abs(st - ls) >= 1) _msRmpCourse[u] = false;                           // espera nova
                             else if (Math.Abs(a - la) >= 1 && same) _msRmpCourse[u] = true;                     // ↔ amb freqüències diferents
                             else if (Math.Abs(sent - lc) >= 0.5 && sentOk) _msRmpCourse[u] = false;             // ↔ que ha enviat el curs

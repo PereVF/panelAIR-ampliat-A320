@@ -34,7 +34,7 @@ Tipus:
 | Llum APPR del FCU | Pendent | Només s'encén en una aproximació ILS de debò: sense comprovar (al VC tampoc s'encenia en les proves). |
 | Matrícula | App | Al VC és la del decal de la llivrea (D-AFBW); l'app mostra FBW320. |
 | MCDU (SimBridge) | Avió | Cal que SimBridge estigui obert i que l'avió s'hi connecti en els 5 minuts després de carregar-lo; si no, al flyPad: Settings > Sim Options > SimBridge Connection > Auto. L'app ja ho explica a la pantalla de la MCDU. |
-| Mode curs (C-xxx) de l'RMP | Avió | No és en cap variable. L'app el segueix amb els seus ↔ i amb el que canvien els ↔ del VC; un ↔ fet al VC que no canvia cap variable (freqüències ja iguals i curs ja enviat) l'app no el veu. |
+| Mode curs (C-xxx) de l'RMP | Avió | No és en cap variable. L'app el segueix amb els seus ↔ i amb el que canvien els ↔ del VC; un ↔ fet al VC que no canvia cap variable (freqüències ja iguals i curs ja enviat) l'app no el veu, i en obrir l'app se suposa freqüència. Si no coincideixen, triar VOR o LS una altra vegada els torna a posar iguals (tots dos a freqüència). |
 | BRT / DIM de la MCDU | App | Només canvia la pantalla del VC; la de l'app queda igual (com als altres avions). |
 
 ## Fenix
