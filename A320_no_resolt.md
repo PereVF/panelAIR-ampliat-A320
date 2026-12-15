@@ -29,7 +29,7 @@ Tipus:
 | Palanca MAN V/S | Avió | Funciona, però la palanca 3D del VC no es mou. |
 | ACP3 | Avió | Inoperatiu al FBW: a l'app no fa res. |
 | PA i CARGO AFT ISOL | Avió | No simulats. |
-| INT / RAD de l'ACP | Avió | No fa res. |
+| INT / RAD de l'ACP | Avió | No fa res; al VC la palanca és sempre a RAD i a l'app també. |
 | Codi de l'ATC escrit al VC | Avió | Les xifres que es teclegen al VC arriben a l'app quan el codi és complet (al revés, l'app ja les mostra mentre s'escriuen). |
 | Llum APPR del FCU | Pendent | Només s'encén en una aproximació ILS de debò: sense comprovar (al VC tampoc s'encenia en les proves). |
 | Matrícula | App | Al VC és la del decal de la llivrea (D-AFBW); l'app mostra FBW320. |

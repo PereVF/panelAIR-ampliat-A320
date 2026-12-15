@@ -540,6 +540,8 @@ namespace SimConnect3
                 string p = $"PED_ACP{u + 1}";
                 k++;   // (tecla de transmissió: els llums CALL els porta FbwMain, amb el corrent de cada VHF)
                 ov.SetLight(p + "_VOICE", v[k++] > 0.5);
+                // (Pere 2026-12-15) INT / RAD: al FBW no fa res i la palanca del VC és sempre a RAD; l'app igual
+                ov.SetPosition(p + "_INT_RAD", 2);
             }
         }
 
