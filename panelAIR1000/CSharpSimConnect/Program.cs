@@ -47,11 +47,11 @@
             }
             catch { }
 
-            // Llicència MAIN (panell principal de l'A320 + G1000 + TBM 930): sense ella l'app no s'obre (fora del mode
+            // Llicències GA-1000 (G1000 + TBM 930) i MAIN-32 (A320): sense cap de les dues l'app no s'obre (fora del mode
             // DEMO). Aquí anirà la finestra d'activació (correu + codi); de moment només l'avís.
-            if (!frmMain.IsDemoMode && !panelAIR1000.Licence.Main)
+            if (!frmMain.IsDemoMode && !panelAIR1000.Licence.Any)
             {
-                MessageBox.Show("panelAIR needs a MAIN licence to run.", "panelAIR", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show("panelAIR needs a GA-1000 or MAIN-32 licence to run.", "panelAIR", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
 

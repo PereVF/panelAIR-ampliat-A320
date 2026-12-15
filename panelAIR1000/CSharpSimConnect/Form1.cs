@@ -2678,6 +2678,7 @@ namespace SimConnect3
             // en coordenades virtuals, com DrawShowAreasIcon, i funcionava — Pere ho ha deixat
             // de banda per ara per tancar la primera versió de l'app sense seguir-hi dedicant temps).
             if (IsDemoMode) _gearBtn.Visible = false;
+            UpdateLicenceLock();   // (mode inicial sense llicència: tapat amb l'avís, Form1.Licence.cs)
 
             // ── Overlay genèric d'avisos (substitueix MessageBox.Show per avisos que poden sortir
             // en ple vol, com el recordatori del mod TBM930) ──
@@ -4693,6 +4694,7 @@ namespace SimConnect3
 
         private void ApplyPfdRegion()
         {
+            if (LicLocked) { if (this.Region != null) this.Region = null; return; }   // (sense llicència: cap forat, Form1.Licence.cs)
             // FORAT PFD
             Rectangle pfdHole = new Rectangle(
                 238,   // X
@@ -4729,6 +4731,7 @@ namespace SimConnect3
             // real de "main GA_3000 4K panel_m.png" (mesurat píxel a píxel) — abans el forat de
             // MFD i el de TSC esquerra eren una mica més grans que la transparència de la imatge i
             // es menjaven part del bisell opac. Veure [[project_demo_mode]] / conversa 2026-09-12.
+            if (LicLocked) { if (this.Region != null) this.Region = null; return; }   // (sense llicència: cap forat, Form1.Licence.cs)
             Rectangle pfdHole = new Rectangle(200, 458, 1595, 995);
             Rectangle mfdHole = new Rectangle(2040, 459, 1594, 993);
             Rectangle tscLeftHole = new Rectangle(1867, 1654, 721, 439);
@@ -6118,6 +6121,7 @@ namespace SimConnect3
                 _a320Btn.FlatAppearance.BorderColor = _a320Active ? accent : Color.White;
             }
             ApplyAuxStyle();
+            UpdateLicenceLock();   // (mode sense llicència: tapat amb l'avís, Form1.Licence.cs)
         }
 
         /// <summary>Forats de la Region segons el mode actual (A320 no en té: l'overhead ocupa tota la pantalla).</summary>
@@ -6413,7 +6417,7 @@ namespace SimConnect3
 
         private void ApplyA320Region()
         {
-            using var holes = _a320Overhead != null && _a320Overhead.Visible ? _a320Overhead.ScreenHoles() : null;
+            using var holes = _a320Overhead != null && _a320Overhead.Visible && !LicLocked ? _a320Overhead.ScreenHoles() : null;   // (sense llicència: cap forat)
             if (holes == null) { if (this.Region != null) this.Region = null; _a320HolesKey = ""; _a320RegionSet = null; UpdateHoleBlocker(null, ""); return; }
             // control → coordenades del Form
             var off = this.PointToClient(_a320Overhead!.PointToScreen(Point.Empty));
