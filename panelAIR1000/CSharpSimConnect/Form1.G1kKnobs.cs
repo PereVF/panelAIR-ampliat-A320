@@ -11,8 +11,8 @@ namespace SimConnect3
     /// (Pere 2026-12-15) Rotatius dobles del G1000 amb el dit. Cada rotatiu és un quadrat gran fet de quatre quadrats:
     /// a dalt el rotatiu de fora (enters: − a l'esquerra, + a la dreta) i a baix el de dins (decimals: − i +), un 5 % més
     /// petits. Un cercle al mig, que talla les quatre cantonades de dins dels quadrats, és el polsador del rotatiu.
-    /// En prémer, la zona tocada fa ombra taronja. Si l'opció "Show knob zones while turning" (AUX) està activa, les zones
-    /// del rotatiu es veuen fins a 2 s després de l'últim toc. Amb F12 el conjunt es mou (arrossegant-lo) i es fa més gran
+    /// En prémer, s'ombregen les 5 zones del rotatiu (perímetre blanc amb cantonades una mica arrodonides, farciment taronja
+    /// translúcid i − / +, com a l'A320) fins a 2 s després de l'últim toc; la zona tocada, un instant més taronja. Amb F12 el conjunt es mou (arrossegant-lo) i es fa més gran
     /// o més petit des del centre (el quadradet taronja de baix a l'esquerra); es guarda al fitxer de calibratge (línia KNOB).
     /// De moment només el NAV del PFD.
     /// </summary>
@@ -89,7 +89,13 @@ namespace SimConnect3
                 float ix = left ? q.Right : q.Left, iy = top ? q.Bottom : q.Top;    // vores de dins
                 float ox = left ? q.Left : q.Right, oy = top ? q.Top : q.Bottom;    // vores de fora
                 float dx = ix - cx, dy = iy - cy;
-                if (dx * dx + dy * dy >= rr * rr) { path.AddRectangle(q); return path; }   // el cercle no hi arriba
+                float rc = Math.Min(10f, q.Width / 8f);   // cantonades una mica arrodonides
+                if (dx * dx + dy * dy >= rr * rr)          // el cercle no hi arriba
+                {
+                    var o = new PointF(ox, oy); var a = new PointF(ix, oy); var c = new PointF(ix, iy); var b = new PointF(ox, iy);
+                    RoundedPolygon(path, new[] { o, a, c, b }, rc);
+                    return path;
+                }
                 float sx = left ? -1 : 1, sy = top ? -1 : 1;
                 var p1 = new PointF(ix, cy + sy * (float)Math.Sqrt(rr * rr - dx * dx));   // tall a la vora vertical de dins
                 var p2 = new PointF(cx + sx * (float)Math.Sqrt(rr * rr - dy * dy), iy);   // tall a la vora horitzontal de dins
@@ -98,12 +104,46 @@ namespace SimConnect3
                 double sweep = a2 - a1;
                 while (sweep > 180) sweep -= 360;
                 while (sweep < -180) sweep += 360;
-                path.AddLine(ox, oy, ix, oy);
-                path.AddLine(ix, oy, p1.X, p1.Y);
+                var O = new PointF(ox, oy); var A = new PointF(ix, oy); var B = new PointF(ox, iy);
+                rc = Math.Min(rc, Math.Min(Dist(A, p1), Dist(p2, B)) / 2f);
+                // fora (O) → cantonada A → tall P1 → arc del cercle → tall P2 → cantonada B → O (les 3 cantonades rectes, arrodonides)
+                var s = Toward(O, A, rc);
+                path.AddLine(s, Toward(A, O, rc));
+                Corner(path, Toward(A, O, rc), A, Toward(A, p1, rc));
+                path.AddLine(Toward(A, p1, rc), p1);
                 path.AddArc(cx - rr, cy - rr, 2 * rr, 2 * rr, (float)a1, (float)sweep);
-                path.AddLine(p2.X, p2.Y, ox, iy);
+                path.AddLine(p2, Toward(B, p2, rc));
+                Corner(path, Toward(B, p2, rc), B, Toward(B, O, rc));
+                path.AddLine(Toward(B, O, rc), Toward(O, B, rc));
+                Corner(path, Toward(O, B, rc), O, s);
                 path.CloseFigure();
                 return path;
+            }
+
+            static float Dist(PointF a, PointF b) => (float)Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
+            /// <summary>Punt a d px de "from" en direcció a "to".</summary>
+            static PointF Toward(PointF from, PointF to, float d)
+            {
+                float l = Dist(from, to);
+                return l < 0.001f ? from : new PointF(from.X + (to.X - from.X) * d / l, from.Y + (to.Y - from.Y) * d / l);
+            }
+            /// <summary>Cantonada arrodonida de p a q passant per la cantonada c.</summary>
+            static void Corner(GraphicsPath path, PointF p, PointF c, PointF q)
+            {
+                const float k = 0.55f;
+                path.AddBezier(p, new PointF(p.X + (c.X - p.X) * k, p.Y + (c.Y - p.Y) * k),
+                                  new PointF(q.X + (c.X - q.X) * k, q.Y + (c.Y - q.Y) * k), q);
+            }
+            static void RoundedPolygon(GraphicsPath path, PointF[] pts, float rc)
+            {
+                for (int i = 0; i < pts.Length; i++)
+                {
+                    var prev = pts[(i + pts.Length - 1) % pts.Length]; var c = pts[i]; var next = pts[(i + 1) % pts.Length];
+                    var p = Toward(c, prev, rc); var q = Toward(c, next, rc);
+                    if (i > 0) path.AddLine(path.GetLastPoint(), p);
+                    Corner(path, p, c, q);
+                }
+                path.CloseFigure();
             }
         }
 
@@ -177,7 +217,7 @@ namespace SimConnect3
                 var now = DateTime.UtcNow;
                 k.PressedZone = zone;
                 k.PressedUntil = now.AddMilliseconds(120);
-                if (panelAIR1000.A320OverheadControl.ShowKnobZones) k.ZonesUntil = now.AddSeconds(2);
+                k.ZonesUntil = now.AddSeconds(2);   // (Pere 2026-12-15) les 5 zones del rotatiu, fins a 2 s després de l'últim toc
                 InvalidateG1kKnob(k);
                 pbMain.Update();
                 StartG1kKnobTimer();
@@ -261,9 +301,10 @@ namespace SimConnect3
                 }
                 else if (now < k.ZonesUntil)
                 {
-                    // zones del rotatiu mentre s'hi treballa (com a l'A320): perímetre blanc, farciment suau, − / +
+                    // les 5 zones del rotatiu mentre s'hi treballa (com a l'A320): perímetre blanc, farciment taronja
+                    // translúcid (el mateix que el botó del dit), − / +
                     const float Stroke = 4f, Inset = 2f + Stroke / 2f;
-                    using var fb = new SolidBrush(Color.FromArgb(62, 255, 255, 255));
+                    using var fb = new SolidBrush(Color.FromArgb(60, Color.Orange));
                     using var pe = new Pen(Color.FromArgb(240, 255, 255, 255), Stroke) { LineJoin = LineJoin.Round };
                     for (int z = 0; z < 5; z++)
                     {
@@ -276,8 +317,9 @@ namespace SimConnect3
 
                 if (k.PressedZone >= 0 && now < k.PressedUntil)
                 {
-                    using var shadow = new SolidBrush(Color.FromArgb(130, 255, 140, 0));
-                    using var path = k.ZonePath(k.PressedZone, 2);
+                    // (la zona tocada, un instant una mica més taronja)
+                    using var shadow = new SolidBrush(Color.FromArgb(90, 255, 140, 0));
+                    using var path = k.ZonePath(k.PressedZone, 4);
                     g.FillPath(shadow, path);
                 }
             }
