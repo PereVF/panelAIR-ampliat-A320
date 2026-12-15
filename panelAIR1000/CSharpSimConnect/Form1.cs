@@ -12553,6 +12553,7 @@ namespace SimConnect3
                 e.Graphics.DrawString("CALIBRATGE ACTIU — F12 per sortir", font, Brushes.Red, new Point(200, 15));
             }
 
+            DrawG1kKnobs(e.Graphics);     // rotatius dobles del G1000 amb el dit (Form1.G1kKnobs.cs)
             DrawGaPopHints(e.Graphics);   // instruccions de pop-out als forats buits del G1000 / G3000 (Form1.GaPopouts.cs)
             DrawShowAreasIcon(e.Graphics);
 
@@ -12660,6 +12661,8 @@ namespace SimConnect3
                 }
                 return;
             }
+
+            if (G1kKnobMouseDown(e.Location)) return;   // rotatius dobles del G1000 amb el dit (Form1.G1kKnobs.cs)
 
             if (calibrationMode)
             {
@@ -12953,6 +12956,7 @@ namespace SimConnect3
 
         private void PbMain_MouseMove(object? sender, MouseEventArgs e)
         {
+            if (G1kKnobMouseMove(e.Location)) return;   // (F12: moure / redimensionar un rotatiu del G1000)
             if (_showAreasBtnDragging)
             {
                 _showAreasBtnPos = new Point(e.X - _showAreasBtnDragOffset.X, e.Y - _showAreasBtnDragOffset.Y);
@@ -13362,6 +13366,7 @@ namespace SimConnect3
 
         private void PbMain_MouseUp(object? sender, MouseEventArgs e)
         {
+            if (G1kKnobMouseUp()) return;   // (F12: s'ha deixat anar un rotatiu del G1000)
             if (_showAreasBtnDragging)
             {
                 _showAreasBtnDragging = false;
@@ -13584,6 +13589,7 @@ namespace SimConnect3
                     sb.AppendLine($"BTN:{b.Name}:{b.BasePos.X}:{b.BasePos.Y}");
             foreach (var tri in audioTriangles)
                 sb.AppendLine($"TRI:{tri.Name}:{tri.BasePos.X}:{tri.BasePos.Y}");
+            ExportG1kKnobs(sb);   // KNOB:nom:centreX:centreY:mida (Form1.G1kKnobs.cs)
             foreach (var ov in overlayImages)
                 sb.AppendLine(ov.ZoomHeight > 0
                     ? $"IMG:{ov.Name}:{ov.BasePos.X}:{ov.BasePos.Y}:{(int)ov.ZoomWidth}:{(int)ov.ZoomHeight}"
@@ -13646,6 +13652,7 @@ namespace SimConnect3
                 if (parts.Length < 4) continue;
                 string type = parts[0], name = parts[1];
                 if (!int.TryParse(parts[2], out int x) || !int.TryParse(parts[3], out int y)) continue;
+                if (type == "KNOB") { LoadG1kKnob(name, x, y, parts); continue; }   // (Form1.G1kKnobs.cs)
                 if (type == "BTN")
                 {
                     var b = mainSurface.Buttons.FirstOrDefault(b => b.Name == name);
