@@ -416,6 +416,11 @@ namespace SimConnect3
             ("L:A32NX_ELEC_DC_ESS_BUS_IS_POWERED", "Number"), ("L:A32NX_ELEC_DC_2_BUS_IS_POWERED", "Number"),
             // 31 tapa de l'EMER CANC (1 = oberta): variable de l'app, hi copia l'estat FbwPollCover
             ("L:" + FbwCoverVar, "Number"),
+            // 32-38 (Pere 2026-12-15) mode curs de l'RMP (rmp.js, NavRadioPanel): cursos desats VOR / ILS (L i després R) i on els
+            // envia el segon ↔ (VOR: NAV OBS 1 / 2; ILS: L:A32NX_FM_LS_COURSE)
+            ("L:A32NX_RMP_L_SAVED_COURSE_VOR", "Number"), ("L:A32NX_RMP_L_SAVED_COURSE_ILS", "Number"),
+            ("L:A32NX_RMP_R_SAVED_COURSE_VOR", "Number"), ("L:A32NX_RMP_R_SAVED_COURSE_ILS", "Number"),
+            ("NAV OBS:1", "Degrees"), ("NAV OBS:2", "Degrees"), ("L:A32NX_FM_LS_COURSE", "Number"),
         };
         // (Pere 2026-12-14) tapa de l'EMER CANC del FBW (A32NX_ECP.xml, igual a l'MSFS 2020 i al 2024): l'estat només és a
         // l'esdeveniment B:, que SimConnect no llegeix; l'app el fa copiar 4 cops per segon a una variable L: pròpia
@@ -427,7 +432,7 @@ namespace SimConnect3
                 SendGenericRpn($"({FbwCover}, Bool) (>L:{FbwCoverVar})");
         }
         [StructLayout(LayoutKind.Sequential, Pack = 1)]
-        struct MsfsRmpStruct { [MarshalAs(UnmanagedType.ByValArray, SizeConst = 32)] public double[] v; }
+        struct MsfsRmpStruct { [MarshalAs(UnmanagedType.ByValArray, SizeConst = 39)] public double[] v; }
         private double[]? _msRmp;
         // (com el FBW) la vista de navegació només s'activa quan es tria VOR / ILS / GLS / MLS / ADF amb l'RMP engegat; en
         // apagar-lo i tornar-lo a engegar torna a la vista VHF amb el mode de navegació desat, i mostra "dAtA" a les dues pantalles
@@ -620,12 +625,25 @@ namespace SimConnect3
                 // modes de navegació (amb NAV): VOR, ILS i ADF, les seves freqüències desades; GLS i MLS, "808.080" (com el FBW)
                 if (!on || (mode >= 1 && mode <= 3)) _msRmpNavView[u] = false;
                 else if (_msRmpPrevOn[u] && mode != _msRmpPrevMode[u] && mode >= 6 && mode <= 10) _msRmpNavView[u] = true;
+                // (Pere 2026-12-15) primera lectura (app acabada d'obrir): la vista de navegació del FBW no és en cap variable; amb un
+                // mode de navegació triat és el que gairebé sempre hi ha (la vista "dAtA" només surt en tornar a engegar l'RMP)
+                else if (_msRmpPrevMode[u] < 0 && on && mode >= 6 && mode <= 10) _msRmpNavView[u] = true;
                 _msRmpPrevMode[u] = mode; _msRmpPrevOn[u] = on;
                 if (on && mode >= 6 && mode <= 10 && !_msRmpNavView[u]) act = sby = "dAtA";
                 else if (on && mode >= 6 && mode <= 10)
                 {
                     if (mode == 8 || mode == 9) act = sby = "808.080";
-                    else { int ix = mode == 6 ? 0 : mode == 7 ? 1 : 2, b = 17 + u * 6; act = NavF(v[b + ix], mode == 10); sby = NavF(v[b + 3 + ix], mode == 10); }
+                    else
+                    {
+                        int ix = mode == 6 ? 0 : mode == 7 ? 1 : 2, b = 17 + u * 6; act = NavF(v[b + ix], mode == 10); sby = NavF(v[b + 3 + ix], mode == 10);
+                        // mode curs (C-xxx a l'STBY; tampoc és en cap variable): el primer ↔ posa l'activa igual que la d'espera i
+                        // passa a curs; el segon envia el curs (VOR: NAV OBS del costat, ILS: curs del LS) i torna a freqüència
+                        if (mode != 10 && v.Length > 38 && v[b + ix] > 0 && Math.Abs(v[b + ix] - v[b + 3 + ix]) < 1)
+                        {
+                            double crs = v[32 + u * 2 + ix], sent = mode == 6 ? v[36 + u] : v[38];
+                            if (Math.Abs(Math.Round(crs) - Math.Round(sent)) % 360 != 0) sby = $"C-{(int)Math.Round(Math.Abs(crs)) % 1000:000}";
+                        }
+                    }
                 }
                 bool t8 = on && _fbTest;   // prova de llums: pantalles a 8 i tots els llums
                 if (t8) act = sby = "8.8.8.8.8.8.";

@@ -5982,30 +5982,36 @@ namespace panelAIR1000
             // la lectura s'aplica i es pinta aquí mateix, com a molt cada 30 ms
             if (tw.Grabbing)
             {
+                _trimShown = deg;
                 bool ch = tw.SetFromSim(deg);
                 double now = OhThrottle.Now;
                 // (si el dit ja ha fet repintar fa poc, el nou valor sortirà al proper repintat del dit)
                 if (ch && now - tw.LastPaint >= 0.05 && now - _trimPaintT >= 0.03) { _trimPaintT = now; RedrawFast(tw); Update(); }
                 return;
             }
-            // la lectura arriba a cada fotograma: s'aplica com a molt cada 50 ms (l'última que hagi arribat)
+            // (Pere 2026-12-15) les lectures arriben a batzegades (cada fotograma del simulador, irregular): la roda va cap a l'última
+            // de manera contínua (~60 imatges per segon, retard ~0,08 s), així es mou suau quan la mou l'AP. Salts grans: de cop.
             _trimPending = deg;
+            if (float.IsNaN(_trimShown) || Math.Abs(deg - _trimShown) > 0.5f || OvhdSim != 1) _trimShown = deg;   // (només el FBW, de moment)
             if (_trimTimer == null)
             {
-                _trimTimer = new System.Windows.Forms.Timer { Interval = 25 };
+                _trimTimer = new System.Windows.Forms.Timer { Interval = 15 };
                 _trimTimer.Tick += (s, a) =>
                 {
-                    _trimTimer!.Stop();
-                    if (_trimPending is not float v) return;
-                    _trimPending = null;
-                    // camí ràpid (com les palanques arrossegades): fons guardat un cop, a cada lectura només el trim i el que té a sobre
-                    if (_byId.TryGetValue("PED_TRIM", out var e2) && e2 is OhTrimWheels t2 && t2.SetFromSim(v)) RedrawFast(t2);
+                    if (_trimPending is not float v) { _trimTimer!.Stop(); return; }
+                    double now = OhThrottle.Now, dt = Math.Clamp(now - _trimTickT, 0.005, 0.1); _trimTickT = now;
+                    float d = v - _trimShown;
+                    if (Math.Abs(d) < 0.0003f) { _trimShown = v; _trimPending = null; }
+                    else _trimShown += d * (float)(1 - Math.Exp(-dt / 0.08));
+                    // camí ràpid (com les palanques arrossegades): fons guardat un cop, a cada pas només el trim i el que té a sobre
+                    if (_byId.TryGetValue("PED_TRIM", out var e2) && e2 is OhTrimWheels t2 && t2.SetFromSim(_trimShown)) RedrawFast(t2);
                 };
             }
-            if (!_trimTimer.Enabled) _trimTimer.Start();
+            if (!_trimTimer.Enabled) { _trimTickT = OhThrottle.Now; _trimTimer.Start(); }
         }
         float? _trimPending;
-        double _trimPaintT;
+        float _trimShown = float.NaN;
+        double _trimPaintT, _trimTickT;
         System.Windows.Forms.Timer? _trimTimer;
 
         /// <summary>Palanca FLAPS llegida del simulador (0 … 4 = 0, 1, 2, 3, FULL).</summary>
