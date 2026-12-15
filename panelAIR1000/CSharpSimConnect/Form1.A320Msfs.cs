@@ -439,6 +439,10 @@ namespace SimConnect3
         private readonly bool[] _msRmpNavView = new bool[2];
         private readonly int[] _msRmpPrevMode = { -1, -1 };
         private readonly bool[] _msRmpPrevOn = new bool[2];
+        // (Pere 2026-12-15) mode curs de l'STBY (C-xxx), estat intern de rmp.js: l'app el segueix amb els seus ↔ i amb el que
+        // canvien els ↔ de la cabina 3D (activa = espera, curs enviat, espera nova). Últims valors vistos per detectar-ho.
+        private readonly bool[] _msRmpCourse = new bool[2];
+        private readonly double[,] _msRmpLast = { { double.NaN, double.NaN, double.NaN, double.NaN }, { double.NaN, double.NaN, double.NaN, double.NaN } };
         /// <summary>Tecles de l'app → nom del FBW i mode (0 = sense llum de mode).</summary>
         static readonly (string key, string fbw, int mode)[] MsfsRmpKeys =
         {
@@ -623,7 +627,7 @@ namespace SimConnect3
                     sby = Freq(sb);
                 }
                 // modes de navegació (amb NAV): VOR, ILS i ADF, les seves freqüències desades; GLS i MLS, "808.080" (com el FBW)
-                if (!on || (mode >= 1 && mode <= 3)) _msRmpNavView[u] = false;
+                if (!on || (mode >= 1 && mode <= 3)) { _msRmpNavView[u] = false; _msRmpCourse[u] = false; }
                 else if (_msRmpPrevOn[u] && mode != _msRmpPrevMode[u] && mode >= 6 && mode <= 10) _msRmpNavView[u] = true;
                 // (Pere 2026-12-15) primera lectura (app acabada d'obrir): la vista de navegació del FBW no és en cap variable; amb un
                 // mode de navegació triat és el que gairebé sempre hi ha (la vista "dAtA" només surt en tornar a engegar l'RMP)
@@ -637,11 +641,19 @@ namespace SimConnect3
                     {
                         int ix = mode == 6 ? 0 : mode == 7 ? 1 : 2, b = 17 + u * 6; act = NavF(v[b + ix], mode == 10); sby = NavF(v[b + 3 + ix], mode == 10);
                         // mode curs (C-xxx a l'STBY; tampoc és en cap variable): el primer ↔ posa l'activa igual que la d'espera i
-                        // passa a curs; el segon envia el curs (VOR: NAV OBS del costat, ILS: curs del LS) i torna a freqüència
-                        if (mode != 10 && v.Length > 38 && v[b + ix] > 0 && Math.Abs(v[b + ix] - v[b + 3 + ix]) < 1)
+                        // passa a curs; el segon envia el curs (VOR: NAV OBS del costat, ILS: curs del LS) i torna a freqüència;
+                        // canviar la freqüència d'espera també hi torna
+                        if (mode != 10 && v.Length > 38)
                         {
-                            double crs = v[32 + u * 2 + ix], sent = mode == 6 ? v[36 + u] : v[38];
-                            if (Math.Abs(Math.Round(crs) - Math.Round(sent)) % 360 != 0) sby = $"C-{(int)Math.Round(Math.Abs(crs)) % 1000:000}";
+                            double a = v[b + ix], st = v[b + 3 + ix], crs = v[32 + u * 2 + ix], sent = mode == 6 ? v[36 + u] : v[38];
+                            bool same = a > 0 && Math.Abs(a - st) < 1, sentOk = Math.Abs(Math.Round(crs) - Math.Round(sent)) % 360 == 0;
+                            double la = _msRmpLast[u, 0], ls = _msRmpLast[u, 1], lc = _msRmpLast[u, 2], lm = _msRmpLast[u, 3];
+                            if (double.IsNaN(lm) || lm != mode) _msRmpCourse[u] = same && !sentOk;              // (primera lectura o mode nou)
+                            else if (Math.Abs(st - ls) >= 1) _msRmpCourse[u] = false;                           // espera nova
+                            else if (Math.Abs(a - la) >= 1 && same) _msRmpCourse[u] = true;                     // ↔ amb freqüències diferents
+                            else if (Math.Abs(sent - lc) >= 0.5 && sentOk) _msRmpCourse[u] = false;             // ↔ que ha enviat el curs
+                            _msRmpLast[u, 0] = a; _msRmpLast[u, 1] = st; _msRmpLast[u, 2] = sent; _msRmpLast[u, 3] = mode;
+                            if (_msRmpCourse[u]) sby = $"C-{(int)Math.Round(Math.Abs(crs)) % 1000:000}";
                         }
                     }
                 }
@@ -668,7 +680,15 @@ namespace SimConnect3
                 SendGenericRpn($"(>H:{h}{part}_KNOB_TURNED_{dir})");
                 return true;
             }
-            if (key == "XFER" && cmd == "PUSH") { SendGenericRpn($"(>H:{h}TRANSFER_BUTTON_PRESSED)"); return true; }
+            if (key == "XFER" && cmd == "PUSH")
+            {
+                SendGenericRpn($"(>H:{h}TRANSFER_BUTTON_PRESSED)");
+                // (rmp.js) en vista VOR / ILS, el ↔ alterna freqüència ↔ curs; si no canvia cap variable (curs ja enviat, activa ja
+                // igual que la d'espera) l'app només ho sap perquè l'ha premut ella
+                int su = side == "L" ? 0 : 1;
+                if (_msRmp is double[] rv && _msRmpNavView[su] && (int)Math.Round(rv[su * 3]) is 6 or 7) { _msRmpCourse[su] = !_msRmpCourse[su]; ApplyMsfsRmp(); }
+                return true;
+            }
             if (key == "ON_OFF" && cmd.StartsWith("POS:") && int.TryParse(cmd.AsSpan(4), out int pp))
             {
                 // app 0 = ON: l'interruptor del FBW commuta; només si no és ja on toca
@@ -770,7 +790,9 @@ namespace SimConnect3
             {
                 gtn = Math.Clamp(gtn, 0, 3);
                 _msGravSent = gtn;
-                SendGenericRpn($"{(int)Math.Floor(gtn + 0.001f)} (>L:A32NX_GRAVITYGEAR_ROTATIONS)");
+                // (Pere 2026-12-15) amb decimals: la manovella del VC (ROTATE_PCT segueix ROTATIONS × 100) gira amb la de l'app; abans
+                // només rebia voltes senceres i no es movia fins acabar la volta (i llavors la feia sola i quedava igual)
+                SendGenericRpn($"{gtn.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)} (>L:A32NX_GRAVITYGEAR_ROTATIONS)");
                 return true;
             }
             try
@@ -1058,9 +1080,9 @@ namespace SimConnect3
             _msLegends[("PED_COCKPIT_DOOR", true)] = v[k++] < 0.5;   // (OPEN: llegenda de dalt, ambre)
             { double f1 = v[k++], f2 = v[k++], d2 = v[k++]; bool dc = v[k++] > 0.5, ann = Math.Abs(v[k++]) < 0.5;
               _msRud = FbwRudText(f1, f2, d2, dc, ann); }
-            { double grot = v[k++]; bool gturn = v[k++] > 0.5; _msPos["PED_GRAVITY_GEAR"] = grot >= 2.5 ? 1 : 0;
-              // manovella: el FBW només compta voltes senceres; mentre l'app és dins la mateixa volta, mana el valor de l'app
-              float gt = _msGravSent is float gs && (int)Math.Floor(gs + 0.001f) == (int)Math.Round(grot) ? gs : (float)Math.Round(grot);
+            { double grot = v[k++]; bool gturn = v[k++] > 0.5; _msPos["PED_GRAVITY_GEAR"] = grot >= 2.995 ? 1 : 0;
+              // manovella (voltes amb decimals): just després d'enviar-ne, mana el valor de l'app
+              float gt = _msGravSent is float gs && Math.Abs(gs - grot) < 0.02 ? gs : (float)grot;
               _msGrav = (gturn ? 1000 : 0) + (int)Math.Round(Math.Clamp(gt, 0, 3) * 100); }
             bool ad = _msGearAnimDown ?? gAnim > 0.5;
             if (ad && gAnim < 0.95) ad = false; else if (!ad && gAnim > 0.05) ad = true;
