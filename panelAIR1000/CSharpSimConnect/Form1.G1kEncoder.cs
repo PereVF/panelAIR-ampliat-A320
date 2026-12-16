@@ -80,7 +80,7 @@ namespace SimConnect3
             long _pressMinUntil;
             const float PressShrink = 0.05f;
             float PressTarget => _pressHeld || Environment.TickCount64 < _pressMinUntil ? 1f : 0f;
-            public void Press() { if (_single) return; _pressHeld = true; _pressMinUntil = Environment.TickCount64 + 150; }   // (HDG: sense animació)
+            public void Press() { _pressHeld = true; _pressMinUntil = Environment.TickCount64 + 150; }   // (HDG: tot el pom)
             public void Release() { _pressHeld = false; }
             /// <summary>Centre del pom al fons del G1000 (no es mou amb les zones de F12: és part del panell).</summary>
             public readonly Point Center;
@@ -390,7 +390,7 @@ namespace SimConnect3
                         float alb = Alb * (0.85f + 0.012f * _zz[i]) * Imp(inner, _rr[i], _th[i] - ang) * (_tri && inner ? TriAlb : 1f);
                         float cv2 = alb * (0.20f * _ao[i] * kao + 0.85f * dif + (t > 10 ? 0.55f : 0.25f) * fil * _ao[i] * kao) + sp * kao;
                         R += cv2; A += 1;
-                        if (inner) { RIn += cv2; AIn += 1; }
+                        if (inner || _single) { RIn += cv2; AIn += 1; }   // (HDG: la capa que s'encongeix és tot el pom)
                     }
                     if (cnt == 0) cnt = 1;
                     pxIn[p] = Pm(RIn, AIn, cnt);
@@ -434,7 +434,7 @@ namespace SimConnect3
                     if (PressT > 0 && _bmpIn != null)
                     {
                         // premut: el forat del pom petit en negre i, a sobre, el pom petit reduït des del seu centre
-                        float pxc = x0 + Bound + 0.5f, pyc = y0 + Bound + 0.5f + KDY, rh = GR * KS + 0.3f;
+                        float pxc = x0 + Bound + 0.5f, pyc = y0 + Bound + 0.5f + KDY, rh = (_single ? OR : GR) * KS + 0.3f;
                         var oldS = g.SmoothingMode; g.SmoothingMode = SmoothingMode.AntiAlias;
                         using (var bk = new SolidBrush(Color.FromArgb(255, 3, 3, 3))) g.FillEllipse(bk, pxc - rh, pyc - rh, 2 * rh, 2 * rh);
                         g.SmoothingMode = oldS;
