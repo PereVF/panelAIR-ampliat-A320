@@ -32,13 +32,16 @@ namespace SimConnect3
             float Bottom => Top * 0.95f;               // costat dels de baix (5 % més petits)
             public float Radius => Size * 0.28f;       // cercle del polsador
 
-            /// <summary>Quadrat de la zona i (0 dalt esquerra, 1 dalt dreta, 2 baix esquerra, 3 baix dreta).</summary>
+            /// <summary>(Pere 2026-12-16) els rectangles, un 20 % més amples que alts (l'alçada no canvia).</summary>
+            const float WidthFactor = 1.2f;
+
+            /// <summary>Rectangle de la zona i (0 dalt esquerra, 1 dalt dreta, 2 baix esquerra, 3 baix dreta).</summary>
             public RectangleF Square(int i)
             {
-                float g = HalfGap, a = i < 2 ? Top : Bottom;
-                float x = i % 2 == 0 ? Center.X - g - a : Center.X + g;
+                float g = HalfGap, a = i < 2 ? Top : Bottom, w = a * WidthFactor;
+                float x = i % 2 == 0 ? Center.X - g - w : Center.X + g;   // (s'eixamplen cap a fora: la vora de dins no es mou)
                 float y = i < 2 ? Center.Y - g - a : Center.Y + g;
-                return new RectangleF(x, y, a, a);
+                return new RectangleF(x, y, w, a);
             }
 
             public Rectangle Bounds
@@ -88,7 +91,7 @@ namespace SimConnect3
                 float ix = left ? q.Right : q.Left, iy = top ? q.Bottom : q.Top;    // vores de dins
                 float ox = left ? q.Left : q.Right, oy = top ? q.Top : q.Bottom;    // vores de fora
                 float dx = ix - cx, dy = iy - cy;
-                float rc = Math.Min(5f, q.Width / 16f);   // cantonades una mica arrodonides (Pere: la meitat del primer radi)
+                float rc = Math.Min(5f, Math.Min(q.Width, q.Height) / 16f);   // cantonades una mica arrodonides (Pere: la meitat del primer radi)
                 if (dx * dx + dy * dy >= rr * rr)          // el cercle no hi arriba
                 {
                     var o = new PointF(ox, oy); var a = new PointF(ix, oy); var c = new PointF(ix, iy); var b = new PointF(ox, iy);
@@ -399,7 +402,7 @@ namespace SimConnect3
         private static void DrawG1kKnobSign(Graphics g, G1kDualKnob k, int zone, float stroke)
         {
             var q = k.Square(zone);
-            float sz = Math.Max(8f, Math.Min(16f, q.Width * 0.22f));
+            float sz = Math.Max(8f, Math.Min(16f, q.Height * 0.22f));
             float m = 2f + stroke + 4f + sz / 2f;
             float cx = zone % 2 == 0 ? q.Left + m : q.Right - m;
             float cy = zone < 2 ? q.Top + m : q.Bottom - m;
