@@ -106,9 +106,10 @@ namespace SimConnect3
             /// <summary>(Pere 2026-12-16) pom petit en triangle arrodonit (CRS): angle del pom (cos, sin), per fil.</summary>
             [ThreadStatic] static bool s_tri;
             [ThreadStatic] static float s_tc, s_ts;
-            // triangle equilàter amb un vèrtex cap a la dreta: vèrtex a 34,5 px a la base (dins el forat de 37), cantonades de radi 7
-            const float TriRound = 7f;
-            static readonly float TriHalf = (34.5f - TriRound) * MathF.Sqrt(3) / 2;
+            // triangle equilàter amb un vèrtex cap a la dreta, molt arrodonit com el de la foto de Pere: vèrtex a 34 px a la
+            // base (dins el forat de 37), cantonades de radi 14; més clar que l'anell i amb la vora de dalt més arrodonida
+            const float TriRound = 14f, TriTap = 0.15f, TriRR = 4.5f, TriAlb = 1.75f;
+            static readonly float TriHalf = (34f - TriRound) * MathF.Sqrt(3) / 2;
             /// <summary>Distància (2D) al contorn del pom petit a la base (negativa a dins).</summary>
             static float InnerDist(float x, float y, float r)
             {
@@ -129,8 +130,9 @@ namespace SimConnect3
                 f1 = MathF.Max(f1, (z - (HO - Cone) + BS * (r - (OR - KB))) * BN);  // corona del perímetre
                 float g = MathF.Max(r - GR, HO - 4 - z); f1 = MathF.Max(f1, -g);    // tall recte per dins (escletxa)
                 float zz = z < HO ? HO : z;
-                float dx = (InnerDist(x, y, r) + ITap * (zz - HO) + RR) * KI, dz = z - (ZT - RR);
-                float f2 = MathF.Sqrt(MathF.Max(dx, 0) * MathF.Max(dx, 0) + MathF.Max(dz, 0) * MathF.Max(dz, 0)) + MathF.Min(MathF.Max(dx, dz), 0) - RR;
+                float rr = s_tri ? TriRR : RR;
+                float dx = (InnerDist(x, y, r) + (s_tri ? TriTap : ITap) * (zz - HO) + rr) * KI, dz = z - (ZT - rr);
+                float f2 = MathF.Sqrt(MathF.Max(dx, 0) * MathF.Max(dx, 0) + MathF.Max(dz, 0) * MathF.Max(dz, 0)) + MathF.Min(MathF.Max(dx, dz), 0) - rr;
                 f2 = MathF.Max(f2, HO - 4.5f - z);
                 s_last = f2 < f1 ? 4 : 3;
                 return f2 < f1 ? f2 : f1;
@@ -328,7 +330,7 @@ namespace SimConnect3
                         float dif = MathF.Max(0, nx * L[0] + ny * L[1] + nz * L[2]) * sh;
                         float sp = MathF.Pow(MathF.Max(0, nx * H[0] + ny * H[1] + nz * H[2]), 28) * Spk * sh;
                         float fil = MathF.Max(0, nz);   // (llum de farciment des de davant)
-                        float alb = Alb * (0.85f + 0.012f * _zz[i]) * Imp(inner, _rr[i], _th[i] - ang);
+                        float alb = Alb * (0.85f + 0.012f * _zz[i]) * Imp(inner, _rr[i], _th[i] - ang) * (_tri && inner ? TriAlb : 1f);
                         float cv2 = alb * (0.20f * _ao[i] * kao + 0.85f * dif + (t > 10 ? 0.55f : 0.25f) * fil * _ao[i] * kao) + sp * kao;
                         R += cv2; A += 1;
                         if (inner) { RIn += cv2; AIn += 1; }
