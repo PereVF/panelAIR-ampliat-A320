@@ -1589,6 +1589,12 @@ namespace SimConnect3
             ENGINE_AUTO_SHUTDOWN,
             FUELSYSTEM_TRIGGER_ON,
             FUELSYSTEM_TRIGGER_OFF,
+            // joystick del PFD amb el dit (Form1.G1kKnobs.cs)
+            PFD_PAN_PUSH,
+            PFD_PAN_LEFT,
+            PFD_PAN_RIGHT,
+            PFD_PAN_UP,
+            PFD_PAN_DOWN,
 
         }
         enum SIMCONNECT_GROUPS
@@ -7240,6 +7246,16 @@ namespace SimConnect3
                 simconnect.AddClientEventToNotificationGroup(SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENTS.MFD_PAN_UP, false);
                 simconnect.MapClientEventToSimEvent(SIMCONNECT_EVENTS.MFD_PAN_DOWN, "SFS.G1000_MFD_PAN_DOWN");
                 simconnect.AddClientEventToNotificationGroup(SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENTS.MFD_PAN_DOWN, false);
+
+                // PFD PAN (joystick del PFD amb el dit, Form1.G1kKnobs.cs; les mateixes ordres SFS que el SFSmonitor)
+                foreach (var (ev, name) in new[] {
+                    (SIMCONNECT_EVENTS.PFD_PAN_PUSH, "SFS.G1000_PFD_PAN_PUSH"), (SIMCONNECT_EVENTS.PFD_PAN_LEFT, "SFS.G1000_PFD_PAN_LEFT"),
+                    (SIMCONNECT_EVENTS.PFD_PAN_RIGHT, "SFS.G1000_PFD_PAN_RIGHT"), (SIMCONNECT_EVENTS.PFD_PAN_UP, "SFS.G1000_PFD_PAN_UP"),
+                    (SIMCONNECT_EVENTS.PFD_PAN_DOWN, "SFS.G1000_PFD_PAN_DOWN") })
+                {
+                    simconnect.MapClientEventToSimEvent(ev, name);
+                    simconnect.AddClientEventToNotificationGroup(SIMCONNECT_GROUPS.GROUP0, ev, false);
+                }
 
                 // SOFTKEY 6 (CDI)
                 simconnect.MapClientEventToSimEvent(SIMCONNECT_EVENTS.CDI, "SFS.G1000_PFD_SOFTKEY_6");

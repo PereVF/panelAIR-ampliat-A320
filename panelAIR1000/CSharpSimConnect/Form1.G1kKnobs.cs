@@ -15,7 +15,7 @@ namespace SimConnect3
     /// sense farciment, i − / +) fins a 2 s després de l'últim toc. Sense cap altre impuls de color en prémer.
     /// Mantenint el dit a + o − més de 0,6 s, els números corren (NAV 5 passos per segon, HDG 15). Les zones només es veuen amb l'opció "Show knob zones while turning" de l'AUX, com a l'A320. Amb F12 el conjunt es mou (arrossegant-lo) i es fa més gran
     /// o més petit des del centre (el quadradet taronja de baix a l'esquerra); es guarda al fitxer de calibratge (línia KNOB).
-    /// De moment, el NAV (doble) i el HDG (un sol pom) del PFD.
+    /// De moment, el NAV (doble), el HDG (un sol pom) i el joystick RANGE / PUSH PAN (4 cons) del PFD.
     /// </summary>
     public partial class frmMain
     {
@@ -37,6 +37,17 @@ namespace SimConnect3
             /// <summary>Valor del polsador (null: 1). HDG SYNC: el rumb actual.</summary>
             public Func<uint>? PushParam;
             public DateTime ZonesUntil = DateTime.MinValue;
+
+            /// <summary>
+            /// (Pere 2026-12-16) Joystick (RANGE / PUSH PAN): 4 cons amb el vèrtex al centre del cercle i la base al perímetre de
+            /// fora del conjunt (un quadrat), tallats pel cercle del mig (polsador). Zones 0 amunt, 1 avall, 2 esquerra, 3 dreta.
+            /// </summary>
+            public bool Joystick;
+            /// <summary>(joystick) ordres de les zones 0 amunt, 1 avall, 2 esquerra, 3 dreta.</summary>
+            public SIMCONNECT_EVENTS[] JoyEvents = Array.Empty<SIMCONNECT_EVENTS>();
+            /// <summary>(joystick) mig costat del quadrat del conjunt, de la mida aproximada del conjunt del doble.</summary>
+            public float JoyHalf => Size * 0.55f;
+            public static PointF JoyDir(int zone) => zone switch { 0 => new(0, -1), 1 => new(0, 1), 2 => new(-1, 0), _ => new(1, 0) };
 
             /// <summary>Zones del rotatiu: 0 −, 1 + (de dalt al doble), 2 − i 3 + (de baix, només al doble), 4 polsador.</summary>
             public int[] Zones => Single ? new[] { 0, 1, 4 } : new[] { 0, 1, 2, 3, 4 };
@@ -62,6 +73,7 @@ namespace SimConnect3
             {
                 get
                 {
+                    if (Joystick) return Rectangle.Ceiling(new RectangleF(Center.X - JoyHalf, Center.Y - JoyHalf, 2 * JoyHalf, 2 * JoyHalf));
                     var u = new RectangleF(Center.X - Radius, Center.Y - Radius, 2 * Radius, 2 * Radius);
                     foreach (int z in Zones) if (z < 4) u = RectangleF.Union(u, Square(z));
                     return Rectangle.Ceiling(u);
@@ -76,11 +88,16 @@ namespace SimConnect3
             {
                 float dx = p.X - Center.X, dy = p.Y - Center.Y;
                 if (dx * dx + dy * dy <= Radius * Radius) return 4;
+                if (Joystick)
+                {
+                    if (Math.Abs(dx) > JoyHalf || Math.Abs(dy) > JoyHalf) return -1;
+                    return Math.Abs(dy) >= Math.Abs(dx) ? (dy < 0 ? 0 : 1) : (dx < 0 ? 2 : 3);   // (el con on cau, sense espais morts)
+                }
                 foreach (int z in Zones) if (z < 4 && Square(z).Contains(p)) return z;
                 return -1;
             }
 
-            public SIMCONNECT_EVENTS EventOf(int zone) => zone switch
+            public SIMCONNECT_EVENTS EventOf(int zone) => Joystick && zone < 4 ? JoyEvents[zone] : zone switch
             {
                 0 => OuterDec, 1 => OuterInc, 2 => InnerDec, 3 => InnerInc, _ => Push
             };
@@ -99,6 +116,7 @@ namespace SimConnect3
                     path.AddEllipse(cx - r, cy - r, 2 * r, 2 * r);
                     return path;
                 }
+                if (Joystick) { ConePath(path, zone, inset); return path; }
                 var q = RectangleF.Inflate(Square(zone), -inset, -inset);
                 float rr = Radius + inset;
                 if (Single) { SinglePath(path, q, zone % 2 == 0, rr); return path; }
@@ -172,6 +190,42 @@ namespace SimConnect3
                 path.CloseFigure();
             }
 
+            /// <summary>(joystick) punt de coordenades del con (u: del centre cap a fora; v: de través) a la pantalla.</summary>
+            public PointF ConePoint(int zone, float u, float v)
+            {
+                var d = JoyDir(zone);
+                return new PointF(Center.X + u * d.X - v * d.Y, Center.Y + u * d.Y + v * d.X);
+            }
+
+            /// <summary>
+            /// (joystick) Con: vèrtex al centre, costats a 45° (separats dels veïns per l'espai entre zones), base al perímetre
+            /// de fora (cantonades una mica arrodonides) i la punta tallada per l'arc del cercle.
+            /// </summary>
+            void ConePath(GraphicsPath path, int zone, float inset)
+            {
+                float cx = Center.X, cy = Center.Y;
+                float h = JoyHalf - inset, rr = Radius + inset;
+                float c = (HalfGap + inset) * 1.41421356f;            // costats desplaçats cap a dins
+                float u = (c + (float)Math.Sqrt(Math.Max(0, 2 * rr * rr - c * c))) / 2f;   // on el costat talla el cercle
+                if (u >= h - 2) return;                               // (massa petit per dibuixar-lo)
+                var B1 = ConePoint(zone, h, -(h - c)); var B2 = ConePoint(zone, h, h - c);
+                var P1 = ConePoint(zone, u, -(u - c)); var P2 = ConePoint(zone, u, u - c);
+                float rc = Math.Min(5f, Math.Min(Dist(B1, B2), Dist(B2, P2)) / 8f);
+                double a2 = Math.Atan2(P2.Y - cy, P2.X - cx) * 180 / Math.PI;
+                double a1 = Math.Atan2(P1.Y - cy, P1.X - cx) * 180 / Math.PI;
+                double sweep = a1 - a2;
+                while (sweep > 180) sweep -= 360;
+                while (sweep < -180) sweep += 360;
+                var s = Toward(B1, B2, rc);
+                path.AddLine(s, Toward(B2, B1, rc));
+                Corner(path, Toward(B2, B1, rc), B2, Toward(B2, P2, rc));
+                path.AddLine(Toward(B2, P2, rc), P2);
+                path.AddArc(cx - rr, cy - rr, 2 * rr, 2 * rr, (float)a2, (float)sweep);
+                path.AddLine(P1, Toward(B1, P1, rc));
+                Corner(path, Toward(B1, P1, rc), B1, s);
+                path.CloseFigure();
+            }
+
             static float Dist(PointF a, PointF b) => (float)Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
             /// <summary>Punt a d px de "from" en direcció a "to".</summary>
             static PointF Toward(PointF from, PointF to, float d)
@@ -216,6 +270,14 @@ namespace SimConnect3
                 Name = "PFD_HDG", Center = new Point(111, 470), Size = 160, Single = true, StepParam = 0, RepeatRate = 15,
                 OuterDec = SIMCONNECT_EVENTS.HDG_BUG_DEC, OuterInc = SIMCONNECT_EVENTS.HDG_BUG_INC,
                 Push = SIMCONNECT_EVENTS.HDG_SYNC,
+            },
+            // Joystick (RANGE / PUSH PAN) del PFD (centre mesurat a la pantalla 4K: 1675, 670): 4 cons per moure el mapa i,
+            // prement-lo, PUSH PAN. Les ordres SFS del SFSmonitor (SFS.G1000_PFD_PAN_*), amb valor 0 com les del MFD.
+            new G1kDualKnob
+            {
+                Name = "PFD_JOY", Center = new Point(1675, 670), Size = 160, Joystick = true, StepParam = 0,
+                JoyEvents = new[] { SIMCONNECT_EVENTS.PFD_PAN_UP, SIMCONNECT_EVENTS.PFD_PAN_DOWN, SIMCONNECT_EVENTS.PFD_PAN_LEFT, SIMCONNECT_EVENTS.PFD_PAN_RIGHT },
+                Push = SIMCONNECT_EVENTS.PFD_PAN_PUSH, PushParam = () => 0,
             },
         };
 
@@ -462,6 +524,14 @@ namespace SimConnect3
         /// <summary>− o + petit a la cantonada de fora del quadrat (dalt: a dalt; baix: a baix).</summary>
         private static void DrawG1kKnobSign(Graphics g, G1kDualKnob k, int zone, float stroke)
         {
+            if (k.Joystick)
+            {
+                // (joystick) fletxeta cap a fora, a prop de la base del con
+                float a = 7f, tip = k.JoyHalf - 3f - stroke - 6f, back = tip - a * 1.4f;
+                using var jp = new Pen(Color.Orange, 2f) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round };
+                g.DrawLines(jp, new[] { k.ConePoint(zone, back, -a), k.ConePoint(zone, tip, 0), k.ConePoint(zone, back, a) });
+                return;
+            }
             var q = k.Square(zone);
             float sz = Math.Max(8f, Math.Min(16f, q.Height * 0.22f));
             float m = 2f + stroke + 4f + sz / 2f;
