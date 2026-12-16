@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
@@ -21,7 +21,6 @@ namespace SimConnect3
         {
             // mides en píxels de la 4K (1:1 amb el fons del G1000)
             const int Bound = 72, Side = 2 * Bound + 1, SS = 3;
-            const float Hole = 56f;
             const float OR = 54.5f, HO = 20f, IR = 36.2f, ITap = 0.276f, ZT = 40f, RR = 2.6f, Gap = 0.8f;
             const float Cone = 6f, KB = 3f, KD = 3.5f;
             const int NO = 72, NI = 46;
@@ -29,6 +28,14 @@ namespace SimConnect3
             /// <summary>(Pere 2026-12-16) un 5 % més petit; la vora de baix (les 6) no es mou, la de dalt (les 12) baixa.</summary>
             const float KS = 0.95f;
             static readonly float KDY = OR * (1 - KS);
+            /// <summary>
+            /// (Pere 2026-12-16) Collet del bisell: sense forat negre; el panell puja una mica en con fins a tocar l'anell
+            /// (radi 62,5 px i 6 px d'alçada, mides de la 4K des del centre del pom). Tapa el cercle negre del fons i, als
+            /// últims 2,3 px, s'esvaeix cap al panell. Del color del panell (40), amb llum i ombra.
+            /// </summary>
+            const float CollarRw = 62.5f, CollarHw = 6f, CollarFade = 2.3f, Panel = 40f;
+            static readonly float CRl = CollarRw / KS, CHl = CollarHw / KS;
+            static float Collar(float r) => r >= CRl ? 0 : r <= OR ? CHl : CHl * (CRl - r) / (CRl - OR);
             static readonly float GR = IR + Gap, KI = 1f / MathF.Sqrt(1 + ITap * ITap);
             static readonly float CS = Cone / (OR - KB - GR), CN = 1f / MathF.Sqrt(1 + CS * CS);
             static readonly float BS = KD / KB, BN = 1f / MathF.Sqrt(1 + BS * BS);
@@ -82,7 +89,7 @@ namespace SimConnect3
                 s_last = f2 < f1 ? 4 : 3;
                 return f2 < f1 ? f2 : f1;
             }
-            static float Sdf(float x, float y, float z) => MathF.Min(SdfK(x, y, z), z);
+            static float Sdf(float x, float y, float z) => MathF.Min(SdfK(x, y, z), (z - Collar(MathF.Sqrt(x * x + y * y))) * 0.94f);
 
             void Build()
             {
@@ -108,10 +115,11 @@ namespace SimConnect3
                                 }
                                 float nx = 0, ny = 0, nz = 1; int t;
                                 float fk = SdfK(px, py, pz);
-                                if (pz <= 0.004f && fk > 0.004f) t = MathF.Sqrt(X * X + Y * Y) < Hole ? 1 : 2;   // (el forat del fons no canvia)
+                                float rl0 = MathF.Sqrt(px * px + py * py);
+                                if (fk > 0.004f && pz <= Collar(rl0) + 0.01f && rl0 >= CRl) t = 2;   // panell (només ombra)
                                 else
                                 {
-                                    t = s_last; const float e = 0.04f;
+                                    t = fk > 0.004f ? 1 : s_last; const float e = 0.04f;   // (1: collet del bisell)
                                     nx = Sdf(px + e, py, pz) - Sdf(px - e, py, pz); ny = Sdf(px, py + e, pz) - Sdf(px, py - e, pz); nz = Sdf(px, py, pz + e) - Sdf(px, py, pz - e);
                                     float nn = MathF.Sqrt(nx * nx + ny * ny + nz * nz); if (nn == 0) nn = 1; nx /= nn; ny /= nn; nz /= nn;
                                 }
@@ -182,7 +190,15 @@ namespace SimConnect3
                         if (t == 0) continue;
                         float sh = _sh[i];
                         if (t == 2) { A += 0.62f * (1 - sh); continue; }
-                        if (t == 1) { R += 9 * (0.45f + 0.55f * sh) * _ao[i]; A += 1; continue; }
+                        if (t == 1)
+                        {
+                            // collet: color del panell, més clar cap a la llum i més fosc a l'ombra; s'esvaeix a la vora de fora
+                            float lit = MathF.Max(0, _nx[i] * L[0] + _ny[i] * L[1] + _nz[i] * L[2]) * sh / L[2];
+                            float cv = Panel * (0.15f + 0.85f * lit) * (0.55f + 0.45f * _ao[i]);
+                            float fa = Math.Clamp((CollarRw - _rr[i] * KS) / CollarFade, 0, 1);
+                            R += cv * fa; A += fa + (1 - fa) * 0.62f * (1 - sh);
+                            continue;
+                        }
                         float nx = _nx[i], ny = _ny[i], nz = _nz[i], kao = 1;
                         bool inner = t == 4 || t == 14;
                         float ang = inner ? ShownI : ShownO;
