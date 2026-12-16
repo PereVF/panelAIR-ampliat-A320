@@ -111,8 +111,9 @@ namespace SimConnect3
             // cilindre; els costats llargs, una mica corbats (arcs de radi 150, a 28,9 px del centre). Més clar que l'anell. El
             // forat del voltant és fondo (no es veu cap base rodona a sota).
             const float TriArc = 150f, TriIn = 28.87f, TriTap = 0f, TriRR = 0.8f, TriAlb = 1f, TriHoleDepth = 14f;
-            /// <summary>(Pere 2026-12-16) un 2 % més petit i del mateix to que els poms petits del NAV, ALT, etc.</summary>
-            const float TriScale = 0.98f;
+            /// <summary>(Pere 2026-12-16) del mateix to que els poms petits del NAV, ALT, etc. i, a les puntes, el mateix
+            /// diàmetre exterior que ells (1: el cilindre del pom petit normal).</summary>
+            const float TriScale = 1f;
             static readonly float[] TriCx = new float[3], TriCy = new float[3], TriUx = new float[3], TriUy = new float[3];
             static G1kEncoder3D()
             {
