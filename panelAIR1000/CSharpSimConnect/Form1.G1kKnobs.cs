@@ -390,6 +390,7 @@ namespace SimConnect3
                 if (zone < 0 || IsHiddenByActiveCover(k.Bounds)) continue;
                 _g1kPress = k; _g1kPressZone = zone; _g1kPressStart = s_g1kClock.Elapsed.TotalSeconds; _g1kRpDone = 0;
                 if (zone == 4) G1kEncoderPush(k, true);   // el pom petit s'enfonsa mentre es prem
+                if (k.Joystick) G1kJoyShow(k, zone);       // (joystick: premut o tombat cap a la zona)
                 k.ZonesUntil = DateTime.UtcNow.AddSeconds(2);   // (Pere 2026-12-15) les 5 zones, fins a 2 s després de l'últim toc
                 InvalidateG1kKnob(k);
                 pbMain.Update();
@@ -406,6 +407,7 @@ namespace SimConnect3
             if (_g1kRpDone == 0) G1kStep(k, _g1kPressZone);
             if (_g1kPressZone == 4) G1kEncoderPush(k, false);
             _g1kPress = null;
+            if (k.Joystick) G1kJoyRelease(k);
             k.ZonesUntil = DateTime.UtcNow.AddSeconds(2);
             StartG1kKnobTimer();
         }
@@ -531,6 +533,7 @@ namespace SimConnect3
             {
                 // el pom pintat, a sota de les zones
                 if (k.Encoder != null && !IsHiddenByActiveCover(k.Bounds)) k.Encoder.Draw(g, k.Encoder.Center.X, k.Encoder.Center.Y);
+                if (k.Joystick && _g1kJoyZone >= 0 && !IsHiddenByActiveCover(k.Bounds)) G1kJoyArt.Draw(g, _bgImage as Bitmap, _g1kJoyZone);
                 if (calibrationMode)
                 {
                     using var fill = new SolidBrush(Color.FromArgb(120, 0, 120, 255));
