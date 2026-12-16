@@ -106,44 +106,33 @@ namespace SimConnect3
             /// <summary>(Pere 2026-12-16) pom petit en triangle arrodonit (CRS): angle del pom (cos, sin), per fil.</summary>
             [ThreadStatic] static bool s_tri;
             [ThreadStatic] static float s_tc, s_ts;
-            // triangle amb un vèrtex cap a la dreta, com el de la foto de Pere: costats una mica corbats (arcs de radi 60) i
-            // cantonades arrodonides (radi 10); vèrtex a 32 px i costats a 25 px a la base (dins el forat de 37). Més clar que
-            // l'anell (una mica menys que abans: Pere 2026-12-16) i amb la vora de dalt més arrodonida
-            const float TriRound = 10f, TriArc = 60f, TriIn = 15f, TriTap = 0.15f, TriRR = 4.5f, TriAlb = 1.5f;
-            const float TriR = TriArc - TriRound;   // (radi dels arcs del triangle de dins, abans d'arrodonir)
-            static readonly float[] TriCx = new float[3], TriCy = new float[3], TriVx = new float[3], TriVy = new float[3];
+            // triangle amb un vèrtex cap a la dreta, com el de la foto de Pere: costats una mica corbats (arcs de radi 120, a
+            // 22 px del centre) i, a cada punta, un petit pla de 7 px (a 32 px del centre) en lloc de punta de fletxa; mides a la
+            // base (dins el forat de 37). Més clar que l'anell i amb la vora de dalt arrodonida
+            const float TriArc = 120f, TriIn = 22f, TriCut = 32f, TriTap = 0.15f, TriRR = 4.5f, TriAlb = 1.5f;
+            static readonly float[] TriCx = new float[3], TriCy = new float[3], TriUx = new float[3], TriUy = new float[3];
             static G1kEncoder3D()
             {
-                float D = TriR - TriIn;
-                for (int i = 0; i < 3; i++) { float a = MathF.PI / 3 + i * 2 * MathF.PI / 3; TriCx[i] = -MathF.Cos(a) * D; TriCy[i] = -MathF.Sin(a) * D; }
-                for (int i = 0; i < 3; i++)   // vèrtexs (on es tallen dos arcs), a 0°, 120° i 240°
-                {
-                    float t = i * 2 * MathF.PI / 3, lo = 0, hi = 80;
-                    for (int it = 0; it < 60; it++) { float m = (lo + hi) / 2; if (CoreMax(m * MathF.Cos(t), m * MathF.Sin(t)) < 0) lo = m; else hi = m; }
-                    TriVx[i] = lo * MathF.Cos(t); TriVy[i] = lo * MathF.Sin(t);
-                }
-            }
-            static float CoreMax(float x, float y)
-            {
-                float m = -1e9f;
-                for (int i = 0; i < 3; i++) { float ex = x - TriCx[i], ey = y - TriCy[i]; m = MathF.Max(m, MathF.Sqrt(ex * ex + ey * ey) - TriR); }
-                return m;
-            }
-            /// <summary>Distància exacta al triangle de costats corbats (intersecció de tres cercles), ja arrodonit.</summary>
-            static float TriDist(float x, float y)
-            {
-                float m = CoreMax(x, y);
-                if (m <= 0) return m - TriRound;
-                float best = float.MaxValue;
+                float D = TriArc - TriIn;
                 for (int i = 0; i < 3; i++)
                 {
-                    float ex = x - TriCx[i], ey = y - TriCy[i], de = MathF.Sqrt(ex * ex + ey * ey), di = de - TriR;
-                    if (di <= 0 || de == 0) continue;
-                    float qx = TriCx[i] + ex / de * TriR, qy = TriCy[i] + ey / de * TriR;   // (punt més proper de l'arc i)
-                    if (CoreMax(qx, qy) <= 1e-3f) best = MathF.Min(best, di);
+                    float a = MathF.PI / 3 + i * 2 * MathF.PI / 3;   // (normal de cada costat)
+                    TriCx[i] = -MathF.Cos(a) * D; TriCy[i] = -MathF.Sin(a) * D;
+                    float t = i * 2 * MathF.PI / 3;                  // (direcció de cada punta: 0°, 120°, 240°)
+                    TriUx[i] = MathF.Cos(t); TriUy[i] = MathF.Sin(t);
                 }
-                for (int i = 0; i < 3; i++) { float vx = x - TriVx[i], vy = y - TriVy[i]; best = MathF.Min(best, MathF.Sqrt(vx * vx + vy * vy)); }
-                return best - TriRound;
+            }
+            /// <summary>Distància al triangle: dins dels tres cercles dels costats i darrere dels tres plans de les puntes.</summary>
+            static float TriDist(float x, float y)
+            {
+                float m = -1e9f;
+                for (int i = 0; i < 3; i++)
+                {
+                    float ex = x - TriCx[i], ey = y - TriCy[i];
+                    m = MathF.Max(m, MathF.Sqrt(ex * ex + ey * ey) - TriArc);
+                    m = MathF.Max(m, x * TriUx[i] + y * TriUy[i] - TriCut);
+                }
+                return m;
             }
             /// <summary>Distància (2D) al contorn del pom petit a la base (negativa a dins).</summary>
             static float InnerDist(float x, float y, float r)
@@ -339,7 +328,7 @@ namespace SimConnect3
                             continue;
                         }
                         if (t == 5)   // fons del forat del pom petit (Pere 2026-12-16: al voltant del triangle, no tan fosc)
-                        { float hv = _tri ? 20f * (0.45f + 0.55f * sh) * (0.6f + 0.4f * _ao[i]) : 7 * (0.5f + 0.5f * sh); R += hv; A += 1; continue; }
+                        { float hv = _tri ? 32f * (0.45f + 0.55f * sh) * (0.6f + 0.4f * _ao[i]) : 7 * (0.5f + 0.5f * sh); R += hv; A += 1; continue; }
                         float nx = _nx[i], ny = _ny[i], nz = _nz[i], kao = 1;
                         bool inner = t == 4 || t == 14;
                         float ang = inner ? ShownI : ShownO;
