@@ -37,6 +37,8 @@ namespace SimConnect3
             /// <summary>Valor del polsador (null: 1). HDG SYNC: el rumb actual.</summary>
             public Func<uint>? PushParam;
             public DateTime ZonesUntil = DateTime.MinValue;
+            /// <summary>(Pere 2026-12-16) pom pintat que gira amb cada pas (de moment, només el NAV del PFD; Form1.G1kEncoder.cs).</summary>
+            public G1kEncoder3D? Encoder;
 
             /// <summary>
             /// (Pere 2026-12-16) Joystick (RANGE / PUSH PAN): 4 cons amb el vèrtex al centre del cercle i la base al perímetre de
@@ -262,6 +264,7 @@ namespace SimConnect3
                 OuterDec = SIMCONNECT_EVENTS.NAV_OUTER_DEC, OuterInc = SIMCONNECT_EVENTS.NAV_OUTER_INC,
                 InnerDec = SIMCONNECT_EVENTS.NAV_INNER_DEC, InnerInc = SIMCONNECT_EVENTS.NAV_INNER_INC,
                 Push = SIMCONNECT_EVENTS.NAV_PUSH,
+                Encoder = new G1kEncoder3D(new Point(111, 261)),
             },
             // HDG del PFD, un sol pom (centre mesurat a la pantalla 4K: 111, 470). Les mateixes ordres que el RotAIR:
             // HEADING_BUG_INC / DEC i, prement-lo, HDG SYNC (HEADING_BUG_SET amb el rumb actual; s'hi posa a EnsureG1kTouchFilter)
@@ -332,6 +335,7 @@ namespace SimConnect3
         {
             simconnect?.TransmitClientEvent(0, k.EventOf(zone), zone == 4 ? (k.PushParam?.Invoke() ?? 1u) : k.StepParam, SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENT_FLAG.GROUPID_IS_PRIORITY);
             MarkCommandSent();
+            G1kEncoderStep(k, zone);   // el pom pintat gira 11,25°
         }
 
         /// <summary>Comença a prémer (ratolí avall o dit avall). true si és una zona d'un rotatiu.</summary>
@@ -401,6 +405,7 @@ namespace SimConnect3
             foreach (var k in _g1kKnobs.Where(o => o.Push == SIMCONNECT_EVENTS.HDG_SYNC))
                 k.PushParam = () => (uint)((((int)Math.Round(_headingIndicator)) % 360 + 360) % 360);
             System.Windows.Forms.Application.AddMessageFilter(new G1kTouchFilter(this));
+            StartG1kEncoders();
         }
 
         /// <summary>Clic / dit al panell (coordenades de l'app). true si l'ha agafat un rotatiu.</summary>
@@ -480,6 +485,8 @@ namespace SimConnect3
             var now = DateTime.UtcNow;
             foreach (var k in _g1kKnobs)
             {
+                // el pom pintat, a sota de les zones
+                if (k.Encoder != null && !IsHiddenByActiveCover(k.Bounds)) k.Encoder.Draw(g, k.Encoder.Center.X, k.Encoder.Center.Y);
                 if (calibrationMode)
                 {
                     using var fill = new SolidBrush(Color.FromArgb(120, 0, 120, 255));
