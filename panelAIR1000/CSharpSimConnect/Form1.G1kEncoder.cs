@@ -106,10 +106,11 @@ namespace SimConnect3
             /// <summary>(Pere 2026-12-16) pom petit en triangle arrodonit (CRS): angle del pom (cos, sin), per fil.</summary>
             [ThreadStatic] static bool s_tri;
             [ThreadStatic] static float s_tc, s_ts;
-            // triangle amb un vèrtex cap a la dreta, com el de la foto de Pere: costats una mica corbats (arcs de radi 120, a
-            // 22 px del centre) i, a cada punta, un petit pla de 7 px (a 32 px del centre) en lloc de punta de fletxa; mides a la
-            // base (dins el forat de 37). Més clar que l'anell i amb la vora de dalt arrodonida
-            const float TriArc = 120f, TriIn = 22f, TriCut = 32f, TriTap = 0.15f, TriRR = 4.5f, TriAlb = 1.5f;
+            // triangle amb un vèrtex cap a la dreta, com el de la foto de Pere: costats molt poc corbats (arcs de radi 240, a
+            // 23,3 px del centre) i, a cada punta, el mateix cercle que si el pom fos rodó (radi 33), en un arc de 24° (com en
+            // un rellotge, de les 11:58 a les 12:02); mides a la base (dins el forat de 37). Més clar que l'anell i amb la
+            // vora de dalt arrodonida
+            const float TriArc = 240f, TriIn = 23.34f, TriTip = 33f, TriTap = 0.15f, TriRR = 4.5f, TriAlb = 1.5f;
             static readonly float[] TriCx = new float[3], TriCy = new float[3], TriUx = new float[3], TriUy = new float[3];
             static G1kEncoder3D()
             {
@@ -122,15 +123,14 @@ namespace SimConnect3
                     TriUx[i] = MathF.Cos(t); TriUy[i] = MathF.Sin(t);
                 }
             }
-            /// <summary>Distància al triangle: dins dels tres cercles dels costats i darrere dels tres plans de les puntes.</summary>
+            /// <summary>Distància al triangle: dins dels tres cercles dels costats i dins del cercle de les puntes.</summary>
             static float TriDist(float x, float y)
             {
-                float m = -1e9f;
+                float m = MathF.Sqrt(x * x + y * y) - TriTip;
                 for (int i = 0; i < 3; i++)
                 {
                     float ex = x - TriCx[i], ey = y - TriCy[i];
                     m = MathF.Max(m, MathF.Sqrt(ex * ex + ey * ey) - TriArc);
-                    m = MathF.Max(m, x * TriUx[i] + y * TriUy[i] - TriCut);
                 }
                 return m;
             }
