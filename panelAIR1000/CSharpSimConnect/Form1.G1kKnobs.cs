@@ -85,7 +85,7 @@ namespace SimConnect3
                 if (Single && Vertical)
                 {
                     // (+ a dalt, − a baix, de l'amplada del pom; l'alçada, la del rectangle del simple)
-                    float gv = HalfGap, av = Size * 0.75f, hv = Top * WidthFactor;
+                    float gv = HalfGap, av = Size * 0.75f, hv = Top * WidthFactor * 1.25f;   // (Pere 2026-12-16: un 25 % més alts)
                     return new RectangleF(Center.X - av / 2, i == 1 ? Center.Y - gv - hv : Center.Y + gv, av, hv);
                 }
                 float g = HalfGap, a = i < 2 ? Top : Bottom, w = a * WidthFactor;
@@ -144,15 +144,7 @@ namespace SimConnect3
                 if (Joystick) { ConePath(path, zone, inset); return path; }
                 var q = RectangleF.Inflate(Square(zone), -inset, -inset);
                 float rr = Radius + inset;
-                if (Single && Vertical)
-                {
-                    // el rectangle del simple amb x i y intercanviades i, després, girat de nou
-                    var qt = new RectangleF(q.Top, q.Left, q.Height, q.Width);
-                    SinglePath(path, qt, zone == 1, rr, Center.Y, Center.X);
-                    using var sw = new Matrix(0, 1, 1, 0, 0, 0);
-                    path.Transform(sw);
-                    return path;
-                }
+                if (Single && Vertical) { VerticalPath(path, q, zone == 1, rr); return path; }
                 if (Single) { SinglePath(path, q, zone % 2 == 0, rr, Center.X, Center.Y); return path; }
                 bool left = zone % 2 == 0, top = zone < 2;
                 float ix = left ? q.Right : q.Left, iy = top ? q.Bottom : q.Top;    // vores de dins
@@ -221,6 +213,36 @@ namespace SimConnect3
                 Corner(path, Toward(OB, PB, rc), OB, Toward(OB, OT, rc));
                 path.AddLine(Toward(OB, OT, rc), Toward(OT, OB, rc));
                 Corner(path, Toward(OT, OB, rc), OT, s);
+                path.CloseFigure();
+            }
+
+            /// <summary>
+            /// (TBM, + a dalt i − a baix) El cercle mana: la vora de dins del rectangle es talla amb l'arc del cercle (el
+            /// rectangle no hi entra); les quatre cantonades, una mica arrodonides.
+            /// </summary>
+            void VerticalPath(GraphicsPath path, RectangleF q, bool top, float rr)
+            {
+                float cx = Center.X, cy = Center.Y, iy = top ? q.Bottom : q.Top, oy = top ? q.Top : q.Bottom;
+                float rc = Math.Min(5f, Math.Min(q.Width, q.Height) / 16f);
+                var OL = new PointF(q.Left, oy); var OR = new PointF(q.Right, oy); var IR = new PointF(q.Right, iy); var IL = new PointF(q.Left, iy);
+                float by = iy - cy;
+                if (Math.Abs(by) >= rr) { RoundedPolygon(path, new[] { OL, OR, IR, IL }, rc); return; }
+                float dx = Math.Min((float)Math.Sqrt(rr * rr - by * by), q.Width / 2f - 2 * rc - 1);
+                var PR = new PointF(cx + dx, iy); var PL = new PointF(cx - dx, iy);
+                double a1 = Math.Atan2(by, dx) * 180 / Math.PI, a2 = Math.Atan2(by, -dx) * 180 / Math.PI, sweep = a2 - a1;
+                while (sweep > 180) sweep -= 360;
+                while (sweep < -180) sweep += 360;
+                var s = Toward(OL, OR, rc);
+                path.AddLine(s, Toward(OR, OL, rc));
+                Corner(path, Toward(OR, OL, rc), OR, Toward(OR, IR, rc));
+                path.AddLine(Toward(OR, IR, rc), Toward(IR, OR, rc));
+                Corner(path, Toward(IR, OR, rc), IR, Toward(IR, PR, rc));
+                path.AddLine(Toward(IR, PR, rc), PR);
+                path.AddArc(cx - rr, cy - rr, 2 * rr, 2 * rr, (float)a1, (float)sweep);
+                path.AddLine(PL, Toward(IL, PL, rc));
+                Corner(path, Toward(IL, PL, rc), IL, Toward(IL, OL, rc));
+                path.AddLine(Toward(IL, OL, rc), Toward(OL, IL, rc));
+                Corner(path, Toward(OL, IL, rc), OL, s);
                 path.CloseFigure();
             }
 
