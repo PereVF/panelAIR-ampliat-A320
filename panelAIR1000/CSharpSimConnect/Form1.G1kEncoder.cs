@@ -80,11 +80,11 @@ namespace SimConnect3
             long _pressMinUntil;
             const float PressShrink = 0.05f;
             float PressTarget => _pressHeld || Environment.TickCount64 < _pressMinUntil ? 1f : 0f;
-            public void Press() { _pressHeld = true; _pressMinUntil = Environment.TickCount64 + 150; }
+            public void Press() { if (_single) return; _pressHeld = true; _pressMinUntil = Environment.TickCount64 + 150; }   // (HDG: sense animació)
             public void Release() { _pressHeld = false; }
             /// <summary>Centre del pom al fons del G1000 (no es mou amb les zones de F12: és part del panell).</summary>
             public readonly Point Center;
-            public G1kEncoder3D(Point center, bool triangle = false) { Center = center; _tri = triangle; }
+            public G1kEncoder3D(Point center, bool triangle = false, bool single = false) { Center = center; _tri = triangle; _single = single; }
 
             public void EnsureBuilt(Action? done = null)
             {
@@ -105,6 +105,23 @@ namespace SimConnect3
             [ThreadStatic] static int s_last;
             /// <summary>(Pere 2026-12-16) pom petit en triangle arrodonit (CRS): angle del pom (cos, sin), per fil.</summary>
             [ThreadStatic] static bool s_tri;
+            /// <summary>(Pere 2026-12-16) rotatiu d'un sol pom (HDG), per fil.</summary>
+            [ThreadStatic] static bool s_single;
+            // HDG: un sol pom del diàmetre de l'anell gran del dual, cara de dalt plana amb la vora arrodonida i tres osques
+            // (com al fons de l'app: a baix, a dalt a l'esquerra i a dalt a la dreta), que giren amb el pom
+            const float SgH = 22f, SgRR = 5f, SgNotchR = 26f, SgNotchD = 64.5f;   // (osques amples i poc fondes: 43 px d'ample, 16 de fons)
+            static readonly float[] SgNx = { 0f, MathF.Cos(MathF.PI * 7 / 6) * SgNotchD, MathF.Cos(MathF.PI * 11 / 6) * SgNotchD };
+            static readonly float[] SgNy = { SgNotchD, MathF.Sin(MathF.PI * 7 / 6) * SgNotchD, MathF.Sin(MathF.PI * 11 / 6) * SgNotchD };
+            static float SingleSdf(float x, float y, float z)
+            {
+                float r = MathF.Sqrt(x * x + y * y);
+                float lx = x * s_tc + y * s_ts, ly = -x * s_ts + y * s_tc;     // (al marc del pom)
+                float d = r - OR;
+                for (int i = 0; i < 3; i++) { float ex = lx - SgNx[i], ey = ly - SgNy[i]; d = MathF.Max(d, SgNotchR - MathF.Sqrt(ex * ex + ey * ey)); }
+                float dx = d + SgRR, dz = z - (SgH - SgRR);
+                float f = MathF.Sqrt(MathF.Max(dx, 0) * MathF.Max(dx, 0) + MathF.Max(dz, 0) * MathF.Max(dz, 0)) + MathF.Min(MathF.Max(dx, dz), 0) - SgRR;
+                return MathF.Max(f, -z - 1);
+            }
             [ThreadStatic] static float s_tc, s_ts;
             // (Pere 2026-12-16) pom petit del CRS: el pom petit del NAV tal qual (mateix cilindre amb la paret en con, estriat i
             // vora de dalt; la cara plana de dalt fa el mateix diàmetre), retallat amb tres llimades verticals. A la cara de
@@ -141,6 +158,7 @@ namespace SimConnect3
             }
             static float SdfK(float x, float y, float z)
             {
+                if (s_single) { s_last = 3; return SingleSdf(x, y, z); }
                 float r = MathF.Sqrt(x * x + y * y);
                 float f1 = MathF.Max(r - OR, -z - 1);
                 f1 = MathF.Max(f1, (z - HO + CS * (r - GR)) * CN);                 // cara de dalt cònica
@@ -218,9 +236,9 @@ namespace SimConnect3
                                 float ao = 1;
                                 for (int q = 1; q <= 3; q++) { float dd = q * 1.1f; ao -= MathF.Max(0, dd - Sdf(px + nx * dd, py + ny * dd, pz + nz * dd)) / dd * (0.5f / q); }
                                 float r = MathF.Sqrt(px * px + py * py);
-                                if (t == 3 && MathF.Abs(nz) < 0.7f && r > GR + 0.5f && pz >= 0.8f && pz <= HO - 0.3f) t = 13;
+                                if (!s_single && t == 3 && MathF.Abs(nz) < 0.7f && r > GR + 0.5f && pz >= 0.8f && pz <= HO - 0.3f) t = 13;
                                 if (t == 4 && MathF.Abs(nz) < 0.7f && pz >= HO + 0.2f && pz <= ZT - RR - 0.4f) t = 14;
-                                if (t == 3 && r < GR - 0.05f && pz < HO - 0.5f) t = 5;   // (fons del forat del pom petit: negre)
+                                if (!s_single && t == 3 && r < GR - 0.05f && pz < HO - 0.5f) t = 5;   // (fons del forat del pom petit: negre)
                                 if (s_tri && t == 14 && OnTriFlat(px, py, pz)) t = 4;      // (CRS: les llimades no són estriades)
                                 typ[s] = (byte)t; nxA[s] = nx; nyA[s] = ny; nzA[s] = nz; shA[s] = res * res * (3 - 2 * res);
                                 aoA[s] = MathF.Max(0.25f, ao); thA[s] = MathF.Atan2(py, px); zzA[s] = pz; rrA[s] = r;
@@ -232,14 +250,14 @@ namespace SimConnect3
             /// <summary>Radi (de la 4K, des del centre del pom) fins on arriba el triangle i la seva ombra.</summary>
             const float DynR = 50f;
             static int[]? s_dynIdx;
-            readonly bool _tri;
+            readonly bool _tri, _single;
             Geo? _own;
             float _geoAng = float.NaN; bool _geoFast;
             Geo G => _own ?? s_geo!;
 
             void UpdateTriangle(bool fast)
             {
-                if (!_tri) return;
+                if (!_tri && !_single) return;
                 if (s_dynIdx == null)
                 {
                     var l = new System.Collections.Generic.List<int>();
@@ -251,17 +269,27 @@ namespace SimConnect3
                     }
                     s_dynIdx = l.ToArray();
                 }
-                if (_geoAng == ShownI && (_geoFast == false || fast)) return;
+                float ang = _single ? ShownO : ShownI;   // (HDG: el pom gira amb els passos de fora)
+                if (_geoAng == ang && (_geoFast == false || fast)) return;
                 _own ??= s_geo!.Clone();
-                s_tri = true; s_tc = MathF.Cos(ShownI); s_ts = MathF.Sin(ShownI);
-                const int mid = SS * SS / 2;
-                foreach (int s in s_dynIdx)
+                s_tri = _tri; s_single = _single; s_tc = MathF.Cos(ang); s_ts = MathF.Sin(ang);
+                const int mid = SS * SS / 2, n = Side * Side * SS * SS;
+                if (_single)
                 {
-                    if (fast && s % (SS * SS) != mid) { _own.Typ[s] = 255; continue; }   // (mentre gira: una mostra per píxel)
-                    Trace(_own, s);
+                    for (int s = 0; s < n; s++)   // (HDG: tot el pom i la seva ombra)
+                    {
+                        if (fast && s % (SS * SS) != mid) { _own.Typ[s] = 255; continue; }
+                        Trace(_own, s);
+                    }
                 }
-                s_tri = false;
-                _geoAng = ShownI; _geoFast = fast;
+                else
+                    foreach (int s in s_dynIdx)
+                    {
+                        if (fast && s % (SS * SS) != mid) { _own.Typ[s] = 255; continue; }   // (mentre gira: una mostra per píxel)
+                        Trace(_own, s);
+                    }
+                s_tri = false; s_single = false;
+                _geoAng = ang; _geoFast = fast;
             }
 
             // ── imperfeccions (soroll de valor enganxat al pom) ──
@@ -298,7 +326,7 @@ namespace SimConnect3
             {
                 if (!_ready) return null;
                 bool fast = Animating;
-                if (_bmp != null && _bmpO == ShownO && _bmpI == ShownI && !(_tri && _geoFast && !fast)) return _bmp;
+                if (_bmp != null && _bmpO == ShownO && _bmpI == ShownI && !((_tri || _single) && _geoFast && !fast)) return _bmp;
                 UpdateTriangle(fast);
                 var gg = G;
                 var _typ = gg.Typ; var _nx = gg.Nx; var _ny = gg.Ny; var _nz = gg.Nz; var _sh = gg.Sh; var _ao = gg.Ao; var _th = gg.Th; var _zz = gg.Zz; var _rr = gg.Rr;

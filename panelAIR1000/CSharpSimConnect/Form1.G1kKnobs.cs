@@ -277,6 +277,7 @@ namespace SimConnect3
                 Name = "PFD_HDG", Center = new Point(111, 470), Size = 160, Single = true, StepParam = 0, RepeatRate = 15,
                 OuterDec = SIMCONNECT_EVENTS.HDG_BUG_DEC, OuterInc = SIMCONNECT_EVENTS.HDG_BUG_INC,
                 Push = SIMCONNECT_EVENTS.HDG_SYNC,
+                Encoder = new G1kEncoder3D(new Point(111, 470), single: true),   // (pom pintat d'un sol pom, amb tres osques)
             },
             // Joystick (RANGE / PUSH PAN) del PFD (centre mesurat a la pantalla 4K: 1675, 670): 4 cons per moure el mapa i,
             // prement-lo, PUSH PAN. Les ordres SFS del SFSmonitor (SFS.G1000_PFD_PAN_*), amb valor 0 com les del MFD.
