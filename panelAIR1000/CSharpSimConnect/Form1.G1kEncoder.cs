@@ -106,43 +106,38 @@ namespace SimConnect3
             /// <summary>(Pere 2026-12-16) pom petit en triangle arrodonit (CRS): angle del pom (cos, sin), per fil.</summary>
             [ThreadStatic] static bool s_tri;
             [ThreadStatic] static float s_tc, s_ts;
-            // (Pere 2026-12-16) pom petit del CRS: el mateix cilindre rodó del pom petit normal (sense con: paret recta i sense
-            // xamfrà a dalt) amb tres llimades. Les tres puntes (36°, com en un rellotge de les 11:57 a les 12:03) són part del
-            // cilindre; els costats llargs, una mica corbats (arcs de radi 150, a 28,9 px del centre). Més clar que l'anell. El
-            // forat del voltant és fondo (no es veu cap base rodona a sota).
-            const float TriArc = 150f, TriIn = 28.87f, TriTap = 0f, TriRR = 0.8f, TriAlb = 1f, TriHoleDepth = 14f;
-            /// <summary>(Pere 2026-12-16) del mateix to que els poms petits del NAV, ALT, etc. i, a les puntes, el mateix
-            /// diàmetre exterior que ells (1: el cilindre del pom petit normal).</summary>
-            const float TriScale = 1f;
-            static readonly float[] TriCx = new float[3], TriCy = new float[3], TriUx = new float[3], TriUy = new float[3];
+            // (Pere 2026-12-16) pom petit del CRS: el pom petit del NAV tal qual (mateix cilindre amb la paret en con, estriat i
+            // vora de dalt; la cara plana de dalt fa el mateix diàmetre), retallat amb tres llimades verticals. A la cara de
+            // dalt, les tres puntes que queden del cilindre fan 36° (com en un rellotge, de les 11:57 a les 12:03); les
+            // llimades són una mica corbades (arcs de radi 150, a 24,2 px del centre). El forat del voltant és fondo.
+            const float TriArc = 150f, TriIn = 24.21f, TriAlb = 1f, TriHoleDepth = 14f;
+            static readonly float[] TriCx = new float[3], TriCy = new float[3];
             static G1kEncoder3D()
             {
                 float D = TriArc - TriIn;
                 for (int i = 0; i < 3; i++)
                 {
-                    float a = MathF.PI / 3 + i * 2 * MathF.PI / 3;   // (normal de cada costat)
+                    float a = MathF.PI / 3 + i * 2 * MathF.PI / 3;   // (normal de cada llimada; les puntes a 0°, 120° i 240°)
                     TriCx[i] = -MathF.Cos(a) * D; TriCy[i] = -MathF.Sin(a) * D;
-                    float t = i * 2 * MathF.PI / 3;                  // (direcció de cada punta: 0°, 120°, 240°)
-                    TriUx[i] = MathF.Cos(t); TriUy[i] = MathF.Sin(t);
                 }
             }
-            /// <summary>Distància al triangle: dins dels tres cercles dels costats i dins del cercle de les puntes.</summary>
-            static float TriDist(float x, float y)
+            /// <summary>Distància (2D) a les tres llimades (negativa a dins), al marc del pom.</summary>
+            static float TriSides(float x, float y)
             {
-                float m = MathF.Sqrt(x * x + y * y) - IR;   // (el cilindre del pom petit)
+                float lx = x * s_tc + y * s_ts, ly = -x * s_ts + y * s_tc;     // (al marc del pom)
+                float m = -1e9f;
                 for (int i = 0; i < 3; i++)
                 {
-                    float ex = x - TriCx[i], ey = y - TriCy[i];
+                    float ex = lx - TriCx[i], ey = ly - TriCy[i];
                     m = MathF.Max(m, MathF.Sqrt(ex * ex + ey * ey) - TriArc);
                 }
                 return m;
             }
-            /// <summary>Distància (2D) al contorn del pom petit a la base (negativa a dins).</summary>
-            static float InnerDist(float x, float y, float r)
+            /// <summary>(CRS) el punt és a una llimada (no a la part que queda del cilindre).</summary>
+            static bool OnTriFlat(float x, float y, float z)
             {
-                if (!s_tri) return r - IR;
-                float lx = x * s_tc + y * s_ts, ly = -x * s_ts + y * s_tc;     // (al marc del pom)
-                return TriDist(lx / TriScale, ly / TriScale) * TriScale;
+                float r = MathF.Sqrt(x * x + y * y), zz = z < HO ? HO : z;
+                return TriSides(x, y) >= r - IR + ITap * (zz - HO) - 0.15f;
             }
             static float SdfK(float x, float y, float z)
             {
@@ -153,9 +148,10 @@ namespace SimConnect3
                 float hd = s_tri ? TriHoleDepth : 4f;
                 float g = MathF.Max(r - GR, HO - hd - z); f1 = MathF.Max(f1, -g);    // tall recte per dins (escletxa)
                 float zz = z < HO ? HO : z;
-                float rr = s_tri ? TriRR : RR;
-                float dx = (InnerDist(x, y, r) + (s_tri ? TriTap : ITap) * (zz - HO) + rr) * KI, dz = z - (ZT - rr);
-                float f2 = MathF.Sqrt(MathF.Max(dx, 0) * MathF.Max(dx, 0) + MathF.Max(dz, 0) * MathF.Max(dz, 0)) + MathF.Min(MathF.Max(dx, dz), 0) - rr;
+                float dIn = r - IR + ITap * (zz - HO);                              // pom petit (cilindre en con)
+                if (s_tri) dIn = MathF.Max(dIn, TriSides(x, y));                    // (CRS) amb les tres llimades
+                float dx = (dIn + RR) * KI, dz = z - (ZT - RR);
+                float f2 = MathF.Sqrt(MathF.Max(dx, 0) * MathF.Max(dx, 0) + MathF.Max(dz, 0) * MathF.Max(dz, 0)) + MathF.Min(MathF.Max(dx, dz), 0) - RR;
                 f2 = MathF.Max(f2, HO - hd - 0.5f - z);
                 s_last = f2 < f1 ? 4 : 3;
                 return f2 < f1 ? f2 : f1;
@@ -225,7 +221,7 @@ namespace SimConnect3
                                 if (t == 3 && MathF.Abs(nz) < 0.7f && r > GR + 0.5f && pz >= 0.8f && pz <= HO - 0.3f) t = 13;
                                 if (t == 4 && MathF.Abs(nz) < 0.7f && pz >= HO + 0.2f && pz <= ZT - RR - 0.4f) t = 14;
                                 if (t == 3 && r < GR - 0.05f && pz < HO - 0.5f) t = 5;   // (fons del forat del pom petit: negre)
-                                if (s_tri && t == 14) t = 4;                               // (el triangle del CRS no és estriat)
+                                if (s_tri && t == 14 && OnTriFlat(px, py, pz)) t = 4;      // (CRS: les llimades no són estriades)
                                 typ[s] = (byte)t; nxA[s] = nx; nyA[s] = ny; nzA[s] = nz; shA[s] = res * res * (3 - 2 * res);
                                 aoA[s] = MathF.Max(0.25f, ao); thA[s] = MathF.Atan2(py, px); zzA[s] = pz; rrA[s] = r;
                             }
