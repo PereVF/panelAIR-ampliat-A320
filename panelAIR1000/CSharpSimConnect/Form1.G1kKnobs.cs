@@ -440,7 +440,7 @@ namespace SimConnect3
                 StepParam = 0, RepeatRate = 15,
                 OuterDec = SIMCONNECT_EVENTS.G3K_CRS1_DEC, OuterInc = SIMCONNECT_EVENTS.G3K_CRS1_INC, CrsFollowsNav = true,
                 Push = SIMCONNECT_EVENTS.G3K_CRS1_DIR, PushParam = () => 0,
-                TbmEnc = new TbmEncoder(new Point(2641, 231)),
+                TbmEnc = new TbmEncoder(new Point(2641, 231), TbmStyle.ApGear),
             },
             // HDG (bisell 2384, 231): HEADING_BUG_INC / DEC; prement-lo, HDG SYNC (el rumb actual; s'hi posa a EnsureG1kTouchFilter)
             new G1kDualKnob
@@ -449,7 +449,7 @@ namespace SimConnect3
                 StepParam = 0, RepeatRate = 15,
                 OuterDec = SIMCONNECT_EVENTS.HDG_BUG_DEC, OuterInc = SIMCONNECT_EVENTS.HDG_BUG_INC,
                 Push = SIMCONNECT_EVENTS.G3K_HDG_SYNC,
-                TbmEnc = new TbmEncoder(new Point(2384, 231), hdg: true),
+                TbmEnc = new TbmEncoder(new Point(2384, 231), TbmStyle.ApHdg),
             },
             // ALT SEL (bisell 3211, 231): AP_ALT_VAR_INC / DEC; no té polsador al TBM: el cercle només fa l'animació
             new G1kDualKnob
@@ -457,7 +457,7 @@ namespace SimConnect3
                 Name = "TBM_ALT", Center = new Point(3211, 231), Size = 160, Single = true, Vertical = true, Tbm = true,
                 StepParam = 0, RepeatRate = 15, PushVisualOnly = true,
                 OuterDec = SIMCONNECT_EVENTS.G3K_ALT_DEC, OuterInc = SIMCONNECT_EVENTS.G3K_ALT_INC,
-                TbmEnc = new TbmEncoder(new Point(3211, 231)),
+                TbmEnc = new TbmEncoder(new Point(3211, 231), TbmStyle.ApGear),
             },
             // CRS2 (bisell 3707, 231): al TBM fa el mateix que el CRS1 (Pere 2026-12-16: un és del pilot i l'altre del copilot)
             new G1kDualKnob
@@ -466,7 +466,39 @@ namespace SimConnect3
                 StepParam = 0, RepeatRate = 15,
                 OuterDec = SIMCONNECT_EVENTS.G3K_CRS1_DEC, OuterInc = SIMCONNECT_EVENTS.G3K_CRS1_INC, CrsFollowsNav = true,
                 Push = SIMCONNECT_EVENTS.G3K_CRS2_DIR, PushParam = () => 0,
-                TbmEnc = new TbmEncoder(new Point(3707, 231)),
+                TbmEnc = new TbmEncoder(new Point(3707, 231), TbmStyle.ApGear),
+            },
+            // (Pere 2026-12-16) TBM, TSC1 i TSC2: a dalt el doble del G1000, a baix el pom dentat de l'AP (més petits i blavosos).
+            // Zones als costats, com el NAV i el HDG del G1000. Ordres SFS amb valor 0 (TSC2: noms deduïts dels del TSC1).
+            new G1kDualKnob
+            {
+                Name = "TSC1_TOP", Center = new Point(2676, 1728), Size = 120, Tbm = true, StepParam = 0,
+                OuterDec = SIMCONNECT_EVENTS.G3K_TSC1_TOP_LG_DEC, OuterInc = SIMCONNECT_EVENTS.G3K_TSC1_TOP_LG_INC,
+                InnerDec = SIMCONNECT_EVENTS.G3K_TSC1_TOP_SM_DEC, InnerInc = SIMCONNECT_EVENTS.G3K_TSC1_TOP_SM_INC,
+                Push = SIMCONNECT_EVENTS.G3K_TSC1_TKP, PushParam = () => 0,
+                TbmEnc = new TbmEncoder(new Point(2676, 1728), TbmStyle.TscDual),
+            },
+            new G1kDualKnob
+            {
+                Name = "TSC1_BOT", Center = new Point(2676, 2043), Size = 120, Single = true, Tbm = true, StepParam = 0,
+                OuterDec = SIMCONNECT_EVENTS.G3K_TSC1_BOT_SM_DEC, OuterInc = SIMCONNECT_EVENTS.G3K_TSC1_BOT_SM_INC,
+                Push = SIMCONNECT_EVENTS.G3K_TSC1_BKP, PushParam = () => 0,
+                TbmEnc = new TbmEncoder(new Point(2676, 2043), TbmStyle.TscGear),
+            },
+            new G1kDualKnob
+            {
+                Name = "TSC2_TOP", Center = new Point(3632, 1729), Size = 120, Tbm = true, StepParam = 0,
+                OuterDec = SIMCONNECT_EVENTS.G3K_TSC2_TOP_LG_DEC, OuterInc = SIMCONNECT_EVENTS.G3K_TSC2_TOP_LG_INC,
+                InnerDec = SIMCONNECT_EVENTS.G3K_TSC2_TOP_SM_DEC, InnerInc = SIMCONNECT_EVENTS.G3K_TSC2_TOP_SM_INC,
+                Push = SIMCONNECT_EVENTS.G3K_TSC2_TKP, PushParam = () => 0,
+                TbmEnc = new TbmEncoder(new Point(3632, 1729), TbmStyle.TscDual),
+            },
+            new G1kDualKnob
+            {
+                Name = "TSC2_BOT", Center = new Point(3632, 2044), Size = 120, Single = true, Tbm = true, StepParam = 0,
+                OuterDec = SIMCONNECT_EVENTS.G3K_TSC2_BOT_SM_DEC, OuterInc = SIMCONNECT_EVENTS.G3K_TSC2_BOT_SM_INC,
+                Push = SIMCONNECT_EVENTS.G3K_TSC2_BKP, PushParam = () => 0,
+                TbmEnc = new TbmEncoder(new Point(3632, 2044), TbmStyle.TscGear),
             },
             // Panell d'àudio: PILOT / PASS (VOL / SQ), de la mateixa mida que els dobles del PFD. MSFS no té cap ordre per a
             // aquest pom: gira i s'enfonsa, però no envia res.

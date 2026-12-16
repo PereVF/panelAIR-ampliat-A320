@@ -1411,6 +1411,20 @@ namespace SimConnect3
             G3K_CRS2_DIR,
             G3K_TSC1_TKP,
             G3K_TSC1_BKP,
+            G3K_TSC1_TOP_LG_INC,
+            G3K_TSC1_TOP_LG_DEC,
+            G3K_TSC1_TOP_SM_INC,
+            G3K_TSC1_TOP_SM_DEC,
+            G3K_TSC1_BOT_SM_INC,
+            G3K_TSC1_BOT_SM_DEC,
+            G3K_TSC2_TOP_LG_INC,
+            G3K_TSC2_TOP_LG_DEC,
+            G3K_TSC2_TOP_SM_INC,
+            G3K_TSC2_TOP_SM_DEC,
+            G3K_TSC2_BOT_SM_INC,
+            G3K_TSC2_BOT_SM_DEC,
+            G3K_TSC2_TKP,
+            G3K_TSC2_BKP,
             G3K_MASTER_WARN,
             G3K_MASTER_CAUT,
             G3K_AP_KAP140_UP,
@@ -7584,6 +7598,35 @@ namespace SimConnect3
                 simconnect.AddClientEventToNotificationGroup(SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENTS.G3K_TSC1_TKP, false);
                 simconnect.MapClientEventToSimEvent(SIMCONNECT_EVENTS.G3K_TSC1_BKP, "SFS.G3000_TSC1_BottomKnob_Push");
                 simconnect.AddClientEventToNotificationGroup(SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENTS.G3K_TSC1_BKP, false);
+                // (Pere 2026-12-16) rodes dels TSC (TSC1: del SFSmonitor; TSC2: deduïdes amb el mateix nom)
+                simconnect.MapClientEventToSimEvent(SIMCONNECT_EVENTS.G3K_TSC1_TOP_LG_INC, "SFS.G3000_TSC1_TopKnob_Large_INC");
+                simconnect.AddClientEventToNotificationGroup(SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENTS.G3K_TSC1_TOP_LG_INC, false);
+                simconnect.MapClientEventToSimEvent(SIMCONNECT_EVENTS.G3K_TSC1_TOP_LG_DEC, "SFS.G3000_TSC1_TopKnob_Large_DEC");
+                simconnect.AddClientEventToNotificationGroup(SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENTS.G3K_TSC1_TOP_LG_DEC, false);
+                simconnect.MapClientEventToSimEvent(SIMCONNECT_EVENTS.G3K_TSC1_TOP_SM_INC, "SFS.G3000_TSC1_TopKnob_Small_INC");
+                simconnect.AddClientEventToNotificationGroup(SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENTS.G3K_TSC1_TOP_SM_INC, false);
+                simconnect.MapClientEventToSimEvent(SIMCONNECT_EVENTS.G3K_TSC1_TOP_SM_DEC, "SFS.G3000_TSC1_TopKnob_Small_DEC");
+                simconnect.AddClientEventToNotificationGroup(SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENTS.G3K_TSC1_TOP_SM_DEC, false);
+                simconnect.MapClientEventToSimEvent(SIMCONNECT_EVENTS.G3K_TSC1_BOT_SM_INC, "SFS.G3000_TSC1_BottomKnob_Small_INC");
+                simconnect.AddClientEventToNotificationGroup(SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENTS.G3K_TSC1_BOT_SM_INC, false);
+                simconnect.MapClientEventToSimEvent(SIMCONNECT_EVENTS.G3K_TSC1_BOT_SM_DEC, "SFS.G3000_TSC1_BottomKnob_Small_DEC");
+                simconnect.AddClientEventToNotificationGroup(SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENTS.G3K_TSC1_BOT_SM_DEC, false);
+                simconnect.MapClientEventToSimEvent(SIMCONNECT_EVENTS.G3K_TSC2_TOP_LG_INC, "SFS.G3000_TSC2_TopKnob_Large_INC");
+                simconnect.AddClientEventToNotificationGroup(SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENTS.G3K_TSC2_TOP_LG_INC, false);
+                simconnect.MapClientEventToSimEvent(SIMCONNECT_EVENTS.G3K_TSC2_TOP_LG_DEC, "SFS.G3000_TSC2_TopKnob_Large_DEC");
+                simconnect.AddClientEventToNotificationGroup(SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENTS.G3K_TSC2_TOP_LG_DEC, false);
+                simconnect.MapClientEventToSimEvent(SIMCONNECT_EVENTS.G3K_TSC2_TOP_SM_INC, "SFS.G3000_TSC2_TopKnob_Small_INC");
+                simconnect.AddClientEventToNotificationGroup(SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENTS.G3K_TSC2_TOP_SM_INC, false);
+                simconnect.MapClientEventToSimEvent(SIMCONNECT_EVENTS.G3K_TSC2_TOP_SM_DEC, "SFS.G3000_TSC2_TopKnob_Small_DEC");
+                simconnect.AddClientEventToNotificationGroup(SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENTS.G3K_TSC2_TOP_SM_DEC, false);
+                simconnect.MapClientEventToSimEvent(SIMCONNECT_EVENTS.G3K_TSC2_BOT_SM_INC, "SFS.G3000_TSC2_BottomKnob_Small_INC");
+                simconnect.AddClientEventToNotificationGroup(SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENTS.G3K_TSC2_BOT_SM_INC, false);
+                simconnect.MapClientEventToSimEvent(SIMCONNECT_EVENTS.G3K_TSC2_BOT_SM_DEC, "SFS.G3000_TSC2_BottomKnob_Small_DEC");
+                simconnect.AddClientEventToNotificationGroup(SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENTS.G3K_TSC2_BOT_SM_DEC, false);
+                simconnect.MapClientEventToSimEvent(SIMCONNECT_EVENTS.G3K_TSC2_TKP, "SFS.G3000_TSC2_TopKnob_Push");
+                simconnect.AddClientEventToNotificationGroup(SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENTS.G3K_TSC2_TKP, false);
+                simconnect.MapClientEventToSimEvent(SIMCONNECT_EVENTS.G3K_TSC2_BKP, "SFS.G3000_TSC2_BottomKnob_Push");
+                simconnect.AddClientEventToNotificationGroup(SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENTS.G3K_TSC2_BKP, false);
                 simconnect.MapClientEventToSimEvent(SIMCONNECT_EVENTS.G3K_MASTER_WARN, "MASTER_WARNING_ACKNOWLEDGE");
                 simconnect.AddClientEventToNotificationGroup(SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENTS.G3K_MASTER_WARN, false);
                 simconnect.MapClientEventToSimEvent(SIMCONNECT_EVENTS.G3K_MASTER_CAUT, "MASTER_CAUTION_ACKNOWLEDGE");

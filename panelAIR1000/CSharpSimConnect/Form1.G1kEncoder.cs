@@ -478,7 +478,7 @@ namespace SimConnect3
             if ((k.Encoder == null && k.TbmEnc == null) || zone > 3) return;
             const float step = MathF.PI * 2 / 32;
             float dir = zone % 2 == 0 ? -1 : 1;
-            if (k.TbmEnc != null) { k.TbmEnc.TargetO += dir * step; StartG1kEncTimer(); return; }
+            if (k.TbmEnc != null) { if (zone < 2) k.TbmEnc.TargetO += dir * step; else k.TbmEnc.TargetI += dir * step; StartG1kEncTimer(); return; }
             if (zone < 2) k.Encoder.TargetO += dir * step; else k.Encoder.TargetI += dir * step;
             StartG1kEncTimer();
         }
