@@ -163,13 +163,15 @@ namespace SimConnect3
                 float a = Hsh(xi, yi, k), b = Hsh(xi + 1, yi, k), c = Hsh(xi, yi + 1, k), d = Hsh(xi + 1, yi + 1, k);
                 return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
             }
+            /// <summary>(Pere 2026-12-16) imperfeccions exagerades per veure que gira (1 = les molt suaus de la proposta).</summary>
+            const float ImpK = 3.5f;
             static float Imp(bool inner, float r, float a)
             {
                 int k = inner ? 7 : 3;
                 float x = r * MathF.Cos(a), y = r * MathF.Sin(a);
-                float m = 1 + 0.07f * (Vn(x / 9f, y / 9f, k) - 0.5f) + 0.05f * (Vn(x / 2.2f, y / 2.2f, k + 1) - 0.5f);
-                float dust = Hsh((int)MathF.Floor(x / 1.6f), (int)MathF.Floor(y / 1.6f), k + 2) > 0.985f ? 0.10f : 0f;
-                float sc = MathF.Abs(MathF.Sin(a * 3 + r * 0.21f + k)) < 0.012f && r % 9 < 4 ? 0.06f : 0f;
+                float m = 1 + ImpK * (0.07f * (Vn(x / 9f, y / 9f, k) - 0.5f) + 0.05f * (Vn(x / 2.2f, y / 2.2f, k + 1) - 0.5f));
+                float dust = Hsh((int)MathF.Floor(x / 1.6f), (int)MathF.Floor(y / 1.6f), k + 2) > 0.985f ? 0.10f * ImpK * 1.2f : 0f;
+                float sc = MathF.Abs(MathF.Sin(a * 3 + r * 0.21f + k)) < 0.012f && r % 9 < 4 ? 0.06f * ImpK * 1.2f : 0f;
                 return m + dust + sc;
             }
 
