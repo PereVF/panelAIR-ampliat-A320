@@ -454,6 +454,14 @@ namespace SimConnect3
         {
             foreach (var k in _g1kKnobs)
             {
+                if (k.TbmEnc is TbmEncoder te)
+                {
+                    te.EnsureBuilt(() =>
+                    {
+                        try { if (!IsDisposed && pbMain.IsHandleCreated) pbMain.BeginInvoke(new Action(() => pbMain.Invalidate(ToRealInvalidateRect(new Rectangle(te.Center.X - 62, te.Center.Y - 62, 124, 124))))); }
+                        catch { }
+                    });
+                }
                 if (k.Encoder == null) continue;
                 var enc = k.Encoder;
                 enc.EnsureBuilt(() =>
@@ -467,9 +475,10 @@ namespace SimConnect3
         /// <summary>Un pas del rotatiu (zona 0 / 1 exterior, 2 / 3 interior): el pom pintat gira 11,25° (32 clics per volta).</summary>
         private void G1kEncoderStep(G1kDualKnob k, int zone)
         {
-            if (k.Encoder == null || zone > 3) return;
+            if ((k.Encoder == null && k.TbmEnc == null) || zone > 3) return;
             const float step = MathF.PI * 2 / 32;
             float dir = zone % 2 == 0 ? -1 : 1;
+            if (k.TbmEnc != null) { k.TbmEnc.TargetO += dir * step; StartG1kEncTimer(); return; }
             if (zone < 2) k.Encoder.TargetO += dir * step; else k.Encoder.TargetI += dir * step;
             StartG1kEncTimer();
         }
@@ -477,6 +486,7 @@ namespace SimConnect3
         /// <summary>Polsador (zona 4) premut o deixat: el pom petit s'enfonsa (Form1.G1kEncoder.cs).</summary>
         private void G1kEncoderPush(G1kDualKnob k, bool down)
         {
+            if (k.TbmEnc != null) { if (down) k.TbmEnc.Press(); else k.TbmEnc.Release(); StartG1kEncTimer(); return; }
             if (k.Encoder == null) return;
             if (down) k.Encoder.Press(); else k.Encoder.Release();
             StartG1kEncTimer();
@@ -492,6 +502,12 @@ namespace SimConnect3
                     bool any = false;
                     foreach (var o in _g1kKnobs)
                     {
+                        if (o.TbmEnc is TbmEncoder te && te.Animating)
+                        {
+                            te.Advance(); any = true;
+                            pbMain.Invalidate(ToRealInvalidateRect(new Rectangle(te.Center.X - 62, te.Center.Y - 62, 124, 124)));
+                            continue;
+                        }
                         if (o.Encoder == null || !o.Encoder.Animating) continue;
                         o.Encoder.Advance(); any = true;
                         var c = o.Encoder.Center;

@@ -30,6 +30,12 @@ namespace SimConnect3
             /// centre, de la mida dels rectangles de dalt del doble i amb la forma del cercle. Fa servir OuterDec / OuterInc.
             /// </summary>
             public bool Single;
+            /// <summary>
+            /// (Pere 2026-12-16) TBM: el rotatiu és al mòdul AP del G3000 (només es veu i funciona amb el TBM). Com que hi ha
+            /// botons als costats, el + va a dalt i el − a baix (Vertical); el pom pintat que gira és TbmEnc (Form1.TbmKnobs.cs).
+            /// </summary>
+            public bool Tbm, Vertical;
+            public TbmEncoder? TbmEnc;
             /// <summary>(Pere 2026-12-16) false: rotatiu doble sense polsador; el cercle del mig no fa res.</summary>
             public bool HasPush = true;
             /// <summary>(Pere 2026-12-16) el polsador només fa l'animació (ALT: el G1000 no hi té cap ordre).</summary>
@@ -76,6 +82,12 @@ namespace SimConnect3
             /// <summary>Rectangle de la zona i (0 dalt esquerra, 1 dalt dreta, 2 baix esquerra, 3 baix dreta).</summary>
             public RectangleF Square(int i)
             {
+                if (Single && Vertical)
+                {
+                    // (+ a dalt, − a baix, de l'amplada del pom; l'alçada, la del rectangle del simple)
+                    float gv = HalfGap, av = Size * 0.75f, hv = Top * WidthFactor;
+                    return new RectangleF(Center.X - av / 2, i == 1 ? Center.Y - gv - hv : Center.Y + gv, av, hv);
+                }
                 float g = HalfGap, a = i < 2 ? Top : Bottom, w = a * WidthFactor;
                 float x = i % 2 == 0 ? Center.X - g - w : Center.X + g;   // (s'eixamplen cap a fora: la vora de dins no es mou)
                 float y = Single ? Center.Y - a / 2 : i < 2 ? Center.Y - g - a : Center.Y + g;   // (simple: a l'alçada del centre)
@@ -132,7 +144,16 @@ namespace SimConnect3
                 if (Joystick) { ConePath(path, zone, inset); return path; }
                 var q = RectangleF.Inflate(Square(zone), -inset, -inset);
                 float rr = Radius + inset;
-                if (Single) { SinglePath(path, q, zone % 2 == 0, rr); return path; }
+                if (Single && Vertical)
+                {
+                    // el rectangle del simple amb x i y intercanviades i, després, girat de nou
+                    var qt = new RectangleF(q.Top, q.Left, q.Height, q.Width);
+                    SinglePath(path, qt, zone == 1, rr, Center.Y, Center.X);
+                    using var sw = new Matrix(0, 1, 1, 0, 0, 0);
+                    path.Transform(sw);
+                    return path;
+                }
+                if (Single) { SinglePath(path, q, zone % 2 == 0, rr, Center.X, Center.Y); return path; }
                 bool left = zone % 2 == 0, top = zone < 2;
                 float ix = left ? q.Right : q.Left, iy = top ? q.Bottom : q.Top;    // vores de dins
                 float ox = left ? q.Left : q.Right, oy = top ? q.Top : q.Bottom;    // vores de fora
@@ -172,9 +193,9 @@ namespace SimConnect3
             /// (simple) Rectangle a l'alçada del centre: el costat de dins és l'arc del cercle, que talla les vores de dalt i de
             /// baix; les dues cantonades de fora, una mica arrodonides.
             /// </summary>
-            void SinglePath(GraphicsPath path, RectangleF q, bool left, float rr)
+            void SinglePath(GraphicsPath path, RectangleF q, bool left, float rr, float cx, float cy)
             {
-                float cx = Center.X, cy = Center.Y, sx = left ? -1 : 1;
+                float sx = left ? -1 : 1;
                 float ox = left ? q.Left : q.Right;
                 float rc = Math.Min(5f, Math.Min(q.Width, q.Height) / 16f);
                 float ht = q.Top - cy, hb = q.Bottom - cy;
@@ -387,6 +408,16 @@ namespace SimConnect3
                 Push = SIMCONNECT_EVENTS.CRSR_MDF_PUSH, PushParam = () => 0,
                 Encoder = new G1kEncoder3D(new Point(3728, 1067)),
             },
+            // (Pere 2026-12-16) TBM, mòdul AP del G3000: CRS1 (centre del bisell 2641, 231). + a dalt, − a baix, polsador al mig
+            // (CRS1 DIR, com el botó que hi havia). Pas: VOR1_OBI_INC / DEC (el curs del NAV1).
+            new G1kDualKnob
+            {
+                Name = "TBM_CRS1", Center = new Point(2641, 231), Size = 160, Single = true, Vertical = true, Tbm = true,
+                StepParam = 0, RepeatRate = 15,
+                OuterDec = SIMCONNECT_EVENTS.G3K_CRS1_DEC, OuterInc = SIMCONNECT_EVENTS.G3K_CRS1_INC,
+                Push = SIMCONNECT_EVENTS.G3K_CRS1_DIR, PushParam = () => 0,
+                TbmEnc = new TbmEncoder(new Point(2641, 231)),
+            },
             // Panell d'àudio: PILOT / PASS (VOL / SQ), de la mateixa mida que els dobles del PFD. MSFS no té cap ordre per a
             // aquest pom: gira i s'enfonsa, però no envia res.
             new G1kDualKnob
@@ -403,6 +434,9 @@ namespace SimConnect3
 
         /// <summary>Els rotatius es veuen i funcionen: mode G1000 (no TBM, no A320) amb llicència.</summary>
         private bool G1kKnobsActive => !_a320Active && !_g3000Active && pbMain.Visible && !LicLocked;
+        /// <summary>(TBM) els rotatius del mòdul AP del G3000.</summary>
+        private bool TbmKnobsActive => !_a320Active && _g3000Active && pbMain.Visible && !LicLocked;
+        private bool KnobOn(G1kDualKnob k) => k.Tbm ? TbmKnobsActive : G1kKnobsActive;
 
         private void InvalidateG1kKnob(G1kDualKnob k) => pbMain.Invalidate(ToRealInvalidateRect(Rectangle.Inflate(k.Bounds, 8, 8)));
 
@@ -455,9 +489,10 @@ namespace SimConnect3
         /// <summary>Comença a prémer (ratolí avall o dit avall). true si és una zona d'un rotatiu.</summary>
         private bool G1kKnobPressStart(Point p)
         {
-            if (!G1kKnobsActive || calibrationMode) return false;
+            if (calibrationMode) return false;
             foreach (var k in _g1kKnobs)
             {
+                if (!KnobOn(k)) continue;
                 int zone = k.HitZone(p);
                 if (zone < 0 || IsHiddenByActiveCover(k.Bounds)) continue;
                 _g1kPress = k; _g1kPressZone = zone; _g1kPressStart = s_g1kClock.Elapsed.TotalSeconds; _g1kRpDone = 0;
@@ -529,11 +564,12 @@ namespace SimConnect3
         /// <summary>Clic / dit al panell (coordenades de l'app). true si l'ha agafat un rotatiu.</summary>
         private bool G1kKnobMouseDown(Point p)
         {
-            if (!G1kKnobsActive) return false;
+            if (!G1kKnobsActive && !TbmKnobsActive) return false;
             if (calibrationMode)
             {
                 foreach (var k in _g1kKnobs)
                 {
+                    if (!KnobOn(k)) continue;
                     if (k.ResizeHandle.Contains(p))
                     {
                         _g1kKnobResize = k; _g1kKnobResizeStartMouse = p; _g1kKnobResizeStartSize = k.Size; _g1kKnobResizeStartCenter = k.Center;
@@ -547,7 +583,7 @@ namespace SimConnect3
                 }
                 return false;
             }
-            bool onKnob = _g1kKnobs.Any(k => k.HitZone(p) >= 0 && !IsHiddenByActiveCover(k.Bounds));
+            bool onKnob = _g1kKnobs.Any(k => KnobOn(k) && k.HitZone(p) >= 0 && !IsHiddenByActiveCover(k.Bounds));
             if (!onKnob) return false;
             if (IsTouchPromotedMouse()) return true;   // (dit: ja s'ha fet amb el WM_POINTER*)
             return G1kKnobPressStart(p);
@@ -597,13 +633,15 @@ namespace SimConnect3
 
         private void DrawG1kKnobs(Graphics g)
         {
-            if (!G1kKnobsActive) return;
+            if (!G1kKnobsActive && !TbmKnobsActive) return;
             var oldMode = g.SmoothingMode;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             var now = DateTime.UtcNow;
             foreach (var k in _g1kKnobs)
             {
+                if (!KnobOn(k)) continue;
                 // el pom pintat, a sota de les zones
+                k.TbmEnc?.Draw(g);
                 if (k.Encoder != null && !IsHiddenByActiveCover(k.Bounds)) k.Encoder.Draw(g, k.Encoder.Center.X, k.Encoder.Center.Y);
                 if (k.JoyArt != null && k.JoyZone >= 0 && !IsHiddenByActiveCover(k.Bounds)) k.JoyArt.Draw(g, _bgImage as Bitmap, k.JoyZone);
                 if (calibrationMode)
@@ -663,6 +701,7 @@ namespace SimConnect3
             float m = 2f + stroke + 4f + sz / 2f;
             float cx = zone % 2 == 0 ? q.Left + m : q.Right - m;
             float cy = k.Single ? q.Top + q.Height / 2f : zone < 2 ? q.Top + m : q.Bottom - m;   // (simple: a mitja alçada)
+            if (k.Single && k.Vertical) { cx = q.Left + q.Width / 2f; cy = zone == 1 ? q.Top + m : q.Bottom - m; }   // (TBM: a dalt / a baix)
             using var sp = new Pen(Color.Orange, Math.Max(2f, sz / 6f)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
             g.DrawLine(sp, cx - sz / 2, cy, cx + sz / 2, cy);
             if (zone % 2 == 1) g.DrawLine(sp, cx, cy - sz / 2, cx, cy + sz / 2);
