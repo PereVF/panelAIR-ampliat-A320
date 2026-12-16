@@ -106,11 +106,11 @@ namespace SimConnect3
             /// <summary>(Pere 2026-12-16) pom petit en triangle arrodonit (CRS): angle del pom (cos, sin), per fil.</summary>
             [ThreadStatic] static bool s_tri;
             [ThreadStatic] static float s_tc, s_ts;
-            // triangle amb un vèrtex cap a la dreta, com el de la foto de Pere: costats molt poc corbats (arcs de radi 240, a
-            // 25,5 px del centre) i, a cada punta, el mateix cercle que si el pom fos rodó (radi 33), en un arc de 36° (com en
-            // un rellotge, de les 11:57 a les 12:03); mides a la base (dins el forat de 37). Més clar que l'anell i amb la
-            // vora de dalt arrodonida
-            const float TriArc = 240f, TriIn = 25.54f, TriTip = 33f, TriTap = 0.15f, TriRR = 4.5f, TriAlb = 1.5f;
+            // (Pere 2026-12-16) pom petit del CRS: el mateix cilindre rodó del pom petit normal (sense con: paret recta i sense
+            // xamfrà a dalt) amb tres llimades. Les tres puntes (36°, com en un rellotge de les 11:57 a les 12:03) són part del
+            // cilindre; els costats llargs, una mica corbats (arcs de radi 150, a 28,9 px del centre). Més clar que l'anell. El
+            // forat del voltant és fondo (no es veu cap base rodona a sota).
+            const float TriArc = 150f, TriIn = 28.87f, TriTap = 0f, TriRR = 0.8f, TriAlb = 1.5f, TriHoleDepth = 14f;
             static readonly float[] TriCx = new float[3], TriCy = new float[3], TriUx = new float[3], TriUy = new float[3];
             static G1kEncoder3D()
             {
@@ -126,7 +126,7 @@ namespace SimConnect3
             /// <summary>Distància al triangle: dins dels tres cercles dels costats i dins del cercle de les puntes.</summary>
             static float TriDist(float x, float y)
             {
-                float m = MathF.Sqrt(x * x + y * y) - TriTip;
+                float m = MathF.Sqrt(x * x + y * y) - IR;   // (el cilindre del pom petit)
                 for (int i = 0; i < 3; i++)
                 {
                     float ex = x - TriCx[i], ey = y - TriCy[i];
@@ -147,12 +147,13 @@ namespace SimConnect3
                 float f1 = MathF.Max(r - OR, -z - 1);
                 f1 = MathF.Max(f1, (z - HO + CS * (r - GR)) * CN);                 // cara de dalt cònica
                 f1 = MathF.Max(f1, (z - (HO - Cone) + BS * (r - (OR - KB))) * BN);  // corona del perímetre
-                float g = MathF.Max(r - GR, HO - 4 - z); f1 = MathF.Max(f1, -g);    // tall recte per dins (escletxa)
+                float hd = s_tri ? TriHoleDepth : 4f;
+                float g = MathF.Max(r - GR, HO - hd - z); f1 = MathF.Max(f1, -g);    // tall recte per dins (escletxa)
                 float zz = z < HO ? HO : z;
                 float rr = s_tri ? TriRR : RR;
                 float dx = (InnerDist(x, y, r) + (s_tri ? TriTap : ITap) * (zz - HO) + rr) * KI, dz = z - (ZT - rr);
                 float f2 = MathF.Sqrt(MathF.Max(dx, 0) * MathF.Max(dx, 0) + MathF.Max(dz, 0) * MathF.Max(dz, 0)) + MathF.Min(MathF.Max(dx, dz), 0) - rr;
-                f2 = MathF.Max(f2, HO - 4.5f - z);
+                f2 = MathF.Max(f2, HO - hd - 0.5f - z);
                 s_last = f2 < f1 ? 4 : 3;
                 return f2 < f1 ? f2 : f1;
             }
@@ -328,7 +329,7 @@ namespace SimConnect3
                             continue;
                         }
                         if (t == 5)   // fons del forat del pom petit (Pere 2026-12-16: al voltant del triangle, no tan fosc)
-                        { float hv = _tri ? 32f * (0.45f + 0.55f * sh) * (0.6f + 0.4f * _ao[i]) : 7 * (0.5f + 0.5f * sh); R += hv; A += 1; continue; }
+                        { float hv = _tri ? 26f * (0.45f + 0.55f * sh) * (0.6f + 0.4f * _ao[i]) : 7 * (0.5f + 0.5f * sh); R += hv; A += 1; continue; }
                         float nx = _nx[i], ny = _ny[i], nz = _nz[i], kao = 1;
                         bool inner = t == 4 || t == 14;
                         float ang = inner ? ShownI : ShownO;
