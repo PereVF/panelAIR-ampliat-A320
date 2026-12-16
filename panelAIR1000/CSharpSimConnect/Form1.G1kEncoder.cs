@@ -44,11 +44,13 @@ namespace SimConnect3
             static float[] Nrm(float x, float y, float z) { float n = MathF.Sqrt(x * x + y * y + z * z); return new[] { x / n, y / n, z / n }; }
 
             // per mostra: 0 res, 1 fons del forat, 2 panell (només ombra), 3 anell, 4 pom interior, 13 / 14 estriat
-            byte[] _typ = Array.Empty<byte>();
-            float[] _nx = Array.Empty<float>(), _ny = Array.Empty<float>(), _nz = Array.Empty<float>(),
+            // (la geometria és la mateixa per a tots els poms: es calcula un sol cop i es comparteix)
+            static byte[] _typ = Array.Empty<byte>();
+            static float[] _nx = Array.Empty<float>(), _ny = Array.Empty<float>(), _nz = Array.Empty<float>(),
                     _sh = Array.Empty<float>(), _ao = Array.Empty<float>(), _th = Array.Empty<float>(), _zz = Array.Empty<float>(), _rr = Array.Empty<float>();
-            volatile bool _ready;
-            Task? _build;
+            static volatile bool _ready;
+            static Task? _build;
+            static readonly object s_buildLock = new();
             Bitmap? _bmp;
             float _bmpO = float.NaN, _bmpI = float.NaN;
 
@@ -62,9 +64,9 @@ namespace SimConnect3
 
             public void EnsureBuilt(Action? done = null)
             {
-                if (_build != null) return;
-                _build = Task.Run(Build);
-                if (done != null) _build.ContinueWith(_ => done());
+                Task t;
+                lock (s_buildLock) t = _build ??= Task.Run(Build);
+                if (done != null) t.ContinueWith(_ => done());
             }
 
             /// <summary>Un pas de l'animació (cada ~16 ms): com la proposta, s'hi acosta un 45 % de la distància.</summary>
@@ -91,7 +93,7 @@ namespace SimConnect3
             }
             static float Sdf(float x, float y, float z) => MathF.Min(SdfK(x, y, z), (z - Collar(MathF.Sqrt(x * x + y * y))) * 0.94f);
 
-            void Build()
+            static void Build()
             {
                 int n = Side * Side * SS * SS;
                 var typ = new byte[n]; var nxA = new float[n]; var nyA = new float[n]; var nzA = new float[n];

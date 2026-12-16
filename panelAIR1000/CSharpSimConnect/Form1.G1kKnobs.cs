@@ -15,7 +15,7 @@ namespace SimConnect3
     /// sense farciment, i − / +) fins a 2 s després de l'últim toc. Sense cap altre impuls de color en prémer.
     /// Mantenint el dit a + o − més de 0,6 s, els números corren (NAV 5 passos per segon, HDG 15). Les zones només es veuen amb l'opció "Show knob zones while turning" de l'AUX, com a l'A320. Amb F12 el conjunt es mou (arrossegant-lo) i es fa més gran
     /// o més petit des del centre (el quadradet taronja de baix a l'esquerra); es guarda al fitxer de calibratge (línia KNOB).
-    /// De moment, el NAV (doble), el HDG (un sol pom) i el joystick RANGE / PUSH PAN (4 cons) del PFD.
+    /// De moment, al PFD: NAV, COM, CRS/BARO, FMS i ALT (dobles), el HDG (un sol pom) i el joystick RANGE / PUSH PAN (4 cons).
     /// </summary>
     public partial class frmMain
     {
@@ -30,6 +30,8 @@ namespace SimConnect3
             /// centre, de la mida dels rectangles de dalt del doble i amb la forma del cercle. Fa servir OuterDec / OuterInc.
             /// </summary>
             public bool Single;
+            /// <summary>(Pere 2026-12-16) false: rotatiu doble sense polsador (ALT); el cercle del mig no fa res.</summary>
+            public bool HasPush = true;
             /// <summary>Valor que acompanya cada pas (NAV: 1, com el RotAIR; HDG: 0).</summary>
             public uint StepParam = 1;
             /// <summary>Passos per segon mantenint el dit (NAV: 5; HDG: 15, Pere 2026-12-16: 3 vegades més ràpid).</summary>
@@ -52,7 +54,7 @@ namespace SimConnect3
             public static PointF JoyDir(int zone) => zone switch { 0 => new(0, -1), 1 => new(0, 1), 2 => new(-1, 0), _ => new(1, 0) };
 
             /// <summary>Zones del rotatiu: 0 −, 1 + (de dalt al doble), 2 − i 3 + (de baix, només al doble), 4 polsador.</summary>
-            public int[] Zones => Single ? new[] { 0, 1, 4 } : new[] { 0, 1, 2, 3, 4 };
+            public int[] Zones => Single ? new[] { 0, 1, 4 } : HasPush ? new[] { 0, 1, 2, 3, 4 } : new[] { 0, 1, 2, 3 };
 
             float HalfGap => Math.Max(2f, Size * 0.02f);
             float Top => Size / 2f - HalfGap;          // costat dels quadrats de dalt
@@ -89,7 +91,7 @@ namespace SimConnect3
             public int HitZone(Point p)
             {
                 float dx = p.X - Center.X, dy = p.Y - Center.Y;
-                if (dx * dx + dy * dy <= Radius * Radius) return 4;
+                if (dx * dx + dy * dy <= Radius * Radius) return HasPush ? 4 : -1;
                 if (Joystick)
                 {
                     if (Math.Abs(dx) > JoyHalf || Math.Abs(dy) > JoyHalf) return -1;
@@ -281,6 +283,41 @@ namespace SimConnect3
                 Name = "PFD_JOY", Center = new Point(1675, 670), Size = 160, Joystick = true, StepParam = 0,
                 JoyEvents = new[] { SIMCONNECT_EVENTS.PFD_PAN_UP, SIMCONNECT_EVENTS.PFD_PAN_DOWN, SIMCONNECT_EVENTS.PFD_PAN_LEFT, SIMCONNECT_EVENTS.PFD_PAN_RIGHT },
                 Push = SIMCONNECT_EVENTS.PFD_PAN_PUSH, PushParam = () => 0,
+            },
+            // (Pere 2026-12-16) Els altres rotatius dobles del PFD, amb el pom pintat que gira (centres trobats comparant el
+            // dibuix del NAV amb el fons 4K). Les mateixes ordres que el RotAIR (pas 1, polsador 0).
+            new G1kDualKnob
+            {
+                Name = "PFD_COM", Center = new Point(1674, 260), Size = 160,
+                OuterDec = SIMCONNECT_EVENTS.COM_OUTER_DEC, OuterInc = SIMCONNECT_EVENTS.COM_OUTER_INC,
+                InnerDec = SIMCONNECT_EVENTS.COM_INNER_DEC, InnerInc = SIMCONNECT_EVENTS.COM_INNER_INC,
+                Push = SIMCONNECT_EVENTS.COM_PUSH, PushParam = () => 0,
+                Encoder = new G1kEncoder3D(new Point(1674, 260)),
+            },
+            // CRS / BARO: l'anell de fora és el BARO i el pom de dins el CRS; prement-lo, CRS CTR
+            new G1kDualKnob
+            {
+                Name = "PFD_CRS", Center = new Point(1675, 468), Size = 160,
+                OuterDec = SIMCONNECT_EVENTS.BARO_DEC, OuterInc = SIMCONNECT_EVENTS.BARO_INC,
+                InnerDec = SIMCONNECT_EVENTS.CRS_DEC, InnerInc = SIMCONNECT_EVENTS.CRS_INC,
+                Push = SIMCONNECT_EVENTS.CRS_PUSH, PushParam = () => 0,
+                Encoder = new G1kEncoder3D(new Point(1675, 468)),
+            },
+            new G1kDualKnob
+            {
+                Name = "PFD_FMS", Center = new Point(1674, 1067), Size = 160,
+                OuterDec = SIMCONNECT_EVENTS.FMS_PFD_OUTER_DEC, OuterInc = SIMCONNECT_EVENTS.FMS_PFD_OUTER_INC,
+                InnerDec = SIMCONNECT_EVENTS.FMS_PFD_INNER_DEC, InnerInc = SIMCONNECT_EVENTS.FMS_PFD_INNER_INC,
+                Push = SIMCONNECT_EVENTS.CRSR_PFD_PUSH, PushParam = () => 0,
+                Encoder = new G1kEncoder3D(new Point(1674, 1067)),
+            },
+            // ALT: el del G1000 no té polsador
+            new G1kDualKnob
+            {
+                Name = "PFD_ALT", Center = new Point(108, 1067), Size = 160, HasPush = false,
+                OuterDec = SIMCONNECT_EVENTS.ALT_G1000_OUTER_DEC, OuterInc = SIMCONNECT_EVENTS.ALT_G1000_OUTER_INC,
+                InnerDec = SIMCONNECT_EVENTS.ALT_G1000_INNER_DEC, InnerInc = SIMCONNECT_EVENTS.ALT_G1000_INNER_INC,
+                Encoder = new G1kEncoder3D(new Point(108, 1067)),
             },
         };
 
