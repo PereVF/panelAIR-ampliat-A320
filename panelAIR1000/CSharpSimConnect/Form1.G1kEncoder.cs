@@ -110,7 +110,9 @@ namespace SimConnect3
             // xamfrà a dalt) amb tres llimades. Les tres puntes (36°, com en un rellotge de les 11:57 a les 12:03) són part del
             // cilindre; els costats llargs, una mica corbats (arcs de radi 150, a 28,9 px del centre). Més clar que l'anell. El
             // forat del voltant és fondo (no es veu cap base rodona a sota).
-            const float TriArc = 150f, TriIn = 28.87f, TriTap = 0f, TriRR = 0.8f, TriAlb = 1.5f, TriHoleDepth = 14f;
+            const float TriArc = 150f, TriIn = 28.87f, TriTap = 0f, TriRR = 0.8f, TriAlb = 1f, TriHoleDepth = 14f;
+            /// <summary>(Pere 2026-12-16) un 2 % més petit i del mateix to que els poms petits del NAV, ALT, etc.</summary>
+            const float TriScale = 0.98f;
             static readonly float[] TriCx = new float[3], TriCy = new float[3], TriUx = new float[3], TriUy = new float[3];
             static G1kEncoder3D()
             {
@@ -139,7 +141,7 @@ namespace SimConnect3
             {
                 if (!s_tri) return r - IR;
                 float lx = x * s_tc + y * s_ts, ly = -x * s_ts + y * s_tc;     // (al marc del pom)
-                return TriDist(lx, ly);
+                return TriDist(lx / TriScale, ly / TriScale) * TriScale;
             }
             static float SdfK(float x, float y, float z)
             {
