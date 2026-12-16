@@ -1404,6 +1404,8 @@ namespace SimConnect3
             G3K_CRS1_DIR,
             G3K_CRS1_INC,
             G3K_CRS1_DEC,
+            G3K_ALT_INC,
+            G3K_ALT_DEC,
             G3K_CRS2_DIR,
             G3K_TSC1_TKP,
             G3K_TSC1_BKP,
@@ -7566,6 +7568,10 @@ namespace SimConnect3
                 simconnect.AddClientEventToNotificationGroup(SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENTS.G3K_CRS1_INC, false);
                 simconnect.MapClientEventToSimEvent(SIMCONNECT_EVENTS.G3K_CRS1_DEC, "VOR1_OBI_DEC");
                 simconnect.AddClientEventToNotificationGroup(SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENTS.G3K_CRS1_DEC, false);
+                simconnect.MapClientEventToSimEvent(SIMCONNECT_EVENTS.G3K_ALT_INC, "AP_ALT_VAR_INC");   // (TBM ALT SEL pintat)
+                simconnect.AddClientEventToNotificationGroup(SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENTS.G3K_ALT_INC, false);
+                simconnect.MapClientEventToSimEvent(SIMCONNECT_EVENTS.G3K_ALT_DEC, "AP_ALT_VAR_DEC");
+                simconnect.AddClientEventToNotificationGroup(SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENTS.G3K_ALT_DEC, false);
                 simconnect.MapClientEventToSimEvent(SIMCONNECT_EVENTS.G3K_CRS2_DIR, "SFS.G3000_PFD1_CRS_Push");
                 simconnect.AddClientEventToNotificationGroup(SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENTS.G3K_CRS2_DIR, false);
                 simconnect.MapClientEventToSimEvent(SIMCONNECT_EVENTS.G3K_TSC1_TKP, "SFS.G3000_TSC1_TopKnob_Push");
