@@ -247,7 +247,7 @@ namespace SimConnect3
                                 if (!s_single && t == 3 && r < GR - 0.05f && pz < HO - 0.5f) t = 5;   // (fons del forat del pom petit: negre)
                                 if (s_tri && t == 14 && OnTriFlat(px, py, pz)) t = 4;      // (CRS: les llimades no són estriades)
                                 // (HDG) el cercle fosc on acaba el pom i comença el collet del bisell, com als duals
-                                if (s_single && t == 1 && SingleD2(px, py) < 1.4f) t = 6;
+                                if (s_single && t == 1 && SingleD2(px, py) < 3.6f) t = 6;
                                 typ[s] = (byte)t; nxA[s] = nx; nyA[s] = ny; nzA[s] = nz; shA[s] = res * res * (3 - 2 * res);
                                 aoA[s] = MathF.Max(0.25f, ao); thA[s] = MathF.Atan2(py, px); zzA[s] = pz; rrA[s] = r;
                             }
@@ -363,7 +363,7 @@ namespace SimConnect3
                             R += cv * fa; A += fa + (1 - fa) * 0.62f * (1 - sh);
                             continue;
                         }
-                        if (t == 6) { R += 8 * (0.6f + 0.4f * sh); A += 1; continue; }   // (HDG) vora fosca del pom
+                        if (t == 6) { R += 6 * (0.6f + 0.4f * sh); A += 1; continue; }   // (HDG) vora fosca del pom
                         if (t == 5)   // fons del forat del pom petit (Pere 2026-12-16: al voltant del triangle, no tan fosc)
                         { float hv = _tri ? 26f * (0.45f + 0.55f * sh) * (0.6f + 0.4f * _ao[i]) : 7 * (0.5f + 0.5f * sh); R += hv; A += 1; continue; }
                         float nx = _nx[i], ny = _ny[i], nz = _nz[i], kao = 1;
