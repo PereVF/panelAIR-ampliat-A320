@@ -285,10 +285,11 @@ namespace SimConnect3
                 Push = SIMCONNECT_EVENTS.PFD_PAN_PUSH, PushParam = () => 0,
             },
             // (Pere 2026-12-16) Els altres rotatius dobles del PFD, amb el pom pintat que gira (centres trobats comparant el
-            // dibuix del NAV amb el fons 4K). Les mateixes ordres que el RotAIR (pas 1, polsador 0).
+            // dibuix del NAV amb el fons 4K). Les zones, 6 px més avall que el centre del pom, com Pere va centrar el NAV
+            // amb F12 (pom a 261, zones a 267). Les mateixes ordres que el RotAIR (pas 1, polsador 0).
             new G1kDualKnob
             {
-                Name = "PFD_COM", Center = new Point(1674, 260), Size = 160,
+                Name = "PFD_COM", Center = new Point(1674, 266), Size = 160,
                 OuterDec = SIMCONNECT_EVENTS.COM_OUTER_DEC, OuterInc = SIMCONNECT_EVENTS.COM_OUTER_INC,
                 InnerDec = SIMCONNECT_EVENTS.COM_INNER_DEC, InnerInc = SIMCONNECT_EVENTS.COM_INNER_INC,
                 Push = SIMCONNECT_EVENTS.COM_PUSH, PushParam = () => 0,
@@ -297,7 +298,7 @@ namespace SimConnect3
             // CRS / BARO: l'anell de fora és el BARO i el pom de dins el CRS; prement-lo, CRS CTR
             new G1kDualKnob
             {
-                Name = "PFD_CRS", Center = new Point(1675, 468), Size = 160,
+                Name = "PFD_CRS", Center = new Point(1675, 474), Size = 160,
                 OuterDec = SIMCONNECT_EVENTS.BARO_DEC, OuterInc = SIMCONNECT_EVENTS.BARO_INC,
                 InnerDec = SIMCONNECT_EVENTS.CRS_DEC, InnerInc = SIMCONNECT_EVENTS.CRS_INC,
                 Push = SIMCONNECT_EVENTS.CRS_PUSH, PushParam = () => 0,
@@ -305,7 +306,7 @@ namespace SimConnect3
             },
             new G1kDualKnob
             {
-                Name = "PFD_FMS", Center = new Point(1674, 1067), Size = 160,
+                Name = "PFD_FMS", Center = new Point(1674, 1073), Size = 160,
                 OuterDec = SIMCONNECT_EVENTS.FMS_PFD_OUTER_DEC, OuterInc = SIMCONNECT_EVENTS.FMS_PFD_OUTER_INC,
                 InnerDec = SIMCONNECT_EVENTS.FMS_PFD_INNER_DEC, InnerInc = SIMCONNECT_EVENTS.FMS_PFD_INNER_INC,
                 Push = SIMCONNECT_EVENTS.CRSR_PFD_PUSH, PushParam = () => 0,
@@ -314,7 +315,7 @@ namespace SimConnect3
             // ALT: el del G1000 no té polsador
             new G1kDualKnob
             {
-                Name = "PFD_ALT", Center = new Point(108, 1067), Size = 160, HasPush = false,
+                Name = "PFD_ALT", Center = new Point(108, 1073), Size = 160, HasPush = false,
                 OuterDec = SIMCONNECT_EVENTS.ALT_G1000_OUTER_DEC, OuterInc = SIMCONNECT_EVENTS.ALT_G1000_OUTER_INC,
                 InnerDec = SIMCONNECT_EVENTS.ALT_G1000_INNER_DEC, InnerInc = SIMCONNECT_EVENTS.ALT_G1000_INNER_INC,
                 Encoder = new G1kEncoder3D(new Point(108, 1067)),
