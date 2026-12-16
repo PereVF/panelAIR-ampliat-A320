@@ -11,19 +11,22 @@ namespace SimConnect3
     /// </summary>
     public partial class frmMain
     {
-        private static class G1kJoyArt
+        private sealed class G1kJoyArt
         {
-            // centre del pom a la 4K i mides mesurades del fons
-            const float CX = 1675f, CY = 670.5f, RC = 27.6f;
-            const int X0 = 1625, Y0 = 620, N = 100, SS = 3;
+            // centre del pom a la 4K (PFD 1675, 670.5; MFD 3728, 670.5) i mides mesurades del fons
+            readonly float CX, CY;
+            readonly int X0, Y0;
+            const float RC = 27.6f;
+            const int N = 100, SS = 3;
+            public G1kJoyArt(float cx, float cy) { CX = cx; CY = cy; X0 = (int)MathF.Round(cx) - 50; Y0 = (int)MathF.Round(cy - 0.5f) - 50; }
             const float Shift = 7.5f, Wall = 5f, Hole = 7f;
             static readonly float CA = MathF.Cos(10 * MathF.PI / 180), SA = MathF.Sin(10 * MathF.PI / 180);
             static readonly float[] Ln = Norm(-0.30f, -0.50f, 1f);
             static float[] Norm(float x, float y, float z) { float n = MathF.Sqrt(x * x + y * y + z * z); return new[] { x / n, y / n, z / n }; }
 
-            static Bitmap?[]? s_img;   // 0 amunt, 1 avall, 2 esquerra, 3 dreta, 4 premut
+            Bitmap?[]? s_img;   // 0 amunt, 1 avall, 2 esquerra, 3 dreta, 4 premut
 
-            public static void Draw(Graphics g, Bitmap? bg, int zone)
+            public void Draw(Graphics g, Bitmap? bg, int zone)
             {
                 if (bg == null || zone < 0 || zone > 4) return;
                 s_img ??= Build(bg);
@@ -31,7 +34,7 @@ namespace SimConnect3
                 if (b != null) g.DrawImageUnscaled(b, X0, Y0);
             }
 
-            static Bitmap?[] Build(Bitmap bg)
+            Bitmap?[] Build(Bitmap bg)
             {
                 // tros del fons (amb marge per a la interpolació)
                 const int M = 4, W = N + 2 * M;
@@ -109,35 +112,35 @@ namespace SimConnect3
             }
         }
 
-        // zona del joystick que es mostra (−1 repòs); com a mínim 150 ms, perquè un toc curt també es vegi
-        private int _g1kJoyZone = -1;
-        private long _g1kJoyUntil;
+        // zona del joystick que es mostra (k.JoyZone, −1 repòs); com a mínim 150 ms, perquè un toc curt també es vegi
         private System.Windows.Forms.Timer? _g1kJoyTimer;
 
         private void G1kJoyShow(G1kDualKnob k, int zone)
         {
-            _g1kJoyZone = zone; _g1kJoyUntil = Environment.TickCount64 + 150;
+            k.JoyZone = zone; k.JoyUntil = Environment.TickCount64 + 150; k.JoyReleased = false;
             pbMain.Invalidate(ToRealInvalidateRect(k.Bounds));
         }
 
         private void G1kJoyRelease(G1kDualKnob k)
         {
-            long wait = _g1kJoyUntil - Environment.TickCount64;
-            if (wait <= 0) { _g1kJoyZone = -1; pbMain.Invalidate(ToRealInvalidateRect(k.Bounds)); return; }
-            _g1kJoyTimer ??= new System.Windows.Forms.Timer();
-            _g1kJoyTimer.Stop();
-            _g1kJoyTimer.Interval = (int)Math.Max(1, wait);
-            _g1kJoyTimer.Tick -= G1kJoyTimerTick; _g1kJoyTimer.Tick += G1kJoyTimerTick;
-            _g1kJoyTimer.Tag = k;
+            k.JoyReleased = true;
+            if (Environment.TickCount64 >= k.JoyUntil) { k.JoyZone = -1; pbMain.Invalidate(ToRealInvalidateRect(k.Bounds)); return; }
+            if (_g1kJoyTimer == null)
+            {
+                _g1kJoyTimer = new System.Windows.Forms.Timer { Interval = 20 };
+                _g1kJoyTimer.Tick += (s, e) =>
+                {
+                    bool any = false; long now = Environment.TickCount64;
+                    foreach (var o in _g1kKnobs)
+                    {
+                        if (!o.Joystick || o.JoyZone < 0 || !o.JoyReleased) continue;
+                        if (now >= o.JoyUntil) { o.JoyZone = -1; pbMain.Invalidate(ToRealInvalidateRect(o.Bounds)); }
+                        else any = true;
+                    }
+                    if (!any) _g1kJoyTimer!.Stop();
+                };
+            }
             _g1kJoyTimer.Start();
-        }
-
-        private void G1kJoyTimerTick(object? s, EventArgs e)
-        {
-            _g1kJoyTimer!.Stop();
-            if (_g1kPress != null && _g1kPress.Joystick) return;   // (s'ha tornat a prémer)
-            _g1kJoyZone = -1;
-            if (_g1kJoyTimer.Tag is G1kDualKnob k) pbMain.Invalidate(ToRealInvalidateRect(k.Bounds));
         }
     }
 }

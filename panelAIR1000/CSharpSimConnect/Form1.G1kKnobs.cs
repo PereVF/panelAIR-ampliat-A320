@@ -51,6 +51,13 @@ namespace SimConnect3
             public bool Joystick;
             /// <summary>(joystick) ordres de les zones 0 amunt, 1 avall, 2 esquerra, 3 dreta.</summary>
             public SIMCONNECT_EVENTS[] JoyEvents = Array.Empty<SIMCONNECT_EVENTS>();
+            /// <summary>(joystick) el pom premut o tombat (Form1.G1kJoystick.cs) i la zona que mostra (−1 repòs).</summary>
+            public G1kJoyArt? JoyArt;
+            public int JoyZone = -1;
+            public long JoyUntil;
+            public bool JoyReleased = true;
+            /// <summary>(Pere 2026-12-16) sense cap ordre al simulador (PILOT / PASS de l'àudio: MSFS no en té): només gira i s'enfonsa.</summary>
+            public bool NoSim;
             /// <summary>(joystick) mig costat del quadrat del conjunt, de la mida aproximada del conjunt del doble.</summary>
             public float JoyHalf => Size * 0.55f;
             public static PointF JoyDir(int zone) => zone switch { 0 => new(0, -1), 1 => new(0, 1), 2 => new(-1, 0), _ => new(1, 0) };
@@ -286,6 +293,7 @@ namespace SimConnect3
                 Name = "PFD_JOY", Center = new Point(1675, 670), Size = 160, Joystick = true, StepParam = 0,
                 JoyEvents = new[] { SIMCONNECT_EVENTS.PFD_PAN_UP, SIMCONNECT_EVENTS.PFD_PAN_DOWN, SIMCONNECT_EVENTS.PFD_PAN_LEFT, SIMCONNECT_EVENTS.PFD_PAN_RIGHT },
                 Push = SIMCONNECT_EVENTS.PFD_PAN_PUSH, PushParam = () => 0,
+                JoyArt = new G1kJoyArt(1675f, 670.5f),
             },
             // (Pere 2026-12-16) Els altres rotatius dobles del PFD, amb el pom pintat que gira (centres trobats comparant el
             // dibuix del NAV amb el fons 4K). Les zones, 6 px més avall que el centre del pom, com Pere va centrar el NAV
@@ -322,6 +330,69 @@ namespace SimConnect3
                 OuterDec = SIMCONNECT_EVENTS.ALT_G1000_OUTER_DEC, OuterInc = SIMCONNECT_EVENTS.ALT_G1000_OUTER_INC,
                 InnerDec = SIMCONNECT_EVENTS.ALT_G1000_INNER_DEC, InnerInc = SIMCONNECT_EVENTS.ALT_G1000_INNER_INC,
                 Encoder = new G1kEncoder3D(new Point(108, 1067)),
+            },
+            // (Pere 2026-12-16) El MFD, igual que el PFD (centres trobats comparant cada pom del PFD amb el fons 4K; zones dels
+            // dobles 6 px més avall). NAV, HDG, ALT, COM i CRS / BARO fan el mateix que al PFD (el SFS no té ordres pròpies del
+            // MFD per a aquests; al G1000 són els mateixos); el FMS i el joystick, les ordres SFS del MFD.
+            new G1kDualKnob
+            {
+                Name = "MFD_NAV", Center = new Point(2163, 266), Size = 160,
+                OuterDec = SIMCONNECT_EVENTS.NAV_OUTER_DEC, OuterInc = SIMCONNECT_EVENTS.NAV_OUTER_INC,
+                InnerDec = SIMCONNECT_EVENTS.NAV_INNER_DEC, InnerInc = SIMCONNECT_EVENTS.NAV_INNER_INC,
+                Push = SIMCONNECT_EVENTS.NAV_PUSH,
+                Encoder = new G1kEncoder3D(new Point(2163, 260)),
+            },
+            new G1kDualKnob
+            {
+                Name = "MFD_HDG", Center = new Point(2164, 470), Size = 160, Single = true, StepParam = 0, RepeatRate = 15,
+                OuterDec = SIMCONNECT_EVENTS.HDG_BUG_DEC, OuterInc = SIMCONNECT_EVENTS.HDG_BUG_INC,
+                Push = SIMCONNECT_EVENTS.HDG_SYNC,
+                Encoder = new G1kEncoder3D(new Point(2164, 470), single: true),
+            },
+            new G1kDualKnob
+            {
+                Name = "MFD_ALT", Center = new Point(2163, 1074), Size = 160, PushVisualOnly = true,
+                OuterDec = SIMCONNECT_EVENTS.ALT_G1000_OUTER_DEC, OuterInc = SIMCONNECT_EVENTS.ALT_G1000_OUTER_INC,
+                InnerDec = SIMCONNECT_EVENTS.ALT_G1000_INNER_DEC, InnerInc = SIMCONNECT_EVENTS.ALT_G1000_INNER_INC,
+                Encoder = new G1kEncoder3D(new Point(2163, 1068)),
+            },
+            new G1kDualKnob
+            {
+                Name = "MFD_COM", Center = new Point(3727, 267), Size = 160,
+                OuterDec = SIMCONNECT_EVENTS.COM_OUTER_DEC, OuterInc = SIMCONNECT_EVENTS.COM_OUTER_INC,
+                InnerDec = SIMCONNECT_EVENTS.COM_INNER_DEC, InnerInc = SIMCONNECT_EVENTS.COM_INNER_INC,
+                Push = SIMCONNECT_EVENTS.COM_PUSH, PushParam = () => 0,
+                Encoder = new G1kEncoder3D(new Point(3727, 261)),
+            },
+            new G1kDualKnob
+            {
+                Name = "MFD_CRS", Center = new Point(3729, 474), Size = 160,
+                OuterDec = SIMCONNECT_EVENTS.BARO_DEC, OuterInc = SIMCONNECT_EVENTS.BARO_INC,
+                InnerDec = SIMCONNECT_EVENTS.CRS_DEC, InnerInc = SIMCONNECT_EVENTS.CRS_INC,
+                Push = SIMCONNECT_EVENTS.CRS_PUSH, PushParam = () => 0,
+                Encoder = new G1kEncoder3D(new Point(3729, 468), triangle: true),
+            },
+            new G1kDualKnob
+            {
+                Name = "MFD_JOY", Center = new Point(3728, 670), Size = 160, Joystick = true, StepParam = 0,
+                JoyEvents = new[] { SIMCONNECT_EVENTS.MFD_PAN_UP, SIMCONNECT_EVENTS.MFD_PAN_DOWN, SIMCONNECT_EVENTS.MFD_PAN_LEFT, SIMCONNECT_EVENTS.MFD_PAN_RIGHT },
+                Push = SIMCONNECT_EVENTS.PAN_PUSH, PushParam = () => 0,
+                JoyArt = new G1kJoyArt(3728f, 670.5f),
+            },
+            new G1kDualKnob
+            {
+                Name = "MFD_FMS", Center = new Point(3728, 1073), Size = 160,
+                OuterDec = SIMCONNECT_EVENTS.FMS_MFD_OUTER_DEC, OuterInc = SIMCONNECT_EVENTS.FMS_MFD_OUTER_INC,
+                InnerDec = SIMCONNECT_EVENTS.FMS_MFD_INNER_DEC, InnerInc = SIMCONNECT_EVENTS.FMS_MFD_INNER_INC,
+                Push = SIMCONNECT_EVENTS.CRSR_MDF_PUSH, PushParam = () => 0,
+                Encoder = new G1kEncoder3D(new Point(3728, 1067)),
+            },
+            // Panell d'àudio: PILOT / PASS (VOL / SQ), de la mateixa mida que els dobles del PFD. MSFS no té cap ordre per a
+            // aquest pom: gira i s'enfonsa, però no envia res.
+            new G1kDualKnob
+            {
+                Name = "AUD_VOL", Center = new Point(1919, 986), Size = 160, NoSim = true,
+                Encoder = new G1kEncoder3D(new Point(1919, 980)),
             },
         };
 
@@ -374,6 +445,7 @@ namespace SimConnect3
 
         private void G1kStep(G1kDualKnob k, int zone)
         {
+            if (k.NoSim) { G1kEncoderStep(k, zone); return; }   // (només l'animació)
             if (zone == 4 && k.PushVisualOnly) return;   // (només l'animació)
             simconnect?.TransmitClientEvent(0, k.EventOf(zone), zone == 4 ? (k.PushParam?.Invoke() ?? 1u) : k.StepParam, SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENT_FLAG.GROUPID_IS_PRIORITY);
             MarkCommandSent();
@@ -533,7 +605,7 @@ namespace SimConnect3
             {
                 // el pom pintat, a sota de les zones
                 if (k.Encoder != null && !IsHiddenByActiveCover(k.Bounds)) k.Encoder.Draw(g, k.Encoder.Center.X, k.Encoder.Center.Y);
-                if (k.Joystick && _g1kJoyZone >= 0 && !IsHiddenByActiveCover(k.Bounds)) G1kJoyArt.Draw(g, _bgImage as Bitmap, _g1kJoyZone);
+                if (k.JoyArt != null && k.JoyZone >= 0 && !IsHiddenByActiveCover(k.Bounds)) k.JoyArt.Draw(g, _bgImage as Bitmap, k.JoyZone);
                 if (calibrationMode)
                 {
                     using var fill = new SolidBrush(Color.FromArgb(120, 0, 120, 255));
