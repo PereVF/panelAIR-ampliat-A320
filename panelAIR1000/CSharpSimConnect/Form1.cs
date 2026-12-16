@@ -1404,6 +1404,8 @@ namespace SimConnect3
             G3K_CRS1_DIR,
             G3K_CRS1_INC,
             G3K_CRS1_DEC,
+            G3K_CRS2_INC,
+            G3K_CRS2_DEC,
             G3K_ALT_INC,
             G3K_ALT_DEC,
             G3K_CRS2_DIR,
@@ -7568,6 +7570,10 @@ namespace SimConnect3
                 simconnect.AddClientEventToNotificationGroup(SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENTS.G3K_CRS1_INC, false);
                 simconnect.MapClientEventToSimEvent(SIMCONNECT_EVENTS.G3K_CRS1_DEC, "VOR1_OBI_DEC");
                 simconnect.AddClientEventToNotificationGroup(SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENTS.G3K_CRS1_DEC, false);
+                simconnect.MapClientEventToSimEvent(SIMCONNECT_EVENTS.G3K_CRS2_INC, "VOR2_OBI_INC");   // (TBM CRS amb el NAV2 actiu)
+                simconnect.AddClientEventToNotificationGroup(SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENTS.G3K_CRS2_INC, false);
+                simconnect.MapClientEventToSimEvent(SIMCONNECT_EVENTS.G3K_CRS2_DEC, "VOR2_OBI_DEC");
+                simconnect.AddClientEventToNotificationGroup(SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENTS.G3K_CRS2_DEC, false);
                 simconnect.MapClientEventToSimEvent(SIMCONNECT_EVENTS.G3K_ALT_INC, "AP_ALT_VAR_INC");   // (TBM ALT SEL pintat)
                 simconnect.AddClientEventToNotificationGroup(SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENTS.G3K_ALT_INC, false);
                 simconnect.MapClientEventToSimEvent(SIMCONNECT_EVENTS.G3K_ALT_DEC, "AP_ALT_VAR_DEC");
@@ -8089,6 +8095,8 @@ namespace SimConnect3
                 RegisterFenixGlareshield();
                 // A320neo v2 de l'MSFS: veure Form1.A320Ini.cs
                 RegisterIni();
+                // TBM: quin NAV segueixen els CRS (Form1.TbmKnobs.cs)
+                RegisterTbmNav();
 
                 // Flaps — definicions pròpies i separades (veure comentari a FlapsNumPosStruct).
                 simconnect.AddToDataDefinition(DEFINITIONS.FlapsNumPosRead, "FLAPS NUM HANDLE POSITIONS", "Number", SIMCONNECT_DATATYPE.INT32, 0, SimConnect.SIMCONNECT_UNUSED);
@@ -9479,6 +9487,11 @@ namespace SimConnect3
             if (data.dwRequestID == MsfsA320ReadReq)
             {
                 if (IsA320FBW()) OnMsfsA320Data(((A320GlareStruct)data.dwData[0]).v);
+                return;
+            }
+            if (data.dwRequestID == TbmNavReq)
+            {
+                _tbmNavSel = (int)Math.Round(((TbmNavStruct)data.dwData[0]).sel);
                 return;
             }
             if (data.dwRequestID == MsfsTrimReq)

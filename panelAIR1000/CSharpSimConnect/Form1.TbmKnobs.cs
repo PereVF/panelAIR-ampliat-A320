@@ -1,16 +1,18 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Linq;
+using System.Runtime.InteropServices;
+using Microsoft.FlightSimulator.SimConnect;
 using System.Threading.Tasks;
 
 namespace SimConnect3
 {
     /// <summary>
-    /// (Pere 2026-12-16) MÃ²dul AP del TBM (G3000): els 4 rotatius pintats, vistos des de dalt (proposta aprovada a la URL).
-    /// HDG = el del G1000 (un sol pom amb tres osques), una mica mÃ©s clar i sense marca blanca; CRS1, ALT SEL i CRS2 = un
-    /// pom comÃº (tapa llisa i, a sota, una corona de 24 dents). L'anell negre del bisell Ã©s el del fons. Es pinten un sol
-    /// cop sobre una cÃ²pia del fons del G3000 (en segon pla, en arrencar).
+    /// (Pere 2026-12-16) Mòdul AP del TBM (G3000): els 4 rotatius pintats, vistos des de dalt (proposta aprovada a la URL).
+    /// HDG = el del G1000 (un sol pom amb tres osques), una mica més clar i sense marca blanca; CRS1, ALT SEL i CRS2 = un
+    /// pom comú (tapa llisa i, a sota, una corona de 24 dents). L'anell negre del bisell és el del fons. Es pinten un sol
+    /// cop sobre una còpia del fons del G3000 (en segon pla, en arrencar).
     /// Centres: el bisell de cada pom comparat amb el de l'ALT SEL (HDG 2384,231; CRS1 2641,231; ALT 3211,231; CRS2 3707,231).
     /// </summary>
     public partial class frmMain
@@ -21,7 +23,7 @@ namespace SimConnect3
             const float Paint = 58.5f, Floor = -9f;
             // HDG del G1000 (Form1.G1kEncoder.cs): radi 54,5, 22 d'alt, vora de 5, osques de radi 26 a 64,5 del centre
             const float OR = 54.5f, SgH = 22f, SgRR = 5f, SgNR = 26f, SgND = 64.5f;
-            // pom comÃº: tapa de radi 49, 22 d'alt, vora de 3; corona de 24 dents (de 51,5 a 57), 11 d'alt
+            // pom comú: tapa de radi 49, 22 d'alt, vora de 3; corona de 24 dents (de 51,5 a 57), 11 d'alt
             const float CapR = 49f, CapH = 22f, CapRR = 3f, GrRoot = 51.5f, GrTip = 57f, GrH = 11f; const int GrN = 24;
             const float Alb = 32f, Spk = 20f, ImpK = 3.5f;
             static readonly float[] L = Nrm(-0.30f, -0.50f, 1f), H = Nrm(L[0], L[1], L[2] + 1f);
@@ -78,7 +80,7 @@ namespace SimConnect3
             public const int R = 60;   // (meitat del costat de la imatge d'un pom)
             public const float PaintR = Paint;
 
-            /// <summary>To (0-255) i cobertura (0-1) del pÃ­xel (i, j) del pom (des del centre), amb ss x ss mostres.</summary>
+            /// <summary>To (0-255) i cobertura (0-1) del píxel (i, j) del pom (des del centre), amb ss x ss mostres.</summary>
             public static void Pixel(bool hdg, int i, int j, int ss, float c, float s, out float val, out float a)
             {
                 float acc = 0; int cov = 0;
@@ -110,8 +112,8 @@ namespace SimConnect3
                                 {
                                     float dif = MathF.Max(0, nx * L[0] + ny * L[1] + nz * L[2]) * sh;
                                     float sp = MathF.Pow(MathF.Max(0, nx * H[0] + ny * H[1] + nz * H[2]), 28) * Spk * sh, fil = MathF.Max(0, nz);
-                                    bool teeth = !hdg && z < GrH + 0.3f;   // (corona dentada: mÃ©s fosca)
-                                    float alb = Alb * (0.85f + 0.012f * z) * Imp(X * c + Y * s, -X * s + Y * c) * (teeth ? 0.7f : 1f) * (hdg ? 1.12f : 1f);   // (HDG: gris setinat una mica mÃ©s clar)
+                                    bool teeth = !hdg && z < GrH + 0.3f;   // (corona dentada: més fosca)
+                                    float alb = Alb * (0.85f + 0.012f * z) * Imp(X * c + Y * s, -X * s + Y * c) * (teeth ? 0.7f : 1f) * (hdg ? 1.12f : 1f);   // (HDG: gris setinat una mica més clar)
                                     v = alb * (0.20f * ao + 0.85f * dif + 0.25f * fil * ao) + sp;
                                 }
                                 acc += v;
@@ -169,8 +171,8 @@ namespace SimConnect3
         }
 
         /// <summary>
-        /// (Pere 2026-12-16) Pom del TBM que gira (11,25Â° per pas, animat) i, en prÃ©mer-lo, es fa un 5 % mÃ©s petit amb negre al
-        /// voltant. A l'angle 0 i sense prÃ©mer no pinta res (ja Ã©s al fons). Mentre gira, una mostra per pÃ­xel; quan s'atura,
+        /// (Pere 2026-12-16) Pom del TBM que gira (11,25° per pas, animat) i, en prémer-lo, es fa un 5 % més petit amb negre al
+        /// voltant. A l'angle 0 i sense prémer no pinta res (ja és al fons). Mentre gira, una mostra per píxel; quan s'atura,
         /// la imatge bona (3 x 3) es fa en segon pla.
         /// </summary>
         private sealed class TbmEncoder
@@ -245,7 +247,7 @@ namespace SimConnect3
                     {
                         if (anim || _bmp == null || _bmpAng != ShownO)
                         {
-                            var b = Render(ShownO, 1);   // (mentre gira: rÃ pid)
+                            var b = Render(ShownO, 1);   // (mentre gira: ràpid)
                             _bmp?.Dispose(); _bmp = b; _bmpAng = ShownO; _bmpGood = false;
                         }
                     }
@@ -253,7 +255,7 @@ namespace SimConnect3
                 }
                 if (!anim && !_bmpGood) StartGood(ShownO);
                 if (bmp == null) return;
-                if (ShownO == 0 && PressT <= 0 && _bmpGood) return;   // (el fons ja el tÃ© tal qual)
+                if (ShownO == 0 && PressT <= 0 && _bmpGood) return;   // (el fons ja el té tal qual)
                 int x0 = Center.X - R, y0 = Center.Y - R;
                 var oldI = g.InterpolationMode; var oldP = g.PixelOffsetMode; var oldS = g.SmoothingMode;
                 g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
@@ -261,7 +263,7 @@ namespace SimConnect3
                 if (PressT <= 0) g.DrawImage(bmp, new Rectangle(x0, y0, Side, Side));
                 else
                 {
-                    // premut: el forat en negre i, a sobre, tot el pom un 5 % mÃ©s petit des del seu centre
+                    // premut: el forat en negre i, a sobre, tot el pom un 5 % més petit des del seu centre
                     float pc = Center.X + 0.5f, pr = Center.Y + 0.5f, rh = TbmKnobArt.PaintR;
                     g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                     using (var bk = new SolidBrush(Color.FromArgb(255, 3, 3, 3))) g.FillEllipse(bk, pc - rh, pr - rh, 2 * rh, 2 * rh);
@@ -273,7 +275,23 @@ namespace SimConnect3
         }
 
 
-        /// <summary>Pinta els poms del TBM sobre el fons del G3000 (en segon pla) i el canvia quan Ã©s a punt.</summary>
+        // ── (Pere 2026-12-16) els CRS del TBM van al curs del NAV actiu (amb el LOC2 seleccionat, el VOR1_OBI no fa res) ──
+        const uint TbmNavDef = 7530, TbmNavReq = 7530;
+        [StructLayout(LayoutKind.Sequential)] struct TbmNavStruct { public double sel; }
+        /// <summary>AUTOPILOT NAV SELECTED: 1 o 2 (el NAV que segueix el CDI / l'AP).</summary>
+        private int _tbmNavSel = 1;
+
+        private void RegisterTbmNav()
+        {
+            if (simconnect == null) return;
+            var def = (DEFINITIONS)TbmNavDef;
+            simconnect.AddToDataDefinition(def, "AUTOPILOT NAV SELECTED", "Number", SIMCONNECT_DATATYPE.FLOAT64, 0, SimConnect.SIMCONNECT_UNUSED);
+            simconnect.RegisterDataDefineStruct<TbmNavStruct>(def);
+            simconnect.RequestDataOnSimObject((REQUESTS)TbmNavReq, def, SimConnect.SIMCONNECT_OBJECT_ID_USER,
+                SIMCONNECT_PERIOD.VISUAL_FRAME, SIMCONNECT_DATA_REQUEST_FLAG.CHANGED, 0, 0, 0);
+        }
+
+        /// <summary>Pinta els poms del TBM sobre el fons del G3000 (en segon pla) i el canvia quan és a punt.</summary>
         private void StartTbmKnobs()
         {
             var src = _bgG3000Image;

@@ -36,6 +36,8 @@ namespace SimConnect3
             /// </summary>
             public bool Tbm, Vertical;
             public TbmEncoder? TbmEnc;
+            /// <summary>(TBM CRS1 / CRS2) el pas va al curs del NAV actiu: VOR1_OBI o, amb el NAV2 seleccionat, VOR2_OBI.</summary>
+            public bool CrsFollowsNav;
             /// <summary>(Pere 2026-12-16) false: rotatiu doble sense polsador; el cercle del mig no fa res.</summary>
             public bool HasPush = true;
             /// <summary>(Pere 2026-12-16) el polsador només fa l'animació (ALT: el G1000 no hi té cap ordre).</summary>
@@ -436,7 +438,7 @@ namespace SimConnect3
             {
                 Name = "TBM_CRS1", Center = new Point(2641, 231), Size = 160, Single = true, Vertical = true, Tbm = true,
                 StepParam = 0, RepeatRate = 15,
-                OuterDec = SIMCONNECT_EVENTS.G3K_CRS1_DEC, OuterInc = SIMCONNECT_EVENTS.G3K_CRS1_INC,
+                OuterDec = SIMCONNECT_EVENTS.G3K_CRS1_DEC, OuterInc = SIMCONNECT_EVENTS.G3K_CRS1_INC, CrsFollowsNav = true,
                 Push = SIMCONNECT_EVENTS.G3K_CRS1_DIR, PushParam = () => 0,
                 TbmEnc = new TbmEncoder(new Point(2641, 231)),
             },
@@ -462,7 +464,7 @@ namespace SimConnect3
             {
                 Name = "TBM_CRS2", Center = new Point(3707, 231), Size = 160, Single = true, Vertical = true, Tbm = true,
                 StepParam = 0, RepeatRate = 15,
-                OuterDec = SIMCONNECT_EVENTS.G3K_CRS1_DEC, OuterInc = SIMCONNECT_EVENTS.G3K_CRS1_INC,
+                OuterDec = SIMCONNECT_EVENTS.G3K_CRS1_DEC, OuterInc = SIMCONNECT_EVENTS.G3K_CRS1_INC, CrsFollowsNav = true,
                 Push = SIMCONNECT_EVENTS.G3K_CRS2_DIR, PushParam = () => 0,
                 TbmEnc = new TbmEncoder(new Point(3707, 231)),
             },
@@ -529,7 +531,9 @@ namespace SimConnect3
         {
             if (k.NoSim) { G1kEncoderStep(k, zone); return; }   // (només l'animació)
             if (zone == 4 && k.PushVisualOnly) return;   // (només l'animació)
-            simconnect?.TransmitClientEvent(0, k.EventOf(zone), zone == 4 ? (k.PushParam?.Invoke() ?? 1u) : k.StepParam, SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENT_FLAG.GROUPID_IS_PRIORITY);
+            var ev = k.EventOf(zone);
+            if (k.CrsFollowsNav && zone < 2 && _tbmNavSel == 2) ev = zone == 0 ? SIMCONNECT_EVENTS.G3K_CRS2_DEC : SIMCONNECT_EVENTS.G3K_CRS2_INC;
+            simconnect?.TransmitClientEvent(0, ev, zone == 4 ? (k.PushParam?.Invoke() ?? 1u) : k.StepParam, SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENT_FLAG.GROUPID_IS_PRIORITY);
             MarkCommandSent();
             G1kEncoderStep(k, zone);   // el pom pintat gira 11,25°
         }
