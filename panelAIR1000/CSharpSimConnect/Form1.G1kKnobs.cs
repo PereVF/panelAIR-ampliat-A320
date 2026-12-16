@@ -15,7 +15,7 @@ namespace SimConnect3
     /// sense farciment, i − / +) fins a 2 s després de l'últim toc. Sense cap altre impuls de color en prémer.
     /// Mantenint el dit a + o − més de 0,6 s, els números corren (5 passos per segon). Les zones només es veuen amb l'opció "Show knob zones while turning" de l'AUX, com a l'A320. Amb F12 el conjunt es mou (arrossegant-lo) i es fa més gran
     /// o més petit des del centre (el quadradet taronja de baix a l'esquerra); es guarda al fitxer de calibratge (línia KNOB).
-    /// De moment només el NAV del PFD.
+    /// De moment, el NAV (doble) i el HDG (un sol pom) del PFD.
     /// </summary>
     public partial class frmMain
     {
@@ -25,7 +25,19 @@ namespace SimConnect3
             public Point Center;            // centre del cercle (coordenades de l'app, 3840x2160)
             public int Size;                // costat del quadrat gran (amplada de la fila de dalt)
             public SIMCONNECT_EVENTS OuterDec, OuterInc, InnerDec, InnerInc, Push;
+            /// <summary>
+            /// (Pere 2026-12-16) Rotatiu d'un sol pom (p.ex. HDG): només un − i un + a cada costat del cercle, a l'alçada del
+            /// centre, de la mida dels rectangles de dalt del doble i amb la forma del cercle. Fa servir OuterDec / OuterInc.
+            /// </summary>
+            public bool Single;
+            /// <summary>Valor que acompanya cada pas (NAV: 1, com el RotAIR; HDG: 0).</summary>
+            public uint StepParam = 1;
+            /// <summary>Valor del polsador (null: 1). HDG SYNC: el rumb actual.</summary>
+            public Func<uint>? PushParam;
             public DateTime ZonesUntil = DateTime.MinValue;
+
+            /// <summary>Zones del rotatiu: 0 −, 1 + (de dalt al doble), 2 − i 3 + (de baix, només al doble), 4 polsador.</summary>
+            public int[] Zones => Single ? new[] { 0, 1, 4 } : new[] { 0, 1, 2, 3, 4 };
 
             float HalfGap => Math.Max(2f, Size * 0.02f);
             float Top => Size / 2f - HalfGap;          // costat dels quadrats de dalt
@@ -40,7 +52,7 @@ namespace SimConnect3
             {
                 float g = HalfGap, a = i < 2 ? Top : Bottom, w = a * WidthFactor;
                 float x = i % 2 == 0 ? Center.X - g - w : Center.X + g;   // (s'eixamplen cap a fora: la vora de dins no es mou)
-                float y = i < 2 ? Center.Y - g - a : Center.Y + g;
+                float y = Single ? Center.Y - a / 2 : i < 2 ? Center.Y - g - a : Center.Y + g;   // (simple: a l'alçada del centre)
                 return new RectangleF(x, y, w, a);
             }
 
@@ -48,8 +60,8 @@ namespace SimConnect3
             {
                 get
                 {
-                    var u = RectangleF.Union(Square(0), Square(1));
-                    u = RectangleF.Union(u, Square(2)); u = RectangleF.Union(u, Square(3));
+                    var u = new RectangleF(Center.X - Radius, Center.Y - Radius, 2 * Radius, 2 * Radius);
+                    foreach (int z in Zones) if (z < 4) u = RectangleF.Union(u, Square(z));
                     return Rectangle.Ceiling(u);
                 }
             }
@@ -62,7 +74,7 @@ namespace SimConnect3
             {
                 float dx = p.X - Center.X, dy = p.Y - Center.Y;
                 if (dx * dx + dy * dy <= Radius * Radius) return 4;
-                for (int i = 0; i < 4; i++) if (Square(i).Contains(p)) return i;
+                foreach (int z in Zones) if (z < 4 && Square(z).Contains(p)) return z;
                 return -1;
             }
 
@@ -87,6 +99,7 @@ namespace SimConnect3
                 }
                 var q = RectangleF.Inflate(Square(zone), -inset, -inset);
                 float rr = Radius + inset;
+                if (Single) { SinglePath(path, q, zone % 2 == 0, rr); return path; }
                 bool left = zone % 2 == 0, top = zone < 2;
                 float ix = left ? q.Right : q.Left, iy = top ? q.Bottom : q.Top;    // vores de dins
                 float ox = left ? q.Left : q.Right, oy = top ? q.Top : q.Bottom;    // vores de fora
@@ -120,6 +133,41 @@ namespace SimConnect3
                 Corner(path, Toward(O, B, rc), O, s);
                 path.CloseFigure();
                 return path;
+            }
+
+            /// <summary>
+            /// (simple) Rectangle a l'alçada del centre: el costat de dins és l'arc del cercle, que talla les vores de dalt i de
+            /// baix; les dues cantonades de fora, una mica arrodonides.
+            /// </summary>
+            void SinglePath(GraphicsPath path, RectangleF q, bool left, float rr)
+            {
+                float cx = Center.X, cy = Center.Y, sx = left ? -1 : 1;
+                float ox = left ? q.Left : q.Right;
+                float rc = Math.Min(5f, Math.Min(q.Width, q.Height) / 16f);
+                float ht = q.Top - cy, hb = q.Bottom - cy;
+                if (rr <= Math.Max(Math.Abs(ht), Math.Abs(hb)))   // el cercle no arriba a les vores de dalt i de baix
+                {
+                    var r0 = new PointF(q.Left, q.Top); var r1 = new PointF(q.Right, q.Top); var r2 = new PointF(q.Right, q.Bottom); var r3 = new PointF(q.Left, q.Bottom);
+                    RoundedPolygon(path, new[] { r0, r1, r2, r3 }, rc);
+                    return;
+                }
+                var OT = new PointF(ox, q.Top); var OB = new PointF(ox, q.Bottom);
+                var PT = new PointF(cx + sx * (float)Math.Sqrt(rr * rr - ht * ht), q.Top);      // tall a la vora de dalt
+                var PB = new PointF(cx + sx * (float)Math.Sqrt(rr * rr - hb * hb), q.Bottom);   // tall a la vora de baix
+                double a1 = Math.Atan2(PT.Y - cy, PT.X - cx) * 180 / Math.PI;
+                double a2 = Math.Atan2(PB.Y - cy, PB.X - cx) * 180 / Math.PI;
+                double sweep = a2 - a1;
+                while (sweep > 180) sweep -= 360;
+                while (sweep < -180) sweep += 360;
+                rc = Math.Min(rc, Math.Min(Dist(OT, PT), Dist(OT, OB)) / 2f);
+                var s = Toward(OT, PT, rc);
+                path.AddLine(s, PT);
+                path.AddArc(cx - rr, cy - rr, 2 * rr, 2 * rr, (float)a1, (float)sweep);
+                path.AddLine(PB, Toward(OB, PB, rc));
+                Corner(path, Toward(OB, PB, rc), OB, Toward(OB, OT, rc));
+                path.AddLine(Toward(OB, OT, rc), Toward(OT, OB, rc));
+                Corner(path, Toward(OT, OB, rc), OT, s);
+                path.CloseFigure();
             }
 
             static float Dist(PointF a, PointF b) => (float)Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
@@ -158,6 +206,14 @@ namespace SimConnect3
                 OuterDec = SIMCONNECT_EVENTS.NAV_OUTER_DEC, OuterInc = SIMCONNECT_EVENTS.NAV_OUTER_INC,
                 InnerDec = SIMCONNECT_EVENTS.NAV_INNER_DEC, InnerInc = SIMCONNECT_EVENTS.NAV_INNER_INC,
                 Push = SIMCONNECT_EVENTS.NAV_PUSH,
+            },
+            // HDG del PFD, un sol pom (centre mesurat a la pantalla 4K: 111, 470). Les mateixes ordres que el RotAIR:
+            // HEADING_BUG_INC / DEC i, prement-lo, HDG SYNC (HEADING_BUG_SET amb el rumb actual; s'hi posa a EnsureG1kTouchFilter)
+            new G1kDualKnob
+            {
+                Name = "PFD_HDG", Center = new Point(111, 470), Size = 160, Single = true, StepParam = 0,
+                OuterDec = SIMCONNECT_EVENTS.HDG_BUG_DEC, OuterInc = SIMCONNECT_EVENTS.HDG_BUG_INC,
+                Push = SIMCONNECT_EVENTS.HDG_SYNC,
             },
         };
 
@@ -210,7 +266,7 @@ namespace SimConnect3
 
         private void G1kStep(G1kDualKnob k, int zone)
         {
-            simconnect?.TransmitClientEvent(0, k.EventOf(zone), 1, SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENT_FLAG.GROUPID_IS_PRIORITY);
+            simconnect?.TransmitClientEvent(0, k.EventOf(zone), zone == 4 ? (k.PushParam?.Invoke() ?? 1u) : k.StepParam, SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENT_FLAG.GROUPID_IS_PRIORITY);
             MarkCommandSent();
         }
 
@@ -277,6 +333,9 @@ namespace SimConnect3
         {
             if (_g1kTouchFilterOn) return;
             _g1kTouchFilterOn = true;
+            // HDG SYNC: el bug al rumb actual (com el RotAIR)
+            foreach (var k in _g1kKnobs.Where(o => o.Push == SIMCONNECT_EVENTS.HDG_SYNC))
+                k.PushParam = () => (uint)((((int)Math.Round(_headingIndicator)) % 360 + 360) % 360);
             System.Windows.Forms.Application.AddMessageFilter(new G1kTouchFilter(this));
         }
 
@@ -361,7 +420,7 @@ namespace SimConnect3
                 {
                     using var fill = new SolidBrush(Color.FromArgb(120, 0, 120, 255));
                     using var pen = new Pen(_g1kKnobDrag == k || _g1kKnobResize == k ? Color.Yellow : Color.White, 2);
-                    for (int z = 0; z < 5; z++)
+                    foreach (int z in k.Zones)
                     {
                         using var path = k.ZonePath(z, 0);
                         g.FillPath(fill, path);
@@ -379,7 +438,7 @@ namespace SimConnect3
                     // (botó del dit: totes les zones a la vista, com els altres botons)
                     using var br = new SolidBrush(Color.FromArgb(60, Color.Orange));
                     using var pen = new Pen(Color.Orange, 2);
-                    for (int z = 0; z < 5; z++) { using var path = k.ZonePath(z, 1); g.FillPath(br, path); g.DrawPath(pen, path); }
+                    foreach (int z in k.Zones) { using var path = k.ZonePath(z, 1); g.FillPath(br, path); g.DrawPath(pen, path); }
                 }
                 else if (panelAIR1000.A320OverheadControl.ShowKnobZones && now < k.ZonesUntil)   // (opció de l'AUX, com a l'A320)
                 {
@@ -387,7 +446,7 @@ namespace SimConnect3
                     // (Color.Orange, 2 px), sense farciment, i − / +
                     const float Stroke = 2f, Inset = 3f;
                     using var pe = new Pen(Color.Orange, Stroke) { LineJoin = LineJoin.Round };
-                    for (int z = 0; z < 5; z++)
+                    foreach (int z in k.Zones)
                     {
                         using var path = k.ZonePath(z, Inset);
                         g.DrawPath(pe, path);
@@ -405,7 +464,7 @@ namespace SimConnect3
             float sz = Math.Max(8f, Math.Min(16f, q.Height * 0.22f));
             float m = 2f + stroke + 4f + sz / 2f;
             float cx = zone % 2 == 0 ? q.Left + m : q.Right - m;
-            float cy = zone < 2 ? q.Top + m : q.Bottom - m;
+            float cy = k.Single ? q.Top + q.Height / 2f : zone < 2 ? q.Top + m : q.Bottom - m;   // (simple: a mitja alçada)
             using var sp = new Pen(Color.Orange, Math.Max(2f, sz / 6f)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
             g.DrawLine(sp, cx - sz / 2, cy, cx + sz / 2, cy);
             if (zone % 2 == 1) g.DrawLine(sp, cx, cy - sz / 2, cx, cy + sz / 2);
