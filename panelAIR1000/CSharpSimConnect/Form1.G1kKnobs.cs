@@ -30,8 +30,10 @@ namespace SimConnect3
             /// centre, de la mida dels rectangles de dalt del doble i amb la forma del cercle. Fa servir OuterDec / OuterInc.
             /// </summary>
             public bool Single;
-            /// <summary>(Pere 2026-12-16) false: rotatiu doble sense polsador (ALT); el cercle del mig no fa res.</summary>
+            /// <summary>(Pere 2026-12-16) false: rotatiu doble sense polsador; el cercle del mig no fa res.</summary>
             public bool HasPush = true;
+            /// <summary>(Pere 2026-12-16) el polsador només fa l'animació (ALT: el G1000 no hi té cap ordre).</summary>
+            public bool PushVisualOnly;
             /// <summary>Valor que acompanya cada pas (NAV: 1, com el RotAIR; HDG: 0).</summary>
             public uint StepParam = 1;
             /// <summary>Passos per segon mantenint el dit (NAV: 5; HDG: 15, Pere 2026-12-16: 3 vegades més ràpid).</summary>
@@ -302,7 +304,7 @@ namespace SimConnect3
                 OuterDec = SIMCONNECT_EVENTS.BARO_DEC, OuterInc = SIMCONNECT_EVENTS.BARO_INC,
                 InnerDec = SIMCONNECT_EVENTS.CRS_DEC, InnerInc = SIMCONNECT_EVENTS.CRS_INC,
                 Push = SIMCONNECT_EVENTS.CRS_PUSH, PushParam = () => 0,
-                Encoder = new G1kEncoder3D(new Point(1675, 468)),
+                Encoder = new G1kEncoder3D(new Point(1675, 468), triangle: true),   // (pom petit en triangle arrodonit)
             },
             new G1kDualKnob
             {
@@ -312,10 +314,10 @@ namespace SimConnect3
                 Push = SIMCONNECT_EVENTS.CRSR_PFD_PUSH, PushParam = () => 0,
                 Encoder = new G1kEncoder3D(new Point(1674, 1067)),
             },
-            // ALT: el del G1000 no té polsador
+            // ALT: el G1000 no hi té cap ordre de polsador; el cercle del mig només fa l'animació d'enfonsar-se
             new G1kDualKnob
             {
-                Name = "PFD_ALT", Center = new Point(108, 1073), Size = 160, HasPush = false,
+                Name = "PFD_ALT", Center = new Point(108, 1073), Size = 160, PushVisualOnly = true,
                 OuterDec = SIMCONNECT_EVENTS.ALT_G1000_OUTER_DEC, OuterInc = SIMCONNECT_EVENTS.ALT_G1000_OUTER_INC,
                 InnerDec = SIMCONNECT_EVENTS.ALT_G1000_INNER_DEC, InnerInc = SIMCONNECT_EVENTS.ALT_G1000_INNER_INC,
                 Encoder = new G1kEncoder3D(new Point(108, 1067)),
@@ -371,6 +373,7 @@ namespace SimConnect3
 
         private void G1kStep(G1kDualKnob k, int zone)
         {
+            if (zone == 4 && k.PushVisualOnly) return;   // (només l'animació)
             simconnect?.TransmitClientEvent(0, k.EventOf(zone), zone == 4 ? (k.PushParam?.Invoke() ?? 1u) : k.StepParam, SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENT_FLAG.GROUPID_IS_PRIORITY);
             MarkCommandSent();
             G1kEncoderStep(k, zone);   // el pom pintat gira 11,25°
@@ -385,6 +388,7 @@ namespace SimConnect3
                 int zone = k.HitZone(p);
                 if (zone < 0 || IsHiddenByActiveCover(k.Bounds)) continue;
                 _g1kPress = k; _g1kPressZone = zone; _g1kPressStart = s_g1kClock.Elapsed.TotalSeconds; _g1kRpDone = 0;
+                if (zone == 4) G1kEncoderPush(k, true);   // el pom petit s'enfonsa mentre es prem
                 k.ZonesUntil = DateTime.UtcNow.AddSeconds(2);   // (Pere 2026-12-15) les 5 zones, fins a 2 s després de l'últim toc
                 InvalidateG1kKnob(k);
                 pbMain.Update();
@@ -399,6 +403,7 @@ namespace SimConnect3
         {
             if (_g1kPress is not G1kDualKnob k) return;
             if (_g1kRpDone == 0) G1kStep(k, _g1kPressZone);
+            if (_g1kPressZone == 4) G1kEncoderPush(k, false);
             _g1kPress = null;
             k.ZonesUntil = DateTime.UtcNow.AddSeconds(2);
             StartG1kKnobTimer();

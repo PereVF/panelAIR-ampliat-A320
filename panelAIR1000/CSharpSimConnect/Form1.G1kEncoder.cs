@@ -45,22 +45,46 @@ namespace SimConnect3
 
             // per mostra: 0 res, 1 fons del forat, 2 panell (només ombra), 3 anell, 4 pom interior, 13 / 14 estriat
             // (la geometria és la mateixa per a tots els poms: es calcula un sol cop i es comparteix)
-            static byte[] _typ = Array.Empty<byte>();
-            static float[] _nx = Array.Empty<float>(), _ny = Array.Empty<float>(), _nz = Array.Empty<float>(),
-                    _sh = Array.Empty<float>(), _ao = Array.Empty<float>(), _th = Array.Empty<float>(), _zz = Array.Empty<float>(), _rr = Array.Empty<float>();
+            sealed class Geo
+            {
+                public byte[] Typ; public float[] Nx, Ny, Nz, Sh, Ao, Th, Zz, Rr;
+                public Geo(int n) { Typ = new byte[n]; Nx = new float[n]; Ny = new float[n]; Nz = new float[n]; Sh = new float[n]; Ao = new float[n]; Th = new float[n]; Zz = new float[n]; Rr = new float[n]; }
+                public Geo Clone()
+                {
+                    var g = new Geo(0)
+                    {
+                        Typ = (byte[])Typ.Clone(), Nx = (float[])Nx.Clone(), Ny = (float[])Ny.Clone(), Nz = (float[])Nz.Clone(), Sh = (float[])Sh.Clone(),
+                        Ao = (float[])Ao.Clone(), Th = (float[])Th.Clone(), Zz = (float[])Zz.Clone(), Rr = (float[])Rr.Clone()
+                    };
+                    return g;
+                }
+            }
+            static Geo? s_geo;
             static volatile bool _ready;
             static Task? _build;
             static readonly object s_buildLock = new();
-            Bitmap? _bmp;
+            Bitmap? _bmp, _bmpIn;   // (tot / només el pom petit, per fer-lo petit en prémer)
             float _bmpO = float.NaN, _bmpI = float.NaN;
 
             /// <summary>Angles (radiants): objectiu (pas fet) i el que es veu (animat cap a l'objectiu).</summary>
             public float TargetO, TargetI, ShownO, ShownI;
-            public bool Animating => MathF.Abs(TargetO - ShownO) > 0.003f || MathF.Abs(TargetI - ShownI) > 0.003f;
+            public bool Animating => MathF.Abs(TargetO - ShownO) > 0.003f || MathF.Abs(TargetI - ShownI) > 0.003f
+                                     || PressT != PressTarget || (PressT > 0 && !_pressHeld);
             public bool Ready => _ready;
+
+            // ── (Pere 2026-12-16) polsador: en prémer, el pom petit es fa un 5 % més petit des del seu centre i el cercle
+            // que queda lliure al voltant es veu negre; en deixar-lo, torna. Transició curta (~50 ms) i, si el toc és molt
+            // curt, es queda premut un mínim de 150 ms perquè es vegi.
+            public float PressT;            // 0 normal, 1 premut del tot
+            bool _pressHeld;
+            long _pressMinUntil;
+            const float PressShrink = 0.05f;
+            float PressTarget => _pressHeld || Environment.TickCount64 < _pressMinUntil ? 1f : 0f;
+            public void Press() { _pressHeld = true; _pressMinUntil = Environment.TickCount64 + 150; }
+            public void Release() { _pressHeld = false; }
             /// <summary>Centre del pom al fons del G1000 (no es mou amb les zones de F12: és part del panell).</summary>
             public readonly Point Center;
-            public G1kEncoder3D(Point center) { Center = center; }
+            public G1kEncoder3D(Point center, bool triangle = false) { Center = center; _tri = triangle; }
 
             public void EnsureBuilt(Action? done = null)
             {
@@ -74,9 +98,29 @@ namespace SimConnect3
             {
                 ShownO = MathF.Abs(TargetO - ShownO) > 0.003f ? ShownO + (TargetO - ShownO) * 0.45f : TargetO;
                 ShownI = MathF.Abs(TargetI - ShownI) > 0.003f ? ShownI + (TargetI - ShownI) * 0.45f : TargetI;
+                float pt = PressTarget;
+                PressT = pt > PressT ? MathF.Min(pt, PressT + 0.34f) : MathF.Max(pt, PressT - 0.34f);
             }
 
-            static int s_last;
+            [ThreadStatic] static int s_last;
+            /// <summary>(Pere 2026-12-16) pom petit en triangle arrodonit (CRS): angle del pom (cos, sin), per fil.</summary>
+            [ThreadStatic] static bool s_tri;
+            [ThreadStatic] static float s_tc, s_ts;
+            // triangle equilàter amb un vèrtex cap a la dreta: vèrtex a 34,5 px a la base (dins el forat de 37), cantonades de radi 7
+            const float TriRound = 7f;
+            static readonly float TriHalf = (34.5f - TriRound) * MathF.Sqrt(3) / 2;
+            /// <summary>Distància (2D) al contorn del pom petit a la base (negativa a dins).</summary>
+            static float InnerDist(float x, float y, float r)
+            {
+                if (!s_tri) return r - IR;
+                float lx = x * s_tc + y * s_ts, ly = -x * s_ts + y * s_tc;     // (al marc del pom)
+                const float k = 1.7320508f;
+                float qx = MathF.Abs(ly) - TriHalf, qy = lx + TriHalf / k;     // (triangle d'iq amb el vèrtex cap a +lx)
+                if (qx + k * qy > 0) { float tx = (qx - k * qy) / 2, ty = (-k * qx - qy) / 2; qx = tx; qy = ty; }
+                qx -= Math.Clamp(qx, -2 * TriHalf, 0);
+                float d = -MathF.Sqrt(qx * qx + qy * qy) * MathF.Sign(qy);
+                return d - TriRound;
+            }
             static float SdfK(float x, float y, float z)
             {
                 float r = MathF.Sqrt(x * x + y * y);
@@ -84,8 +128,8 @@ namespace SimConnect3
                 f1 = MathF.Max(f1, (z - HO + CS * (r - GR)) * CN);                 // cara de dalt cònica
                 f1 = MathF.Max(f1, (z - (HO - Cone) + BS * (r - (OR - KB))) * BN);  // corona del perímetre
                 float g = MathF.Max(r - GR, HO - 4 - z); f1 = MathF.Max(f1, -g);    // tall recte per dins (escletxa)
-                float zz = z < HO ? HO : z, ri = IR - ITap * (zz - HO);
-                float dx = (r - (ri - RR)) * KI, dz = z - (ZT - RR);
+                float zz = z < HO ? HO : z;
+                float dx = (InnerDist(x, y, r) + ITap * (zz - HO) + RR) * KI, dz = z - (ZT - RR);
                 float f2 = MathF.Sqrt(MathF.Max(dx, 0) * MathF.Max(dx, 0) + MathF.Max(dz, 0) * MathF.Max(dz, 0)) + MathF.Min(MathF.Max(dx, dz), 0) - RR;
                 f2 = MathF.Max(f2, HO - 4.5f - z);
                 s_last = f2 < f1 ? 4 : 3;
@@ -93,19 +137,33 @@ namespace SimConnect3
             }
             static float Sdf(float x, float y, float z) => MathF.Min(SdfK(x, y, z), (z - Collar(MathF.Sqrt(x * x + y * y))) * 0.94f);
 
+            /// <summary>Coordenades de la 4K (respecte del centre) de la mostra s.</summary>
+            static void SampleXY(int s, out float X, out float Y)
+            {
+                const int k = SS * SS;
+                int p = s / k, q = s % k, i = p % Side, j = p / Side, sx = q % SS, sy = q / SS;
+                X = i - Bound + (sx + 0.5f) / SS - 0.5f; Y = j - Bound + (sy + 0.5f) / SS - 0.5f;
+            }
+
             static void Build()
             {
                 int n = Side * Side * SS * SS;
-                var typ = new byte[n]; var nxA = new float[n]; var nyA = new float[n]; var nzA = new float[n];
-                var shA = new float[n]; var aoA = new float[n]; var thA = new float[n]; var zzA = new float[n]; var rrA = new float[n];
-                int s = 0;
-                for (int j = 0; j < Side; j++)
-                    for (int i = 0; i < Side; i++)
-                        for (int sy = 0; sy < SS; sy++)
-                            for (int sx = 0; sx < SS; sx++, s++)
+                var geo = new Geo(n);
+                s_tri = false;
+                for (int s = 0; s < n; s++) Trace(geo, s);
+                s_geo = geo;
+                _ready = true;
+            }
+
+            /// <summary>Raig de la mostra s: on toca, normal, ombra i oclusió (amb la forma del pom petit d'aquest fil).</summary>
+            static void Trace(Geo geo, int s)
+            {
+                var typ = geo.Typ; var nxA = geo.Nx; var nyA = geo.Ny; var nzA = geo.Nz; var shA = geo.Sh; var aoA = geo.Ao; var thA = geo.Th; var zzA = geo.Zz; var rrA = geo.Rr;
+                SampleXY(s, out float X, out float Y);
+                typ[s] = 0;
+                if (MathF.Sqrt(X * X + Y * Y) > Bound) return;
+                {
                             {
-                                float X = i - Bound + (sx + 0.5f) / SS - 0.5f, Y = j - Bound + (sy + 0.5f) / SS - 0.5f;
-                                if (MathF.Sqrt(X * X + Y * Y) > Bound) continue;
                                 // (coordenades del pom: més petit i baixat, perquè la vora de baix quedi on era)
                                 float px = X / KS, py = (Y - KDY) / KS, pz = ZT + 0.6f;
                                 for (int it = 0; it < 140; it++)
@@ -141,11 +199,48 @@ namespace SimConnect3
                                 float r = MathF.Sqrt(px * px + py * py);
                                 if (t == 3 && MathF.Abs(nz) < 0.7f && r > GR + 0.5f && pz >= 0.8f && pz <= HO - 0.3f) t = 13;
                                 if (t == 4 && MathF.Abs(nz) < 0.7f && pz >= HO + 0.2f && pz <= ZT - RR - 0.4f) t = 14;
+                                if (t == 3 && r < GR - 0.05f && pz < HO - 0.5f) t = 5;   // (fons del forat del pom petit: negre)
+                                if (s_tri && t == 14) t = 4;                               // (el triangle del CRS no és estriat)
                                 typ[s] = (byte)t; nxA[s] = nx; nyA[s] = ny; nzA[s] = nz; shA[s] = res * res * (3 - 2 * res);
                                 aoA[s] = MathF.Max(0.25f, ao); thA[s] = MathF.Atan2(py, px); zzA[s] = pz; rrA[s] = r;
                             }
-                _typ = typ; _nx = nxA; _ny = nyA; _nz = nzA; _sh = shA; _ao = aoA; _th = thA; _zz = zzA; _rr = rrA;
-                _ready = true;
+                }
+            }
+
+            // ── (CRS) el pom petit és un triangle: la seva part es torna a calcular quan gira ──
+            /// <summary>Radi (de la 4K, des del centre del pom) fins on arriba el triangle i la seva ombra.</summary>
+            const float DynR = 50f;
+            static int[]? s_dynIdx;
+            readonly bool _tri;
+            Geo? _own;
+            float _geoAng = float.NaN; bool _geoFast;
+            Geo G => _own ?? s_geo!;
+
+            void UpdateTriangle(bool fast)
+            {
+                if (!_tri) return;
+                if (s_dynIdx == null)
+                {
+                    var l = new System.Collections.Generic.List<int>();
+                    for (int s = 0; s < Side * Side * SS * SS; s++)
+                    {
+                        SampleXY(s, out float X, out float Y);
+                        float lx = X / KS, ly = (Y - KDY) / KS;
+                        if (lx * lx + ly * ly < DynR * DynR) l.Add(s);
+                    }
+                    s_dynIdx = l.ToArray();
+                }
+                if (_geoAng == ShownI && (_geoFast == false || fast)) return;
+                _own ??= s_geo!.Clone();
+                s_tri = true; s_tc = MathF.Cos(ShownI); s_ts = MathF.Sin(ShownI);
+                const int mid = SS * SS / 2;
+                foreach (int s in s_dynIdx)
+                {
+                    if (fast && s % (SS * SS) != mid) { _own.Typ[s] = 255; continue; }   // (mentre gira: una mostra per píxel)
+                    Trace(_own, s);
+                }
+                s_tri = false;
+                _geoAng = ShownI; _geoFast = fast;
             }
 
             // ── imperfeccions (soroll de valor enganxat al pom) ──
@@ -181,16 +276,24 @@ namespace SimConnect3
             public Bitmap? Image()
             {
                 if (!_ready) return null;
-                if (_bmp != null && _bmpO == ShownO && _bmpI == ShownI) return _bmp;
+                bool fast = Animating;
+                if (_bmp != null && _bmpO == ShownO && _bmpI == ShownI && !(_tri && _geoFast && !fast)) return _bmp;
+                UpdateTriangle(fast);
+                var gg = G;
+                var _typ = gg.Typ; var _nx = gg.Nx; var _ny = gg.Ny; var _nz = gg.Nz; var _sh = gg.Sh; var _ao = gg.Ao; var _th = gg.Th; var _zz = gg.Zz; var _rr = gg.Rr;
                 _bmp ??= new Bitmap(Side, Side, PixelFormat.Format32bppPArgb);
+                _bmpIn ??= new Bitmap(Side, Side, PixelFormat.Format32bppPArgb);
                 var px = new int[Side * Side];
+                var pxIn = new int[Side * Side];
                 const int k = SS * SS;
                 for (int p = 0, s = 0; p < Side * Side; p++, s += k)
                 {
-                    float R = 0, A = 0;
+                    float R = 0, A = 0, RIn = 0, AIn = 0; int cnt = 0;
                     for (int q = 0; q < k; q++)
                     {
                         int i = s + q, t = _typ[i];
+                        if (t == 255) continue;   // (mostra no calculada mentre gira el triangle)
+                        cnt++;
                         if (t == 0) continue;
                         float sh = _sh[i];
                         if (t == 2) { A += 0.62f * (1 - sh); continue; }
@@ -203,6 +306,7 @@ namespace SimConnect3
                             R += cv * fa; A += fa + (1 - fa) * 0.62f * (1 - sh);
                             continue;
                         }
+                        if (t == 5) { R += 7 * (0.5f + 0.5f * sh); A += 1; continue; }   // fons del forat del pom petit
                         float nx = _nx[i], ny = _ny[i], nz = _nz[i], kao = 1;
                         bool inner = t == 4 || t == 14;
                         float ang = inner ? ShownI : ShownO;
@@ -225,21 +329,33 @@ namespace SimConnect3
                         float sp = MathF.Pow(MathF.Max(0, nx * H[0] + ny * H[1] + nz * H[2]), 28) * Spk * sh;
                         float fil = MathF.Max(0, nz);   // (llum de farciment des de davant)
                         float alb = Alb * (0.85f + 0.012f * _zz[i]) * Imp(inner, _rr[i], _th[i] - ang);
-                        R += alb * (0.20f * _ao[i] * kao + 0.85f * dif + (t > 10 ? 0.55f : 0.25f) * fil * _ao[i] * kao) + sp * kao;
-                        A += 1;
+                        float cv2 = alb * (0.20f * _ao[i] * kao + 0.85f * dif + (t > 10 ? 0.55f : 0.25f) * fil * _ao[i] * kao) + sp * kao;
+                        R += cv2; A += 1;
+                        if (inner) { RIn += cv2; AIn += 1; }
                     }
-                    if (A <= 0) { px[p] = 0; continue; }
-                    float v = R / A, al = A / k;                     // (premultiplicat: color * alfa)
-                    int a8 = (int)MathF.Round(Math.Clamp(al, 0, 1) * 255);
-                    int c8 = (int)MathF.Round(Math.Clamp(v * al, 0, 255));
-                    int b8 = (int)MathF.Round(Math.Clamp(v * 0.99f * al, 0, 255));
-                    px[p] = (a8 << 24) | (c8 << 16) | (c8 << 8) | b8;
+                    if (cnt == 0) cnt = 1;
+                    pxIn[p] = Pm(RIn, AIn, cnt);
+                    px[p] = Pm(R, A, cnt);
                 }
                 var bd = _bmp.LockBits(new Rectangle(0, 0, Side, Side), ImageLockMode.WriteOnly, PixelFormat.Format32bppPArgb);
                 try { System.Runtime.InteropServices.Marshal.Copy(px, 0, bd.Scan0, px.Length); }
                 finally { _bmp.UnlockBits(bd); }
+                var bi = _bmpIn.LockBits(new Rectangle(0, 0, Side, Side), ImageLockMode.WriteOnly, PixelFormat.Format32bppPArgb);
+                try { System.Runtime.InteropServices.Marshal.Copy(pxIn, 0, bi.Scan0, pxIn.Length); }
+                finally { _bmpIn.UnlockBits(bi); }
                 _bmpO = ShownO; _bmpI = ShownI;
                 return _bmp;
+            }
+
+            /// <summary>Píxel premultiplicat (color * alfa) a partir de la suma de color R i de cobertura A de k mostres.</summary>
+            static int Pm(float R, float A, int k)
+            {
+                if (A <= 0) return 0;
+                float v = R / A, al = A / k;
+                int a8 = (int)MathF.Round(Math.Clamp(al, 0, 1) * 255);
+                int c8 = (int)MathF.Round(Math.Clamp(v * al, 0, 255));
+                int b8 = (int)MathF.Round(Math.Clamp(v * 0.99f * al, 0, 255));
+                return (a8 << 24) | (c8 << 16) | (c8 << 8) | b8;
             }
 
             /// <summary>Dibuixa el pom centrat a (cx, cy) (coordenades de l'app).</summary>
@@ -254,7 +370,19 @@ namespace SimConnect3
                 using (var ia = new ImageAttributes())
                 {
                     ia.SetWrapMode(WrapMode.TileFlipXY);   // (sense vora clara a l'escalar)
-                    g.DrawImage(bmp, new Rectangle((int)MathF.Round(cx) - Bound, (int)MathF.Round(cy) - Bound, Side, Side), 0, 0, Side, Side, GraphicsUnit.Pixel, ia);
+                    int x0 = (int)MathF.Round(cx) - Bound, y0 = (int)MathF.Round(cy) - Bound;
+                    g.DrawImage(bmp, new Rectangle(x0, y0, Side, Side), 0, 0, Side, Side, GraphicsUnit.Pixel, ia);
+                    if (PressT > 0 && _bmpIn != null)
+                    {
+                        // premut: el forat del pom petit en negre i, a sobre, el pom petit reduït des del seu centre
+                        float pxc = x0 + Bound + 0.5f, pyc = y0 + Bound + 0.5f + KDY, rh = GR * KS + 0.3f;
+                        var oldS = g.SmoothingMode; g.SmoothingMode = SmoothingMode.AntiAlias;
+                        using (var bk = new SolidBrush(Color.FromArgb(255, 3, 3, 3))) g.FillEllipse(bk, pxc - rh, pyc - rh, 2 * rh, 2 * rh);
+                        g.SmoothingMode = oldS;
+                        float sc = 1 - PressShrink * PressT;
+                        var dst = new RectangleF(pxc + (x0 - pxc) * sc, pyc + (y0 - pyc) * sc, Side * sc, Side * sc);
+                        g.DrawImage(_bmpIn, new[] { dst.Location, new PointF(dst.Right, dst.Top), new PointF(dst.Left, dst.Bottom) }, new RectangleF(0, 0, Side, Side), GraphicsUnit.Pixel, ia);
+                    }
                 }
                 g.InterpolationMode = oldI; g.PixelOffsetMode = oldP; g.CompositingQuality = oldC;
             }
@@ -284,6 +412,19 @@ namespace SimConnect3
             const float step = MathF.PI * 2 / 32;
             float dir = zone % 2 == 0 ? -1 : 1;
             if (zone < 2) k.Encoder.TargetO += dir * step; else k.Encoder.TargetI += dir * step;
+            StartG1kEncTimer();
+        }
+
+        /// <summary>Polsador (zona 4) premut o deixat: el pom petit s'enfonsa (Form1.G1kEncoder.cs).</summary>
+        private void G1kEncoderPush(G1kDualKnob k, bool down)
+        {
+            if (k.Encoder == null) return;
+            if (down) k.Encoder.Press(); else k.Encoder.Release();
+            StartG1kEncTimer();
+        }
+
+        private void StartG1kEncTimer()
+        {
             if (_g1kEncTimer == null)
             {
                 _g1kEncTimer = new System.Windows.Forms.Timer { Interval = 16 };
