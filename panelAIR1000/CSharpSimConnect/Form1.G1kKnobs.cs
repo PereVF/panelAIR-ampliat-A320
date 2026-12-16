@@ -13,7 +13,7 @@ namespace SimConnect3
     /// petits. Un cercle al mig, que talla les quatre cantonades de dins dels quadrats, és el polsador del rotatiu.
     /// En prémer, es veuen les 5 zones del rotatiu (perímetre groc com el del botó del dit, cantonades una mica arrodonides,
     /// sense farciment, i − / +) fins a 2 s després de l'últim toc. Sense cap altre impuls de color en prémer.
-    /// Mantenint el dit a + o − més de 0,6 s, els números corren (5 passos per segon). Les zones només es veuen amb l'opció "Show knob zones while turning" de l'AUX, com a l'A320. Amb F12 el conjunt es mou (arrossegant-lo) i es fa més gran
+    /// Mantenint el dit a + o − més de 0,6 s, els números corren (NAV 5 passos per segon, HDG 15). Les zones només es veuen amb l'opció "Show knob zones while turning" de l'AUX, com a l'A320. Amb F12 el conjunt es mou (arrossegant-lo) i es fa més gran
     /// o més petit des del centre (el quadradet taronja de baix a l'esquerra); es guarda al fitxer de calibratge (línia KNOB).
     /// De moment, el NAV (doble) i el HDG (un sol pom) del PFD.
     /// </summary>
@@ -32,6 +32,8 @@ namespace SimConnect3
             public bool Single;
             /// <summary>Valor que acompanya cada pas (NAV: 1, com el RotAIR; HDG: 0).</summary>
             public uint StepParam = 1;
+            /// <summary>Passos per segon mantenint el dit (NAV: 5; HDG: 15, Pere 2026-12-16: 3 vegades més ràpid).</summary>
+            public double RepeatRate = 5;
             /// <summary>Valor del polsador (null: 1). HDG SYNC: el rumb actual.</summary>
             public Func<uint>? PushParam;
             public DateTime ZonesUntil = DateTime.MinValue;
@@ -211,7 +213,7 @@ namespace SimConnect3
             // HEADING_BUG_INC / DEC i, prement-lo, HDG SYNC (HEADING_BUG_SET amb el rumb actual; s'hi posa a EnsureG1kTouchFilter)
             new G1kDualKnob
             {
-                Name = "PFD_HDG", Center = new Point(111, 470), Size = 160, Single = true, StepParam = 0,
+                Name = "PFD_HDG", Center = new Point(111, 470), Size = 160, Single = true, StepParam = 0, RepeatRate = 15,
                 OuterDec = SIMCONNECT_EVENTS.HDG_BUG_DEC, OuterInc = SIMCONNECT_EVENTS.HDG_BUG_INC,
                 Push = SIMCONNECT_EVENTS.HDG_SYNC,
             },
@@ -250,10 +252,10 @@ namespace SimConnect3
         }
 
         // ── Com el rotatiu doble de l'A320 (OhKnob DualZones): un toc fa un pas en aixecar el dit; mantenint el dit a + o −
-        // més de 0,6 s, passos seguits, 5 per segon, fins que s'aixeca (llavors ja no fa el pas del toc). Amb el dit, Windows
+        // més de 0,6 s, passos seguits (RepeatRate per segon), fins que s'aixeca (llavors ja no fa el pas del toc). Amb el dit, Windows
         // no envia el clic fins que el dit s'aixeca: el toc es pren directament del WM_POINTERDOWN / WM_POINTERUP tàctil
         // (G1kTouchFilter) i el clic que Windows fabrica després s'ignora.
-        private const double G1kRpDelay = 0.6, G1kRpRate = 5;   // (Pere 2026-12-15: a 10 per segon corria massa)
+        private const double G1kRpDelay = 0.6;   // (la velocitat, a cada rotatiu: RepeatRate)
         private static readonly System.Diagnostics.Stopwatch s_g1kClock = System.Diagnostics.Stopwatch.StartNew();
         private G1kDualKnob? _g1kPress;
         private int _g1kPressZone, _g1kRpDone;
@@ -303,7 +305,7 @@ namespace SimConnect3
             if (_g1kPress is not G1kDualKnob k || _g1kPressZone > 3) return;   // (el polsador no es repeteix)
             double t = s_g1kClock.Elapsed.TotalSeconds - _g1kPressStart - G1kRpDelay;
             if (t < 0) return;
-            int due = 1 + (int)Math.Floor(t * G1kRpRate);
+            int due = 1 + (int)Math.Floor(t * k.RepeatRate);
             while (_g1kRpDone < due) { _g1kRpDone++; G1kStep(k, _g1kPressZone); }
         }
 
