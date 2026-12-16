@@ -11764,6 +11764,7 @@ namespace SimConnect3
                     e.Graphics.DrawRectangle(overlayPen, _g3kRudderTrimZone);
                 }
 
+                DrawG1kKnobs(e.Graphics);     // (TBM) rotatius pintats del mòdul AP i les seves zones (Form1.G1kKnobs.cs)
                 DrawGaPopHints(e.Graphics);   // instruccions de pop-out als forats buits del G3000 (Form1.GaPopouts.cs)
                 DrawShowAreasIcon(e.Graphics);
                 return;
