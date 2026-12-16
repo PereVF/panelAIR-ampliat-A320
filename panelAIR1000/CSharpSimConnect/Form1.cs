@@ -2098,6 +2098,7 @@ namespace SimConnect3
                 if (s != null) { using var src = Image.FromStream(s); _bgImage = new Bitmap(src); }
             using (var s = asm.GetManifestResourceStream("panelAIR1000.Resources.main GA_3000 4K panel_m.png"))
                 if (s != null) { using var src = Image.FromStream(s); _bgG3000Image = new Bitmap(src); }
+            StartTbmKnobs();   // rotatius pintats del mòdul AP del TBM (Form1.TbmKnobs.cs)
 
             pbMain.Paint += PbMain_Paint;
             // En mode demo la finestra es redimensiona i el dibuix es fa a escala (veure PbMain_Paint);
