@@ -178,6 +178,14 @@ namespace SimConnect3
             _ = SendAsync(new { req_id = NextReq(), type = "command_set_is_active", @params = new { commands = new[] { new { id = cid, is_active = true, duration = seconds } } } });
         }
 
+        /// <summary>Com G1kCommand, però espera (fins a <paramref name="ms"/>) que l'ordre hagi sortit (en tancar l'app).</summary>
+        public void G1kCommandAndWait(string cmd, int ms = 1000)
+        {
+            if (!G1kLoaded || _ws == null || !_cmdIds.TryGetValue(cmd, out var cid)) return;
+            try { SendAsync(new { req_id = NextReq(), type = "command_set_is_active", @params = new { commands = new[] { new { id = cid, is_active = true, duration = 0.0 } } } }).Wait(ms); }
+            catch { }
+        }
+
         /// <summary>Escriu un dataref (amb <paramref name="index"/>, un element d'una llista).</summary>
         public void G1kSetDataref(string name, double value, int? index = null)
         {

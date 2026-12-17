@@ -644,9 +644,10 @@ namespace SimConnect3
                 if (_f.IsDisposed || !_f.pbMain.IsHandleCreated || m.HWnd != _f.pbMain.Handle) return false;
                 uint id = (uint)((long)m.WParam & 0xFFFF);
                 if (!GetPointerType(id, out int type) || type != 2 /* PT_TOUCH */) return false;
-                if (m.Msg == WM_POINTERUP) { _f.G1kKnobPressEnd(); return false; }
+                if (m.Msg == WM_POINTERUP) { _f.G1kKnobPressEnd(); _f.XpC172Pointer(null); return false; }   // (X-Plane: Form1.XpC172.cs)
                 long lp = (long)m.LParam;
                 var pt = _f.pbMain.PointToClient(new Point((short)(lp & 0xFFFF), (short)((lp >> 16) & 0xFFFF)));
+                _f.XpC172Pointer(_f.ToVirtualCoords(pt));   // (X-Plane: tecla del G1000 mantinguda amb el dit, Form1.XpC172.cs)
                 _f.G1kKnobPressEnd();
                 _f.G1kKnobPressStart(_f.ToVirtualCoords(pt));
                 return false;   // no es consumeix: la resta de l'app continua igual

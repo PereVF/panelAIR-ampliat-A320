@@ -223,7 +223,8 @@ namespace SimConnect3
             {
                 // tecles del G1000 (PFD, MFD): premudes a X-Plane mentre es manté el dit (CLR mantingut: mapa per defecte;
                 // COM ↔ mantingut: 121.5 d'emergència…); la resta (interruptors, àudio), un toc
-                if (cmd.StartsWith("sim/GPS/g1000")) XpC172Press(cmd); else _xp!.G1kCommand(cmd);
+                if (cmd.StartsWith("sim/GPS/g1000")) { if (!IsTouchPromotedMouse()) XpC172Press(cmd); }   // (amb el dit ja s'ha fet a XpC172Pointer)
+                else _xp!.G1kCommand(cmd);
                 MarkCommandSent();
                 return true;
             }
@@ -263,6 +264,23 @@ namespace SimConnect3
                 _xpHeldTimer.Tick += (s, e) => XpC172Release();
             }
             _xpHeldTimer.Stop(); _xpHeldTimer.Start();
+        }
+
+        /// <summary>
+        /// Dit a la pantalla (WM_POINTERDOWN: punt de l'app; WM_POINTERUP: null). Amb el dit, Windows no envia el clic fins que
+        /// s'aixeca (i si es manté, el converteix en clic dret): les tecles del G1000 es premen i es deixen anar aquí.
+        /// </summary>
+        internal void XpC172Pointer(Point? p)
+        {
+            if (p is not Point pt) { XpC172Release(); return; }
+            if (!XpG1k() || calibrationMode) return;
+            foreach (var b in mainSurface.Buttons)
+                if (b.IsVisible() && b.ClickRect.Contains(pt) && XpC172Cmds.TryGetValue(b.Name, out var cmd) && cmd.StartsWith("sim/GPS/g1000"))
+                {
+                    b.PressedUntilUtc = DateTime.UtcNow.AddMilliseconds(b.PressVisualMs);
+                    XpC172Press(cmd); MarkCommandSent(); pbMain.Invalidate();
+                    return;
+                }
         }
 
         /// <summary>El dit s'aixeca: es deixa anar la tecla del G1000 mantinguda.</summary>
@@ -362,15 +380,16 @@ namespace SimConnect3
             SettleUpdate(_xpC172Settle, wins, missing == 0);
         }
 
-        /// <summary>En tancar l'app: tanca les dues pop-out (tornen al cockpit d'X-Plane).</summary>
+        /// <summary>
+        /// En tancar l'app: les dues pop-out tornen al cockpit d'X-Plane amb la mateixa ordre que les obre (com el ToLiss).
+        /// Mai WM_CLOSE: X-Plane ho pren com tancar-se sencer (Pere 2026-12-17: es tancava amb l'app).
+        /// </summary>
         private void CloseXpC172Screens()
         {
+            XpC172Release();
             if (!XpG1k()) return;
-            foreach (var t in XpC172Titles)
-            {
-                var h = XPlaneWindows.Find(t);
-                if (h != IntPtr.Zero) try { XPlaneWindows.Close(h); } catch { }
-            }
+            for (int i = 0; i < 2; i++)
+                if (XPlaneWindows.Find(XpC172Titles[i]) != IntPtr.Zero) _xp!.G1kCommandAndWait(XpC172PopCmds[i]);
         }
     }
 }
