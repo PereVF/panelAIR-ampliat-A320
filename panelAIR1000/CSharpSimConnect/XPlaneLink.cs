@@ -528,8 +528,16 @@ namespace SimConnect3
                     SetRunning(true);   // (X-Plane respon, hi hagi o no un ToLiss)
                     if (probe is long) { IsFf = false; await SessionAsync(ct); }
                     else if (await LookupId("datarefs", FfProbe, ct) is long && await AcfIsA32xAsync(ct)) { IsFf = true; await FfSessionAsync(ct); }   // (FlightFactor A320, XPlaneLink.Ff.cs)
+                    else
+                    {
+                        // (Pere 2026-12-17) un altre avió: el nom per al FS CONNECTION i, si és el C172 G1000, la seva sessió (XPlaneLink.G1k.cs)
+                        var (acf, g1k) = await ReadAcfAsync(ct);
+                        SetAcfName(acf);
+                        if (g1k) await G1kSessionAsync(acf, ct);
+                    }
                 }
-                catch { SetRunning(false); /* X-Plane no respon o s'ha tancat: es torna a provar */ }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+                catch { SetRunning(false); SetAcfName(""); /* X-Plane no respon o s'ha tancat: es torna a provar */ }
                 SetLoaded(false);
                 try { await Task.Delay(3000, ct); } catch { }
             }

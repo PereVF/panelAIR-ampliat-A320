@@ -2951,7 +2951,7 @@ namespace SimConnect3
 
             // Definició botons virtuals — BasePos = CENTRE del botó (85×65 per defecte)
             var pfdLeft = mainSurface;
-            pfdLeft.Buttons.Add(new UiButton { Name = "NAV_SWAP", BasePos = new Point(157, 147), OnClick = () => simconnect?.TransmitClientEvent(0, SIMCONNECT_EVENTS.NAV_SWITCH,   0, SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENT_FLAG.GROUPID_IS_PRIORITY) });
+            pfdLeft.Buttons.Add(new UiButton { Name = "NAV_SWAP", BasePos = new Point(157, 147), OnClick = () => { if (XpG1k()) { _xp!.G1kCommand("sim/GPS/g1000n1_nav_ff"); return; } simconnect?.TransmitClientEvent(0, SIMCONNECT_EVENTS.NAV_SWITCH,   0, SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENT_FLAG.GROUPID_IS_PRIORITY); } });
             pfdLeft.Buttons.Add(new UiButton { Name = "MFD_NAV_SWAP", BasePos = new Point(2157, 147), OnClick = () => simconnect?.TransmitClientEvent(0, SIMCONNECT_EVENTS.NAV_SWITCH, 0, SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENT_FLAG.GROUPID_IS_PRIORITY) });
             pfdLeft.Buttons.Add(new UiButton { Name = "AP",       BasePos = new Point(62,  602), OnClick = () => simconnect?.TransmitClientEvent(0, SIMCONNECT_EVENTS.AP_MASTER,   0, SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENT_FLAG.GROUPID_IS_PRIORITY) });
             pfdLeft.Buttons.Add(new UiButton { Name = "MFD_AP", BasePos = new Point(2126, 606), OnClick = () => simconnect?.TransmitClientEvent(0, SIMCONNECT_EVENTS.AP_MASTER, 0, SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENT_FLAG.GROUPID_IS_PRIORITY) });
@@ -3260,6 +3260,7 @@ namespace SimConnect3
             cockpitRight.Buttons.Add(new UiButton { Name="IGN1-RIGHT", BasePos=new Point(1970, 1080), W=80, H=120, Resizable=true, NoShadow=true,
                 OnClick = () => {
                     if (ign1Pos >= 4) return;
+                    if (XpG1k()) { _xp!.G1kIgnition(ign1Pos + 1); return; }   // (X-Plane 12, C172 G1000: la posició la torna X-Plane)
                     simconnect?.TransmitClientEvent(0, SIMCONNECT_EVENTS.MAGNETO1_INCR, 0, SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENT_FLAG.GROUPID_IS_PRIORITY);
                     InvalidateRotarySwitch("SW_IGNITION", ref _lastIgn1Invalidate);
                 }});
@@ -3267,6 +3268,7 @@ namespace SimConnect3
             cockpitRight.Buttons.Add(new UiButton { Name="IGN1-LEFT", BasePos=new Point(1880, 1080), W=80, H=120, Resizable=true, NoShadow=true,
                 OnClick = () => {
                     if (ign1Pos <= 0) return;
+                    if (XpG1k()) { _xp!.G1kIgnition(ign1Pos - 1); return; }
                     simconnect?.TransmitClientEvent(0, SIMCONNECT_EVENTS.MAGNETO1_DECR, 0, SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENT_FLAG.GROUPID_IS_PRIORITY);
                     InvalidateRotarySwitch("SW_IGNITION", ref _lastIgn1Invalidate);
                 }});
@@ -5433,6 +5435,16 @@ namespace SimConnect3
             _xp.A320Changed += on => UpdateOvhdVariant();   // (overhead nou del ToLiss)
             _xp.A320Changed += on => { if (on) _a320HolesKey = ""; else UpdateHoleBlocker(null, ""); };   // (capa que es menja els tocs als forats)
             _xp.XpRunningChanged += on => RefreshFsConn();   // (FS CONNECTION: X-Plane 12)
+            // (Pere 2026-12-17) C172 G1000 d'X-Plane: nom de l'avió, cockpit del C172 i clau de contacte (XPlaneLink.G1k.cs)
+            _xp.AcfNameChanged += n => RefreshFsConn();
+            _xp.G1kChanged += XpG1kChanged;
+            _xp.IgnitionChanged += k =>
+            {
+                if (!XpG1k()) return;
+                starter1Active = k == 4;
+                if (ign1Pos != k) { ign1Pos = k; InvalidateRotarySwitch("SW_IGNITION", ref _lastIgn1Invalidate); }
+                pbMain.Invalidate();
+            };
             // (FF) l'app ha completat el publish.txt de l'avió: el FF només el llegeix en engegar X-Plane
             _xp.FfDataLost += () => { if (_ffDataLostShown) return; _ffDataLostShown = true; ShowFfDataLostNotice(); };
             _xp.FfPublishAdded += () =>

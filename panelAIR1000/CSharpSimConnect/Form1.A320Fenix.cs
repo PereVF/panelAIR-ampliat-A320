@@ -25,7 +25,7 @@ namespace SimConnect3
 
         bool _msfsConnected; string _msfsStatus = "";
         /// <summary>L'MSFS s'ha desconnectat o encara no hi és (FS CONNECTION).</summary>
-        void SetFsWaiting() { _msfsConnected = false; RefreshFsConn(); }
+        void SetFsWaiting() { _msfsConnected = false; RefreshFsConn(); if (_xp != null && _xp.G1kLoaded) XpG1kChanged(true); }   // (X-Plane amb el C172 G1000: torna el seu cockpit)
         /// <summary>L'MSFS s'ha connectat (FS CONNECTION: "MSFS 2020" / "MSFS 2024").</summary>
         void SetFsMsfs(string text) { _msfsConnected = true; _msfsStatus = text; RefreshFsConn(); }
 
@@ -40,7 +40,7 @@ namespace SimConnect3
             string st; Color col; string ac;
             if (tl) { st = "X-Plane 12"; col = Color.DodgerBlue; ac = _xp!.IsFf ? "FlightFactor A320" : "ToLiss A320neo"; }
             else if (_msfsConnected) { st = _msfsStatus; col = Color.DodgerBlue; ac = _currentAircraftTitle.Length > 0 ? _currentAircraftTitle : "—"; }
-            else if (xp) { st = "X-Plane 12"; col = Color.DodgerBlue; ac = "—"; }
+            else if (xp) { st = "X-Plane 12"; col = Color.DodgerBlue; ac = _xp!.AcfName.Length > 0 ? _xp.AcfName : "—"; }
             else { st = "waiting"; col = Color.Orange; ac = "—"; }
             if (textBox21.Text != st) textBox21.Text = st;
             if (textBox21.ForeColor != col) textBox21.ForeColor = col;
@@ -51,6 +51,26 @@ namespace SimConnect3
                      : _msfsConnected && IsA320Ini() ? "A320neo v2 · CFM LEAP" : "—";
             if (v != "—") ac = v;   // (amb un A320, el tipus i el motor en lloc del títol)
             if (_aircraftTitleLbl != null && _aircraftTitleLbl.Text != ac) _aircraftTitleLbl.Text = ac;
+        }
+
+        /// <summary>(X-Plane 12) hi ha el C172 G1000 carregat i l'MSFS no està connectat: les ordres del G1000 van a X-Plane.</summary>
+        bool XpG1k() => _xp != null && _xp.G1kLoaded && !_msfsConnected;
+
+        /// <summary>
+        /// (Pere 2026-12-17) C172 G1000 d'X-Plane carregat / tret: sense l'MSFS connectat, el títol de l'avió passa a ser el nom
+        /// d'X-Plane ("Cessna Skyhawk (G1000)"), i així l'app mostra el cockpit del C172 (el mateix que amb l'MSFS).
+        /// </summary>
+        void XpG1kChanged(bool on)
+        {
+            if (_msfsConnected || _xp == null) return;
+            _currentAircraftTitle = on ? _xp.AcfName : "";
+            if (on && !calibrationMode)
+            {
+                if (_a320Active) SetA320Active(false);
+                if (_g3000Active) SetG3000Active(false);
+            }
+            UpdateOvhdVariant();
+            pbMain.Invalidate();
         }
 
         /// <summary>ToLiss amb motor Pratt &amp; Whitney (lliurea PWG), llegit d'X-Plane.</summary>
