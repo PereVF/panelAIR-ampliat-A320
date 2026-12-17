@@ -33,6 +33,9 @@ namespace SimConnect3
             // mòdul AP: HDG (una mica més clar) i pom dentat
             public static readonly TbmStyle ApHdg = new() { Kind = TbmKind.Hdg, Alb = 32f * 1.12f };
             public static readonly TbmStyle ApGear = new() { Kind = TbmKind.Gear };
+            // BARO (Pere 2026-12-17): el del CRS1, un 18 % més petit (cap a sota del MASTER CAUTION, a la franja de 129 px)
+            public const float BaroK = 0.82f;
+            public static readonly TbmStyle ApBaro = new() { Kind = TbmKind.Gear, Scale = BaroK, Paint = 58.5f * BaroK };
             // TSC: dins el forat del bisell (radi 37,5) i amb el gris blavós del pom original (34, 37, 45)
             public static readonly TbmStyle TscDual = new() { Kind = TbmKind.Dual, Soft = true, Scale = 35f / 54.5f, Paint = 37.5f, Alb = 24f, Tint = new[] { 0.90f, 0.98f, 1.19f } };
             public static readonly TbmStyle TscGear = new() { Kind = TbmKind.Gear, Soft = true, Scale = 35f / 57f, Paint = 37.5f, Alb = 29f, Tint = new[] { 0.90f, 0.98f, 1.19f } };
@@ -226,6 +229,30 @@ namespace SimConnect3
                     }
             }
 
+            public const int BaroX = 64, BaroY = 840;
+
+            /// <summary>
+            /// Escriu text (Arial Bold) centrat a (cx, cy), amb l'escala que fa que refText mesuri refW x refH px (el rètol del
+            /// CRS1 al fons) i reduït com el pom del BARO.
+            /// </summary>
+            static void Label(Graphics g, Brush br, string text, string refText, float refW, float refH, float cx, float cy)
+            {
+                using var ff = new FontFamily("Arial");
+                using var pr = new System.Drawing.Drawing2D.GraphicsPath();
+                pr.AddString(refText, ff, (int)FontStyle.Bold, 100, PointF.Empty, StringFormat.GenericTypographic);
+                var rb = pr.GetBounds();
+                float sx = refW * TbmStyle.BaroK / rb.Width, sy = refH * TbmStyle.BaroK / rb.Height;
+                using var p = new System.Drawing.Drawing2D.GraphicsPath();
+                p.AddString(text, ff, (int)FontStyle.Bold, 100, PointF.Empty, StringFormat.GenericTypographic);
+                var b = p.GetBounds();
+                using var m = new System.Drawing.Drawing2D.Matrix();
+                m.Translate(cx - b.Width * sx / 2, cy - b.Height * sy / 2);
+                m.Scale(sx, sy);
+                m.Translate(-b.X, -b.Y);
+                p.Transform(m);
+                g.FillPath(br, p);
+            }
+
             /// <summary>El fons del G3000 amb els poms pintats (null si no s'ha pogut).</summary>
             public static Bitmap? Build(Image bg)
             {
@@ -249,6 +276,29 @@ namespace SimConnect3
                             int o = (231 + j) * stride + (2384 + i) * 3, s = (231 + j) * stride + (2641 + i) * 3;
                             px[o] = px[s]; px[o + 1] = px[s + 1]; px[o + 2] = px[s + 2];
                         }
+                    // BARO: el bisell del CRS1 (fins a r 76, amb la vora fosa de 72 a 76), més petit, a sota del MASTER CAUTION
+                    {
+                        const float k = TbmStyle.BaroK; int bx = BaroX, by = BaroY, rr = (int)MathF.Ceiling(76 * k) + 1;
+                        var src = (byte[])px.Clone();
+                        for (int j = -rr; j <= rr; j++)
+                            for (int i = -rr; i <= rr; i++)
+                            {
+                                if (bx + i < 0) continue;
+                                float rs = MathF.Sqrt(i * i + j * j) / k, a = Math.Clamp((76 - rs) / 4, 0, 1);
+                                if (a <= 0) continue;
+                                float sx = 2641 + i / k, sy = 231 + j / k;
+                                int x0 = (int)MathF.Floor(sx), y0 = (int)MathF.Floor(sy); float fx = sx - x0, fy = sy - y0;
+                                int o = (by + j) * stride + (bx + i) * 3;
+                                for (int ch = 0; ch < 3; ch++)
+                                {
+                                    float v00 = src[y0 * stride + x0 * 3 + ch], v10 = src[y0 * stride + (x0 + 1) * 3 + ch];
+                                    float v01 = src[(y0 + 1) * stride + x0 * 3 + ch], v11 = src[(y0 + 1) * stride + (x0 + 1) * 3 + ch];
+                                    float v = (v00 * (1 - fx) + v10 * fx) * (1 - fy) + (v01 * (1 - fx) + v11 * fx) * fy;
+                                    px[o + ch] = (byte)Math.Clamp(MathF.Round(px[o + ch] * (1 - a) + v * a), 0, 255);
+                                }
+                            }
+                    }
+                    Knob(px, stride, TbmStyle.ApBaro, BaroX, BaroY);
                     Knob(px, stride, TbmStyle.ApHdg, 2384, 231);
                     Knob(px, stride, TbmStyle.ApGear, 2641, 231);
                     Knob(px, stride, TbmStyle.ApGear, 3211, 231);
@@ -261,6 +311,14 @@ namespace SimConnect3
                     System.Runtime.InteropServices.Marshal.Copy(px, 0, bd.Scan0, px.Length);
                 }
                 finally { bmp.UnlockBits(bd); }
+                // rètols del BARO, amb la lletra i la mida del CRS1 / PUSH DIR (més petits com el pom): "BARO" a dalt, "PUSH STD" a baix
+                using (var g = Graphics.FromImage(bmp))
+                {
+                    g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                    using var br = new SolidBrush(Color.FromArgb(249, 249, 249));
+                    Label(g, br, "BARO", "CRS1", 76, 27, BaroX, BaroY - 102 * TbmStyle.BaroK);
+                    Label(g, br, "PUSH STD", "PUSH DIR", 80, 15, BaroX, BaroY + 96 * TbmStyle.BaroK);
+                }
                 return bmp;
             }
         }

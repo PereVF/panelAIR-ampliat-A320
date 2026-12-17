@@ -473,6 +473,15 @@ namespace SimConnect3
                 Push = SIMCONNECT_EVENTS.G3K_CRS2_DIR, PushParam = () => 0,
                 TbmEnc = new TbmEncoder(new Point(3707, 231), TbmStyle.ApGear),
             },
+            // (Pere 2026-12-17) TBM BARO: el del CRS1 (més petit), a sota del MASTER CAUTION. + a dalt, − a baix, polsador = STD.
+            // Ordres H: del G3000 de WT (les del model del TBM): AS3000_PFD_1_BARO_INC / DEC / PUSH.
+            new G1kDualKnob
+            {
+                Name = "TBM_BARO", Center = new Point(TbmKnobArt.BaroX, TbmKnobArt.BaroY), Size = 131, Single = true, Vertical = true, Tbm = true,
+                StepParam = 0, RepeatRate = 15,
+                HEvents = new[] { "AS3000_PFD_1_BARO_DEC", "AS3000_PFD_1_BARO_INC", null, null, "AS3000_PFD_1_BARO_PUSH" },
+                TbmEnc = new TbmEncoder(new Point(TbmKnobArt.BaroX, TbmKnobArt.BaroY), TbmStyle.ApBaro),
+            },
             // (Pere 2026-12-16) TBM, TSC1 i TSC2: a dalt el doble del G1000, a baix el pom dentat de l'AP (més petits i blavosos).
             // Zones als costats, com el NAV i el HDG del G1000. TSC1: ordres SFS amb valor 0; TSC2: ordres H: (el SFS no les té).
             new G1kDualKnob
