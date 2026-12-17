@@ -6425,7 +6425,8 @@ namespace SimConnect3
             // MSFS (FlyByWire): es tanquen les finestres pop-out (les pantalles tornen al cockpit virtual)
             if (simconnect != null && (IsA320Fenix() || IsA320Ini())) CloseFenixScreens();
             if (simconnect != null && IsA320FBW())
-                foreach (var (_, title) in MsfsScreens)
+                // (Pere 2026-12-17) també l'ISIS (STBY), que abans es quedava oberta
+                foreach (var title in MsfsScreens.Select(s => s.title).Concat(FbwIsisTitles))
                 {
                     var h = XPlaneWindows.Find(title, MsfsProcesses);
                     if (h != IntPtr.Zero) XPlaneWindows.Close(h);
