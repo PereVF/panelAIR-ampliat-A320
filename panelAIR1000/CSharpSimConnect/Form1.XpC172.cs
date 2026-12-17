@@ -327,12 +327,23 @@ namespace SimConnect3
         }
 
         /// <summary>Un tic de la roda del trim (profunditat: dir &gt; 0 morro avall; direcció: dir &gt; 0 dreta). true si s'ha enviat a X-Plane.</summary>
+        const double XpRudStep = 0.02;   // pas del trim de direcció del Baron per cada pas de la roda (100 passos de punta a punta)
+        double _xpRudSent; long _xpRudSentAt;
         private bool XpC172Trim(int dir, bool rudder)
         {
             if (!XpG1k()) return false;
             if (rudder && !XpG58()) return true;   // (el C172 no té trim de direcció: la roda horitzontal no fa res; el Baron sí)
-            _xp!.G1kCommand(rudder ? (dir > 0 ? "sim/flight_controls/rudder_trim_right" : "sim/flight_controls/rudder_trim_left")
-                                   : (dir > 0 ? "sim/flight_controls/pitch_trim_down" : "sim/flight_controls/pitch_trim_up"));
+            if (rudder)
+            {
+                // (Pere 2026-12-17) l'ordre d'X-Plane mou el trim de direcció del Baron massa poc a cada pas de la roda:
+                // s'escriu el valor (−1…1) amb un pas més gran. Mentre es gira de pressa es parteix de l'últim valor enviat,
+                // perquè X-Plane encara no l'ha tornat.
+                double from = Environment.TickCount64 - _xpRudSentAt < 400 ? _xpRudSent : XpV(DrRudTrim);
+                _xpRudSent = Math.Clamp(from + (dir > 0 ? XpRudStep : -XpRudStep), -1.0, 1.0);
+                _xpRudSentAt = Environment.TickCount64;
+                _xp!.G1kSetDataref(DrRudTrim, _xpRudSent);
+            }
+            else _xp!.G1kCommand(dir > 0 ? "sim/flight_controls/pitch_trim_down" : "sim/flight_controls/pitch_trim_up");
             MarkCommandSent();
             return true;
         }
