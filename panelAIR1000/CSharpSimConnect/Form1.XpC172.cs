@@ -348,6 +348,55 @@ namespace SimConnect3
         [System.Runtime.InteropServices.DllImport("gdi32.dll")] static extern IntPtr CreateRectRgn(int l, int t, int r, int b);
         [System.Runtime.InteropServices.DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr o);
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int SetWindowRgn(IntPtr h, IntPtr rgn, bool redraw);
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] struct XpRect { public int L, T, R, B; }
+        [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "GetWindowRect")] static extern bool XpGetWindowRect(IntPtr h, out XpRect r);
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] struct XpPt { public int X, Y; }
+        [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "GetClientRect")] static extern bool XpGetClientRect(IntPtr h, out XpRect r);
+        [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "ClientToScreen")] static extern bool XpClientToScreen(IntPtr h, ref XpPt p);
+        /// <summary>Àrea interior (sense marc) de la finestra, a la pantalla. X-Plane recorda aquesta, no la de fora.</summary>
+        static Rectangle? XpClientScreen(IntPtr h)
+        {
+            if (!XpGetClientRect(h, out var c)) return null;
+            var o = new XpPt();
+            if (!XpClientToScreen(h, ref o)) return null;
+            return new Rectangle(o.X, o.Y, c.R - c.L, c.B - c.T);
+        }
+        [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SetWindowPos")] static extern bool XpSetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+
+        // (Pere 2026-12-17) X-Plane recorda on era cada pop-out l'últim cop: si es tanquen des dels forats, el client les
+        // retrobava mig amagades. Es guarda on les tenia el client abans que l'app les agafés i, en tancar l'app, s'hi tornen.
+        readonly IntPtr[] _xpC172Seen = new IntPtr[2];
+
+        /// <summary>Primer cop que es veu la finestra: si no és sobre l'app, aquesta és la posició del client.</summary>
+        void XpC172Remember(int i, IntPtr h)
+        {
+            if (_xpC172Seen[i] == h) return;
+            _xpC172Seen[i] = h;
+            if (XpClientScreen(h) is not Rectangle rc) return;   // (l'interior: X-Plane hi posa el marc al voltant)
+            if (rc.Width < 100 || rc.Height < 100 || rc.IntersectsWith(this.Bounds)) return;   // (ja era a l'app: és la nostra)
+            var s = AppSettings.Instance;
+            var a = s.XpC172Popouts is { Length: 8 } old ? (int[])old.Clone() : new int[8];
+            a[i * 4] = rc.X; a[i * 4 + 1] = rc.Y; a[i * 4 + 2] = rc.Width; a[i * 4 + 3] = rc.Height;
+            if (s.XpC172Popouts is { Length: 8 } cur && cur.SequenceEqual(a)) return;
+            s.XpC172Popouts = a;
+            try { s.Save(); } catch { }
+        }
+
+        /// <summary>On ha d'anar la pop-out en tancar l'app: la del client o, si no se sap, al mig d'un monitor que no sigui el de l'app.</summary>
+        Rectangle XpC172Home(int i)
+        {
+            if (AppSettings.Instance.XpC172Popouts is { Length: 8 } a && a[i * 4 + 2] > 0 && a[i * 4 + 3] > 0)
+            {
+                var r = new Rectangle(a[i * 4], a[i * 4 + 1], a[i * 4 + 2], a[i * 4 + 3]);
+                if (System.Windows.Forms.Screen.AllScreens.Any(sc => sc.WorkingArea.IntersectsWith(r))) return r;   // (el monitor encara hi és)
+            }
+            var app = System.Windows.Forms.Screen.FromControl(this);
+            var mon = System.Windows.Forms.Screen.AllScreens.FirstOrDefault(sc => !sc.Equals(app)) ?? app;
+            var wa = mon.WorkingArea;
+            int w = Math.Min(1048, wa.Width / 2 - 30), h = Math.Min(680, wa.Height - 40);
+            int x = i == 0 ? wa.X + wa.Width / 2 - 10 - w : wa.X + wa.Width / 2 + 10;
+            return new Rectangle(x, wa.Y + (wa.Height - h) / 2, w, h);
+        }
 
         /// <summary>Retalla la finestra <paramref name="win"/> al forat <paramref name="hole"/> (coordenades de pantalla).</summary>
         void XpC172Clip(int i, IntPtr h, Rectangle win, Rectangle hole)
@@ -383,6 +432,7 @@ namespace SimConnect3
                     continue;
                 }
                 _xpC172Asked[i] = true;
+                XpC172Remember(i, h);   // (abans de moure-la: on la tenia el client)
                 var hole = GaHoleScreen(i);   // (els forats del G1000: G1kHoles)
                 double w = hole.Width / (XpScrR - XpScrL), hgt = hole.Height / (XpScrB - XpScrT);
                 // (X-Plane no s'adapta a l'escala de Windows: a 200 % arrodoneix la finestra a 2 px. Amb una mida que no hi
@@ -411,6 +461,23 @@ namespace SimConnect3
                 var h = XPlaneWindows.Find(XpC172Titles[i]);
                 if (h == IntPtr.Zero) continue;
                 try { SetWindowRgn(h, IntPtr.Zero, false); } catch { }   // (sense retall: si el client la torna a obrir, sencera)
+                // (abans de tancar-la, on la tenia el client: X-Plane la tornarà a obrir allà)
+                try
+                {
+                    // (l'interior, a on el tenia el client; el marc que tingui ara la finestra, al voltant)
+                    var r = XpC172Home(i);
+                    if (XpGetWindowRect(h, out var w) && XpClientScreen(h) is Rectangle c)
+                    {
+                        int dl = c.X - w.L, dt = c.Y - w.T, dr = w.R - c.Right, db = w.B - c.Bottom;
+                        XpSetWindowPos(h, IntPtr.Zero, r.X - dl, r.Y - dt, r.Width + dl + dr, r.Height + dt + db, 0x0004 | 0x0010);   // NOZORDER | NOACTIVATE
+                    }
+                }
+                catch { }
+            }
+            System.Threading.Thread.Sleep(200);   // (que X-Plane se n'adoni abans de tancar-les)
+            for (int i = 0; i < 2; i++)
+            {
+                if (XPlaneWindows.Find(XpC172Titles[i]) == IntPtr.Zero) continue;
                 _xp!.G1kCommandAndWait(XpC172PopCmds[i]);
             }
         }
