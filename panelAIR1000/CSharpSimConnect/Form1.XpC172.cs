@@ -17,6 +17,8 @@ namespace SimConnect3
     {
         /// <summary>Hi ha el C172 G1000 d'X-Plane i l'MSFS no està connectat: el panell treballa amb X-Plane.</summary>
         bool XpG1k() => _xp != null && _xp.G1kLoaded && !_msfsConnected;
+        /// <summary>Avió d'X-Plane sense trim de direcció (el C172): la roda horitzontal no fa res.</summary>
+        bool XpNoRudderTrim() => XpG1k() && !XpG58();
 
         const string N1 = "sim/GPS/g1000n1_", N3 = "sim/GPS/g1000n3_";
 
@@ -104,7 +106,7 @@ namespace SimConnect3
         private void InitXpC172()
         {
             if (_xp == null) return;
-            XPlaneLink.G1kReads = XpC172Reads;
+            XPlaneLink.G1kReads = XpC172Reads.Concat(XpG58Reads).ToArray();   // (C172 i Baron 58: Form1.XpG58.cs)
             _xp.AcfNameChanged += n => RefreshFsConn();
             _xp.G1kChanged += XpG1kChanged;
             _xp.G1kValue += XpC172Value;
@@ -144,6 +146,7 @@ namespace SimConnect3
             double old0 = XpV(dr);
             bool had = _xpC172.ContainsKey(dr);
             _xpC172[dr] = v;
+            if (XpG58() && XpG58Value(dr, v)) { pbMain.Invalidate(); return; }   // (Baron 58: Form1.XpG58.cs)
             double x = v.Length > 0 ? v[0] : 0;
             bool on = x > 0.5;
             switch (dr)
@@ -219,6 +222,7 @@ namespace SimConnect3
         private bool XpC172Click(string name)
         {
             if (!XpG1k()) return false;
+            if (XpG58() && XpG58Click(name)) return true;   // (Baron 58, panell de baix: Form1.XpG58.cs)
             if (XpC172Cmds.TryGetValue(name, out var cmd))
             {
                 // tecles del G1000 (PFD, MFD): premudes a X-Plane mentre es manté el dit (CLR mantingut: mapa per defecte;
@@ -326,7 +330,7 @@ namespace SimConnect3
         private bool XpC172Trim(int dir, bool rudder)
         {
             if (!XpG1k()) return false;
-            if (rudder) return true;   // (el C172 no té trim de direcció: la roda horitzontal no fa res)
+            if (rudder && !XpG58()) return true;   // (el C172 no té trim de direcció: la roda horitzontal no fa res; el Baron sí)
             _xp!.G1kCommand(rudder ? (dir > 0 ? "sim/flight_controls/rudder_trim_right" : "sim/flight_controls/rudder_trim_left")
                                    : (dir > 0 ? "sim/flight_controls/pitch_trim_down" : "sim/flight_controls/pitch_trim_up"));
             MarkCommandSent();

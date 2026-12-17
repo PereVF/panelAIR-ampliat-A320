@@ -63,7 +63,8 @@ namespace SimConnect3
             string name = await ReadStringDrAsync("sim/aircraft/view/acf_ui_name", ct);
             string icao = await ReadStringDrAsync("sim/aircraft/view/acf_ICAO", ct);
             string path = await ReadStringDrAsync("sim/aircraft/view/acf_relative_path", ct);
-            bool g1k = icao.StartsWith("C172", StringComparison.OrdinalIgnoreCase)
+            // (Pere 2026-12-17) C172 i Baron 58 (BE58) amb el G1000 de Laminar (g1000n1 / g1000n3)
+            bool g1k = (icao.StartsWith("C172", StringComparison.OrdinalIgnoreCase) || icao.StartsWith("BE58", StringComparison.OrdinalIgnoreCase))
                 && (name.Contains("G1000", StringComparison.OrdinalIgnoreCase) || path.Contains("G1000", StringComparison.OrdinalIgnoreCase));
             return (name, g1k);
         }

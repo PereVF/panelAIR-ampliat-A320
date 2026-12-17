@@ -13046,7 +13046,7 @@ namespace SimConnect3
                 g3kApSliderDragging = true;
                 g3kApSliderLastMouseY = e.Y;
             }
-            if (rudderTrimZone.Contains(e.Location) && !XpG1k())   // (C172 d'X-Plane: sense trim de direcció, Form1.XpC172.cs)
+            if (rudderTrimZone.Contains(e.Location) && !XpNoRudderTrim())   // (C172 d'X-Plane: sense trim de direcció, Form1.XpC172.cs)
             {
                 rudderTrimDragging = true;
                 rudderTrimLastMouseX = e.X;

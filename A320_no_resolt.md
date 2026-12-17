@@ -112,3 +112,17 @@ Afegit el 17 de desembre. El cockpit de l'app és el del C172 de l'MSFS 2020; el
 | START de la clau | App | Una pulsació a l'app manté la clau a START 3 s (X-Plane la torna sola a BOTH). L'ordre del motor d'arrencada no fa girar el motor d'aquest avió: es fa amb laminar/c172/ignition_up. Sense provar arrencant de debò des de l'app. |
 | Trim de timó | Avió | Es mou molt poc a cada pas (el C172 gairebé no en té). |
 | RotAIR (maquinari) | App | Els botons i rodes físics del RotAIR encara van només a l'MSFS. |
+
+## Baron 58 G1000 (X-Plane 12, fora dels A320)
+
+Afegit el 17 de desembre. El cockpit de l'app és el del Baron 58 de l'MSFS 2020; el codi d'X-Plane és a part (Form1.XpG58.cs). Provat amb el dit tot el panell de baix (estat tornat com estava).
+
+| Què | Tipus | Detall |
+|---|---|---|
+| AVIONICS BUS 1 / BUS 2 | Avió | L'X-Plane només té un interruptor d'aviònica: els dos de l'app fan el mateix. |
+| RECOGN (llums) | Avió | El Baron d'X-Plane no en té: a l'app no fa res. |
+| LAND (llums) | Avió | Un sol interruptor a l'app encén i apaga els dos llums d'aterratge de l'X-Plane alhora. |
+| PITOT | Avió | Un sol interruptor a l'app encén i apaga els dos pitots (pilot i copilot) alhora. |
+| Selectors de combustible | Avió | El model 3D de l'X-Plane no té selectors clicables; l'app els mou amb les ordres de l'X-Plane (OFF / ON / XFEED) i es veuen bé a l'app. |
+| START de la clau | App | Provat només amb el motor en marxa (el motor d'arrencada gira 3 s i la clau torna a BOTH). Sense provar arrencant un motor aturat. |
+| RotAIR (maquinari) | App | Els botons i rodes físics del RotAIR encara van només a l'MSFS. |
