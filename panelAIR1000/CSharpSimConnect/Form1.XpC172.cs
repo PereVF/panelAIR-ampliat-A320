@@ -120,7 +120,7 @@ namespace SimConnect3
         {
             if (_msfsConnected || _xp == null) return;
             _currentAircraftTitle = on ? _xp.AcfName : "";
-            _xpC172.Clear(); _xpC172Asked[0] = _xpC172Asked[1] = false; _xpC172Settle.Title = null;
+            _xpC172.Clear(); _xpC172Asked[0] = _xpC172Asked[1] = false; _xpC172Settle.Title = null; _xpC172Rgn[0] = _xpC172Rgn[1] = null;
             if (on) _xp.G1kRepost();   // (l'estat de l'app torna a ser el d'X-Plane)
             if (on)
             {
@@ -341,6 +341,24 @@ namespace SimConnect3
         readonly bool[] _xpC172Asked = new bool[2];
         readonly IntPtr[] _xpC172Win = new IntPtr[2];
         readonly ScreenSettle _xpC172Settle = new();
+        // (Pere 2026-12-17) la finestra porta el bisell del G1000 d'X-Plane: es retalla perquè només se'n vegi la pantalla
+        // (si no, el tros de bisell que sobresurt del forat sortia al monitor de sobre de la 4K). Un sol cop per finestra
+        // i posició: no canvia la mida de la finestra, X-Plane no ha de refer res.
+        readonly string?[] _xpC172Rgn = new string?[2];
+        [System.Runtime.InteropServices.DllImport("gdi32.dll")] static extern IntPtr CreateRectRgn(int l, int t, int r, int b);
+        [System.Runtime.InteropServices.DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr o);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int SetWindowRgn(IntPtr h, IntPtr rgn, bool redraw);
+
+        /// <summary>Retalla la finestra <paramref name="win"/> al forat <paramref name="hole"/> (coordenades de pantalla).</summary>
+        void XpC172Clip(int i, IntPtr h, Rectangle win, Rectangle hole)
+        {
+            int x = hole.X - win.X, y = hole.Y - win.Y;
+            string key = $"{h}|{x},{y},{hole.Width},{hole.Height}";
+            if (_xpC172Rgn[i] == key) return;
+            var rgn = CreateRectRgn(x, y, x + hole.Width, y + hole.Height);
+            if (SetWindowRgn(h, rgn, true) != 0) _xpC172Rgn[i] = key;   // (la regió passa a ser de Windows)
+            else DeleteObject(rgn);
+        }
 
         /// <summary>Cada segon: troba les dues finestres, les posa als forats (darrere de l'app) i, si en falta una, la demana un cop.</summary>
         private void PlaceXpC172Screens()
@@ -375,7 +393,7 @@ namespace SimConnect3
                 int Up(double v) => (int)Math.Ceiling(v / sc) * sc;
                 int rx = Dn(hole.X - XpScrL * w), ry = Dn(hole.Y - XpScrT * hgt);
                 var r = new Rectangle(rx, ry, Up(hole.X - XpScrL * w + w) - rx, Up(hole.Y - XpScrT * hgt + hgt) - ry);
-                try { XPlaneWindows.Place(h, r, this.Handle); } catch { }
+                try { XPlaneWindows.Place(h, r, this.Handle); XpC172Clip(i, h, r, hole); } catch { }
             }
             SettleUpdate(_xpC172Settle, wins, missing == 0);
         }
@@ -389,7 +407,12 @@ namespace SimConnect3
             XpC172Release();
             if (!XpG1k()) return;
             for (int i = 0; i < 2; i++)
-                if (XPlaneWindows.Find(XpC172Titles[i]) != IntPtr.Zero) _xp!.G1kCommandAndWait(XpC172PopCmds[i]);
+            {
+                var h = XPlaneWindows.Find(XpC172Titles[i]);
+                if (h == IntPtr.Zero) continue;
+                try { SetWindowRgn(h, IntPtr.Zero, false); } catch { }   // (sense retall: si el client la torna a obrir, sencera)
+                _xp!.G1kCommandAndWait(XpC172PopCmds[i]);
+            }
         }
     }
 }

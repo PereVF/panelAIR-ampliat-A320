@@ -27,7 +27,7 @@ namespace SimConnect3
         {
             if (!this.Visible || this.WindowState == System.Windows.Forms.FormWindowState.Minimized) return;
             // A320 amb el panell a la vista, o G1000 / G3000 de l'MSFS (Form1.GaPopouts.cs)
-            if (_a320Active ? _a320Overhead == null || !_a320Overhead.Visible : !GaPopActive) return;
+            if (_a320Active ? _a320Overhead == null || !_a320Overhead.Visible : !GaPopActive && !XpG1k()) return;   // (XpG1k: C172 d'X-Plane, Form1.XpC172.cs)
             try { XPlaneWindows.KeepPlacedBehind(this.Handle); } catch { }
         }
         private void StartPopoutOrderWatch()
