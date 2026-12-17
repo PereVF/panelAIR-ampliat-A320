@@ -6438,7 +6438,7 @@ namespace SimConnect3
         private void ApplyA320Region()
         {
             using var holes = _a320Overhead != null && _a320Overhead.Visible && !LicLocked ? _a320Overhead.ScreenHoles() : null;   // (sense llicència: cap forat)
-            if (holes == null) { if (this.Region != null) this.Region = null; _a320HolesKey = ""; _a320RegionSet = null; UpdateHoleBlocker(null, ""); return; }
+            if (holes == null) { if (this.Region != null) this.Region = null; _a320HolesKey = ""; _a320RegionSet = null; _a320RegionShape?.Dispose(); _a320RegionShape = null; UpdateHoleBlocker(null, ""); return; }
             // control → coordenades del Form
             var off = this.PointToClient(_a320Overhead!.PointToScreen(Point.Empty));
             holes.Translate(off.X, off.Y);
@@ -6461,11 +6461,35 @@ namespace SimConnect3
             _a320HolesKey = key;
             var formRegion = new Region(new Rectangle(0, 0, this.Width, this.Height));
             formRegion.Exclude(holes);
+            // (Pere 2026-12-17) mentre l'overhead (o el pedestal) passa per sobre de les pantalles, la forma canvia a cada pas:
+            // Form.Region repinta tota la finestra de 4K cada cop (6-8 fps menys al MSFS). Si la regió ja és la nostra, es canvia
+            // directament sense repintar i només es repinta la franja que ha canviat.
+            if (_a320RegionSet != null && ReferenceEquals(this.Region, _a320RegionSet) && _a320RegionShape != null && IsHandleCreated)
+            {
+                IntPtr h;
+                using (var gr = Graphics.FromHwnd(Handle)) h = formRegion.GetHrgn(gr);
+                if (SetWindowRgnNoRedraw(Handle, h, false) != 0)
+                {
+                    using (var diff = formRegion.Clone()) { diff.Xor(_a320RegionShape); Invalidate(diff, true); }
+                    _a320RegionShape.Dispose();
+                    _a320RegionShape = formRegion;   // (la de Form.Region queda com a marca: és la mateixa referència de sempre)
+                    return;
+                }
+                DeleteRgnObject(h);
+            }
+            _a320RegionShape?.Dispose();
+            _a320RegionShape = formRegion.Clone();
             this.Region = formRegion;
             _a320RegionSet = this.Region;
         }
         private string _a320HolesKey = "";
         private Region? _a320RegionSet;
+        /// <summary>Forma que té de debò la finestra (la de Form.Region pot ser antiga: es canvia amb SetWindowRgn).</summary>
+        private Region? _a320RegionShape;
+        [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SetWindowRgn")]
+        private static extern int SetWindowRgnNoRedraw(IntPtr hWnd, IntPtr hRgn, bool bRedraw);
+        [System.Runtime.InteropServices.DllImport("gdi32.dll", EntryPoint = "DeleteObject")]
+        private static extern bool DeleteRgnObject(IntPtr h);
 
         /// <summary>
         /// (Pere 2026-12-10) Amb X-Plane, els forats de les pantalles no han de rebre tocs: un toc a una pop-out d'X-Plane la

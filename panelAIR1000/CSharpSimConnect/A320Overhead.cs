@@ -5676,8 +5676,8 @@ namespace panelAIR1000
                     (int)Math.Round(_offX + gl.Right * s), (int)Math.Round(_offY - _scrollY + (gl.Bottom - sh) * s));
                 rg.Union(gi < 4 ? FitAspect(gr, GlassAspect) : gr);
             }
-            if (_ov != null && _ov.Visible && _ov.Region != null) rg.Exclude(_ov.Region);
-            if (_ped != null && _ped.Visible && _ped.Region != null) rg.Exclude(_ped.Region);
+            if (_ov != null && _ov.Visible && _ov.Shape != null) rg.Exclude(_ov.Shape);
+            if (_ped != null && _ped.Visible && _ped.Shape != null) rg.Exclude(_ped.Shape);
             // el mòdul MCDU tapa les pantalles que té a sota (ISIS, ECAM amb el ZOOM)
             if (McduModOpen) rg.Exclude(_mcduMod!.Bounds);
             // els mòduls del panell principal que es mostren (ENG MASTER, SPEED BRAKE, FLAP, TH) tapen la pantalla que tenen a sota
@@ -5694,7 +5694,7 @@ namespace panelAIR1000
                     if ((_pedMcduPopoutMask & (1 << side)) != 0 && McduPopoutClientRect(side) is Rectangle mr)
                     {
                         using var mrg = new Region(mr);
-                        if (_ov != null && _ov.Visible && _ov.Region != null) mrg.Exclude(_ov.Region);
+                        if (_ov != null && _ov.Visible && _ov.Shape != null) mrg.Exclude(_ov.Shape);
                         rg.Union(mrg);
                     }
             return rg;
@@ -6421,11 +6421,40 @@ namespace panelAIR1000
                     if ((!_isPed || gr == main.LayersGroupRect) && !(gr == main.ModulesGroupRect && main.ModulesHidden))   // (amagats: sense forat)
                         rg.Exclude(Rectangle.Inflate(gr, 12, 12));
             }
+            // (Pere 2026-12-17) Control.Region fa repintar tot el que queda a la vista del panell de sota a cada pas mentre
+            // s'arrossega (MSFS perdia 6-8 fps): un cop posada, la forma es canvia directament i només es repinta el que canvia
+            if (_shape != null && Region != null && IsHandleCreated && Parent != null)
+            {
+                IntPtr h;
+                using (var gr = Graphics.FromHwnd(Handle)) h = rg.GetHrgn(gr);
+                if (SetWindowRgn(Handle, h, false) != 0)
+                {
+                    using (var diff = rg.Clone())
+                    {
+                        diff.Xor(_shape);
+                        Invalidate(diff);                    // (el que ara és de la capa)
+                        diff.Translate(Left, Top);
+                        Parent.Invalidate(diff, false);      // (el que ara es veu del panell de sota)
+                    }
+                    _shape.Dispose();
+                    _shape = rg;
+                    OverlayMoved?.Invoke();
+                    return;
+                }
+                DeleteObject(h);
+            }
             var old = Region;
             Region = rg;
             old?.Dispose();
+            _shape?.Dispose();
+            _shape = rg.Clone();
             OverlayMoved?.Invoke();
         }
+
+        /// <summary>Forma real de la capa (la de Control.Region pot ser antiga: es canvia amb SetWindowRgn).</summary>
+        Region? _shape;
+        Region? Shape => _shape ?? Region;
+        [DllImport("user32.dll")] static extern int SetWindowRgn(IntPtr hWnd, IntPtr hRgn, bool bRedraw);
 
         // Ombra de l'overhead: franges estretes sota les 3 vores de baix (diagonal dreta, base, diagonal esquerra).
         // Només es dibuixen i es repinten aquestes franges (abans es repintava tota l'amplada i era molt lent).
@@ -7190,7 +7219,67 @@ namespace panelAIR1000
             if (!EnsureBitmap()) { g.Clear(Color.Black); return; }
             if (!_isOverlay && _ov == null) BeginInvoke(new Action(CreateOverlay));
             else if (!_isOverlay && _ped == null) BeginInvoke(new Action(CreatePed));
-            var clip = e.ClipRectangle;
+            // (Pere 2026-12-17) mentre l'overhead es mou, el que cal repintar del panell són franges primes en diagonal (les
+            // vores i l'ombra), però el rectangle que les envolta fa tota l'amplada (uns 2 milions de píxels a cada pas): es
+            // repinten només els trossos que han canviat
+            if (!_isOverlay && SparseParts(g, e.ClipRectangle) is List<Rectangle> parts)
+            {
+                foreach (var p in parts) PaintClip(g, p);
+                return;
+            }
+            PaintClip(g, e.ClipRectangle);
+        }
+
+        [DllImport("gdi32.dll")] static extern int GetRandomRgn(IntPtr hdc, IntPtr hrgn, int i);
+        [DllImport("gdi32.dll")] static extern bool GdiFlush();
+        [DllImport("gdi32.dll")] static extern IntPtr CreateRectRgn(int l, int t, int r, int b);
+
+        /// <summary>
+        /// Trossos (rajoles de 64 x 32 ajuntades per files) que cobreixen la zona que de debò cal repintar, si és molt més
+        /// petita que el rectangle clip; null si val més la pena pintar-lo sencer.
+        /// </summary>
+        List<Rectangle>? SparseParts(Graphics g, Rectangle clip)
+        {
+            if (clip.Width * (long)clip.Height < 400_000) return null;
+            RectangleF[] scans;
+            IntPtr hdc = g.GetHdc(), hr = CreateRectRgn(0, 0, 0, 0);
+            try
+            {
+                if (GetRandomRgn(hdc, hr, 4) != 1) return null;   // (SYSRGN: coordenades de pantalla)
+                using var rg = Region.FromHrgn(hr);
+                var o = PointToScreen(Point.Empty);
+                rg.Translate(-o.X, -o.Y);
+                using var m = new Matrix();
+                scans = rg.GetRegionScans(m);
+            }
+            finally { DeleteObject(hr); g.ReleaseHdc(hdc); }
+            if (scans.Length < 2) return null;
+            const int TW = 64, TH = 32;
+            int c0 = clip.Left / TW, r0 = clip.Top / TH, nc = (clip.Right - 1) / TW - c0 + 1, nr = (clip.Bottom - 1) / TH - r0 + 1;
+            var on = new bool[nr, nc];
+            foreach (var s in scans)
+            {
+                var q = Rectangle.Intersect(Rectangle.Round(s), clip);
+                if (q.Width <= 0 || q.Height <= 0) continue;
+                for (int r = q.Top / TH - r0; r <= (q.Bottom - 1) / TH - r0; r++)
+                    for (int c = q.Left / TW - c0; c <= (q.Right - 1) / TW - c0; c++) on[r, c] = true;
+            }
+            var parts = new List<Rectangle>();
+            long area = 0;
+            for (int r = 0; r < nr; r++)
+                for (int c = 0; c < nc; c++)
+                {
+                    if (!on[r, c]) continue;
+                    int c1 = c; while (c1 + 1 < nc && on[r, c1 + 1]) c1++;
+                    var p = Rectangle.Intersect(Rectangle.FromLTRB((c0 + c) * TW, (r0 + r) * TH, (c0 + c1 + 1) * TW, (r0 + r + 1) * TH), clip);
+                    if (p.Width > 0 && p.Height > 0) { parts.Add(p); area += p.Width * (long)p.Height; }
+                    c = c1;
+                }
+            return area * 2 < clip.Width * (long)clip.Height ? parts : null;
+        }
+
+        void PaintClip(Graphics g, Rectangle clip)
+        {
 
             // La zona dels botons es compon fora de pantalla (panell + botons) i es copia d'un sol cop:
             // així no es veu mai el panell sense els botons a sobre (sense pampallugues). La capa overhead
@@ -7264,17 +7353,72 @@ namespace panelAIR1000
             }
         }
 
-        /// <summary>Panell (o negre fora del panell) a la zona r de la pantalla; origin = on comença r dins de g.</summary>
+        /// <summary>
+        /// Panell (o negre fora del panell) a la zona r de la pantalla; origin = on comença r dins de g.
+        /// (Pere 2026-12-17) Si hi toca l'ombra de l'overhead, es compon en una imatge de memòria i es copia d'un cop: l'ombra
+        /// és transparent i, pintada directament a la pantalla, Windows havia de llegir la pantalla a cada pas mentre
+        /// s'arrossegava l'overhead (lent, i el MSFS perdia 6-8 fps).
+        /// </summary>
         void PaintBase(Graphics g, Rectangle r, Point origin)
+        {
+            if (r.Width <= 0 || r.Height <= 0) return;
+            if (!_isOverlay && origin == Point.Empty && ShadowHits(r) && EnsureShadowSurface() && r.Right <= _shW && r.Bottom <= _shH && r.X >= 0 && r.Y >= 0)
+            {
+                using (var gs = Graphics.FromImage(_shBmp!)) PaintBaseCore(gs, r, r.Location, _shDC);   // (GetHdc d'una imatge la copia sencera: lent)
+                IntPtr hdc = g.GetHdc();
+                try { BitBlt(hdc, r.X, r.Y, r.Width, r.Height, _shDC, 0, 0, SRCCOPY); }
+                finally { g.ReleaseHdc(hdc); }
+                return;
+            }
+            PaintBaseCore(g, r, origin);
+        }
+
+        // imatge de memòria per compondre el panell amb l'ombra de l'overhead (de la mida del control, es fa un sol cop)
+        Bitmap? _shBmp; IntPtr _shDC, _shOld, _shDib; int _shW, _shH;
+        bool EnsureShadowSurface()
+        {
+            if (_shBmp != null && _shW == Width && _shH == Height) return true;
+            FreeShadowSurface();
+            if (Width <= 0 || Height <= 0 || !CreateSurface(Width, Height, out _shDib, out _shBmp, out _shDC, out _shOld)) { _shBmp = null; return false; }
+            _shW = Width; _shH = Height;
+            return true;
+        }
+        void FreeShadowSurface()
+        {
+            if (_shBmp == null && _shDib == IntPtr.Zero) return;
+            FreeSurface(_shBmp, _shDC, _shOld, _shDib);
+            _shBmp = null; _shDC = _shOld = _shDib = IntPtr.Zero; _shW = _shH = 0;
+        }
+        /// <summary>L'ombra de l'overhead toca la zona r?</summary>
+        bool ShadowHits(Rectangle r)
+        {
+            if (_ov == null || !_ov.Visible) return false;
+            var edges = _ov.BottomEdges();
+            if (edges == null) return false;
+            float top = float.MaxValue, bot = float.MinValue;
+            foreach (var e in edges) foreach (var p in e) { top = Math.Min(top, p.Y); bot = Math.Max(bot, p.Y); }
+            return r.Bottom > top - 2 && r.Top < bot + ShadowDepth + 2;
+        }
+
+        /// <param name="dc">(opcional) DC on copiar el panell directament, el mateix lloc que g (sense GetHdc de GDI+)</param>
+        void PaintBaseCore(Graphics g, Rectangle r, Point origin, IntPtr dc = default)
         {
             if (r.Width <= 0 || r.Height <= 0) return;
             var content = new Rectangle(_offX, _offY - _scrollY, _bmp!.Width, _contentH);
             var vis = Rectangle.Intersect(r, content);
             if (vis.Width > 0 && vis.Height > 0)
             {
-                IntPtr hdc = g.GetHdc();
-                try { BitBlt(hdc, vis.X - origin.X, vis.Y - origin.Y, vis.Width, vis.Height, _memDC, vis.X - _offX, vis.Y - _offY + _scrollY, SRCCOPY); }
-                finally { g.ReleaseHdc(hdc); }
+                if (dc != IntPtr.Zero)
+                {
+                    BitBlt(dc, vis.X - origin.X, vis.Y - origin.Y, vis.Width, vis.Height, _memDC, vis.X - _offX, vis.Y - _offY + _scrollY, SRCCOPY);
+                    GdiFlush();
+                }
+                else
+                {
+                    IntPtr hdc = g.GetHdc();
+                    try { BitBlt(hdc, vis.X - origin.X, vis.Y - origin.Y, vis.Width, vis.Height, _memDC, vis.X - _offX, vis.Y - _offY + _scrollY, SRCCOPY); }
+                    finally { g.ReleaseHdc(hdc); }
+                }
             }
             // franges negres fora del panell (laterals en reduir el zoom, i a dalt si hi cap sencer)
             using (var outside = new Region(r))
@@ -8504,7 +8648,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) { ReleaseCache(); _anim.Dispose(); }
+            if (disposing) { ReleaseCache(); _anim.Dispose(); FreeShadowSurface(); }
             base.Dispose(disposing);
         }
 
