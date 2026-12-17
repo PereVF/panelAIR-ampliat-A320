@@ -99,3 +99,16 @@ A l'MSFS 2020, des de fora, l'app no pot enviar els esdeveniments `B:` del v2 (n
 | A/THR amb les palanques ja a CL | Avió | El primer toc només l'arma (A/THR en blau); s'activa tornant-lo a prémer amb la palanca una mica per sota de CL (en vol, 14 de desembre). |
 | GND CTL del RCDR | Avió | S'encén i s'apaga sol de seguida, també des de la cabina. |
 | Diagnosi | App | Treure abans de distribuir: ini_cmd.flag, ini_state.txt, ini_names_*.txt, ini_cmd_log.txt, *_render.flag. |
+
+## C172 G1000 (X-Plane 12, fora dels A320)
+
+Afegit el 17 de desembre. El cockpit de l'app és el del C172 de l'MSFS 2020; el codi d'X-Plane és a part (Form1.XpC172.cs).
+
+| Què | Tipus | Detall |
+|---|---|---|
+| AVIONICS BUS 1 / BUS 2 | Avió | L'X-Plane només té un interruptor d'aviònica: els dos de l'app fan el mateix i es mouen junts. |
+| SPKR (àudio) | Avió | L'X-Plane no té l'altaveu: a l'app no fa res. |
+| RECOG (llums) | Avió | El C172 no en té: a l'app no fa res. |
+| START de la clau | App | Una pulsació a l'app manté la clau a START 3 s (X-Plane la torna sola a BOTH). L'ordre del motor d'arrencada no fa girar el motor d'aquest avió: es fa amb laminar/c172/ignition_up. Sense provar arrencant de debò des de l'app. |
+| Trim de timó | Avió | Es mou molt poc a cada pas (el C172 gairebé no en té). |
+| RotAIR (maquinari) | App | Els botons i rodes físics del RotAIR encara van només a l'MSFS. |

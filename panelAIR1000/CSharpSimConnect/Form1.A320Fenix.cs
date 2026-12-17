@@ -53,26 +53,6 @@ namespace SimConnect3
             if (_aircraftTitleLbl != null && _aircraftTitleLbl.Text != ac) _aircraftTitleLbl.Text = ac;
         }
 
-        /// <summary>(X-Plane 12) hi ha el C172 G1000 carregat i l'MSFS no està connectat: les ordres del G1000 van a X-Plane.</summary>
-        bool XpG1k() => _xp != null && _xp.G1kLoaded && !_msfsConnected;
-
-        /// <summary>
-        /// (Pere 2026-12-17) C172 G1000 d'X-Plane carregat / tret: sense l'MSFS connectat, el títol de l'avió passa a ser el nom
-        /// d'X-Plane ("Cessna Skyhawk (G1000)"), i així l'app mostra el cockpit del C172 (el mateix que amb l'MSFS).
-        /// </summary>
-        void XpG1kChanged(bool on)
-        {
-            if (_msfsConnected || _xp == null) return;
-            _currentAircraftTitle = on ? _xp.AcfName : "";
-            if (on && !calibrationMode)
-            {
-                if (_a320Active) SetA320Active(false);
-                if (_g3000Active) SetG3000Active(false);
-            }
-            UpdateOvhdVariant();
-            pbMain.Invalidate();
-        }
-
         /// <summary>ToLiss amb motor Pratt &amp; Whitney (lliurea PWG), llegit d'X-Plane.</summary>
         bool _xpPwg;
 

@@ -71,8 +71,6 @@ namespace SimConnect3
             /// les rodes del TSC2, i el TBM fa servir AS3000_TSC_Horizontal_2_… (el TSC1 és AS3000_TSC_Horizontal_1_…).
             /// </summary>
             public string?[]? HEvents;
-            /// <summary>(X-Plane 12, C172 G1000) ordre d'X-Plane per zona (0 −, 1 +, 2 −, 3 +, 4 polsador); vegeu XPlaneLink.G1k.cs.</summary>
-            public string?[]? XCmds;
             /// <summary>(joystick) mig costat del quadrat del conjunt, de la mida aproximada del conjunt del doble.</summary>
             public float JoyHalf => Size * 0.55f;
             public static PointF JoyDir(int zone) => zone switch { 0 => new(0, -1), 1 => new(0, 1), 2 => new(-1, 0), _ => new(1, 0) };
@@ -327,7 +325,6 @@ namespace SimConnect3
                 OuterDec = SIMCONNECT_EVENTS.NAV_OUTER_DEC, OuterInc = SIMCONNECT_EVENTS.NAV_OUTER_INC,
                 InnerDec = SIMCONNECT_EVENTS.NAV_INNER_DEC, InnerInc = SIMCONNECT_EVENTS.NAV_INNER_INC,
                 Push = SIMCONNECT_EVENTS.NAV_PUSH,
-                XCmds = XPlaneLink.G1kCmdNames[..5],
                 Encoder = new G1kEncoder3D(new Point(111, 261)),
             },
             // HDG del PFD, un sol pom (centre mesurat a la pantalla 4K: 111, 470). Les mateixes ordres que el RotAIR:
@@ -578,12 +575,7 @@ namespace SimConnect3
         {
             if (k.NoSim) { G1kEncoderStep(k, zone); return; }   // (només l'animació)
             if (zone == 4 && k.PushVisualOnly) return;   // (només l'animació)
-            if (k.XCmds != null && XpG1k())   // (X-Plane 12, C172 G1000)
-            {
-                if (zone < k.XCmds.Length && k.XCmds[zone] is string x) { _xp!.G1kCommand(x); MarkCommandSent(); }
-                G1kEncoderStep(k, zone);
-                return;
-            }
+            if (XpC172Knob(k, zone)) return;   // (X-Plane 12, C172 G1000: Form1.XpC172.cs)
             if (k.HEvents != null)
             {
                 if (zone < k.HEvents.Length && k.HEvents[zone] is string h) { SendGenericRpn($"(>H:{h})"); MarkCommandSent(); }

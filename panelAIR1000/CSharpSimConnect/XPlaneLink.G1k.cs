@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Net.WebSockets;
 using System.Text;
@@ -9,9 +10,9 @@ using System.Threading.Tasks;
 namespace SimConnect3
 {
     /// <summary>
-    /// (Pere 2026-12-17) G1000 d'X-Plane 12: de moment el Cessna 172 SP G1000 de Laminar. Nom de l'avió (FS CONNECTION),
-    /// rotatiu NAV del PFD (exterior, interior, polsador i ↔) i la clau de contacte (OFF / R / L / BOTH / START), en els dos
-    /// sentits: la posició de la clau la diu X-Plane (sim/cockpit2/engine/actuators/ignition_key, mateix ordre que l'app).
+    /// (Pere 2026-12-17) G1000 d'X-Plane 12: el Cessna 172 SP G1000 de Laminar. Només transport: nom de l'avió (FS CONNECTION),
+    /// ordres, escriptura de datarefs i lectura (subscripció) dels datarefs que demana l'app. Què vol dir cada cosa és a
+    /// Form1.XpC172.cs (codi propi, separat del de l'MSFS).
     /// </summary>
     internal sealed partial class XPlaneLink
     {
@@ -23,19 +24,12 @@ namespace SimConnect3
         public bool G1kLoaded { get; private set; }
         /// <summary>C172 G1000 carregat / no carregat (al fil de la interfície).</summary>
         public event Action<bool>? G1kChanged;
-        /// <summary>Posició de la clau del motor 1: 0 OFF, 1 R, 2 L, 3 BOTH, 4 START (al fil de la interfície).</summary>
-        public event Action<int>? IgnitionChanged;
+        /// <summary>Valor nou d'un dataref de G1kReads (nom, valors; un sol valor si no és una llista) (al fil de la interfície).</summary>
+        public event Action<string, double[]>? G1kValue;
+        /// <summary>Datarefs que l'app vol llegir amb el C172 (els posa Form1.XpC172.cs abans de Start).</summary>
+        public static string[] G1kReads = Array.Empty<string>();
 
-        const string IgnKeyDr = "sim/cockpit2/engine/actuators/ignition_key";
-        const string StarterCmd = "sim/starters/engage_starter_1";
-        static readonly string[] IgnCmds = { "sim/magnetos/magnetos_off_1", "sim/magnetos/magnetos_right_1", "sim/magnetos/magnetos_left_1", "sim/magnetos/magnetos_both_1" };
-        /// <summary>Ordres del G1000 que fa servir l'app (es resolen en començar la sessió).</summary>
-        public static readonly string[] G1kCmdNames =
-        {
-            "sim/GPS/g1000n1_nav_outer_down", "sim/GPS/g1000n1_nav_outer_up", "sim/GPS/g1000n1_nav_inner_down", "sim/GPS/g1000n1_nav_inner_up",
-            "sim/GPS/g1000n1_nav12", "sim/GPS/g1000n1_nav_ff",
-        };
-        int? _lastIgn;
+        readonly Dictionary<string, double[]> _g1kLast = new();
 
         void SetAcfName(string n)
         {
@@ -74,14 +68,26 @@ namespace SimConnect3
             return (name, g1k);
         }
 
-        /// <summary>Sessió amb el C172 G1000: resol ordres, se subscriu a la clau i escolta fins que canvia l'avió.</summary>
+        /// <summary>Tots els noms → id d'un tipus (datarefs o commands), d'una sola petició.</summary>
+        async Task<Dictionary<string, long>> AllIdsAsync(string kind, CancellationToken ct)
+        {
+            var map = new Dictionary<string, long>();
+            using var resp = await _http.GetAsync($"{RestBase}{kind}?fields=id,name", ct);
+            resp.EnsureSuccessStatusCode();
+            using var doc = JsonDocument.Parse(await resp.Content.ReadAsByteArrayAsync(ct));
+            foreach (var e in doc.RootElement.GetProperty("data").EnumerateArray())
+                if (e.TryGetProperty("name", out var n) && n.GetString() is string s && e.TryGetProperty("id", out var i) && i.TryGetInt64(out long id))
+                    map[s] = id;
+            return map;
+        }
+
+        /// <summary>Sessió amb el C172 G1000: resol noms, se subscriu i escolta fins que canvia l'avió.</summary>
         async Task G1kSessionAsync(string acfName, CancellationToken ct)
         {
-            _cmdIds.Clear(); _drIds.Clear(); _drNames.Clear(); _lastIgn = null;
-            foreach (var c in G1kCmdNames.Concat(IgnCmds).Append(StarterCmd))
-                if (await LookupId("commands", c, ct) is long cid) _cmdIds[c] = cid;
-            long did = await LookupId("datarefs", IgnKeyDr, ct) ?? -1;
-            if (did >= 0) { _drIds[IgnKeyDr] = did; _drNames[did] = IgnKeyDr; }
+            _cmdIds.Clear(); _drIds.Clear(); _drNames.Clear(); _g1kLast.Clear();
+            foreach (var kv in await AllIdsAsync("commands", ct)) _cmdIds[kv.Key] = kv.Value;
+            foreach (var kv in await AllIdsAsync("datarefs", ct)) _drIds[kv.Key] = kv.Value;
+            foreach (var n in G1kReads) if (_drIds.TryGetValue(n, out var id)) _drNames[id] = n;
 
             using var ws = new ClientWebSocket();
             await ws.ConnectAsync(new Uri(WsUrl), ct);
@@ -90,17 +96,22 @@ namespace SimConnect3
             {
                 await SubscribeValidAsync(ws, ct);
                 SetG1kLoaded(true);
-                // (el primer valor pot arribar barrejat amb la resposta de la subscripció: es llegeix un cop a part)
-                try
+                // (els primers valors poden arribar barrejats amb la resposta de la subscripció: es llegeixen un cop a part)
+                foreach (var (id, n) in _drNames.ToList())
                 {
-                    using var resp = await _http.GetAsync($"{RestBase}datarefs/{did}/value", ct);
-                    if (resp.IsSuccessStatusCode) HandleG1kMessage(Encoding.UTF8.GetBytes("{\"type\":\"dataref_update_values\",\"data\":{\"" + did + "\":" + JsonDocument.Parse(await resp.Content.ReadAsByteArrayAsync(ct)).RootElement.GetProperty("data").GetRawText() + "}}"));
+                    try
+                    {
+                        using var resp = await _http.GetAsync($"{RestBase}datarefs/{id}/value", ct);
+                        if (!resp.IsSuccessStatusCode) continue;
+                        using var doc = JsonDocument.Parse(await resp.Content.ReadAsByteArrayAsync(ct));
+                        if (doc.RootElement.TryGetProperty("data", out var v)) G1kSetValue(n, v);
+                    }
+                    catch (OperationCanceledException) { throw; }
+                    catch { }
                 }
-                catch (OperationCanceledException) { throw; }
-                catch { }
                 using var sessionCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 var watch = WatchAcfAsync(acfName, sessionCts.Token);
-                var buf = new byte[16 * 1024];
+                var buf = new byte[64 * 1024];
                 var msg = new System.IO.MemoryStream();
                 while (ws.State == WebSocketState.Open && !ct.IsCancellationRequested && !watch.IsCompleted)
                 {
@@ -142,33 +153,40 @@ namespace SimConnect3
             if (!root.TryGetProperty("type", out var t) || t.GetString() != "dataref_update_values") return;
             if (!root.TryGetProperty("data", out var d) || d.ValueKind != JsonValueKind.Object) return;
             foreach (var p in d.EnumerateObject())
-            {
-                if (!long.TryParse(p.Name.Trim(), out var id) || !_drNames.TryGetValue(id, out var name) || name != IgnKeyDr) continue;
-                var v = p.Value;
-                if (v.ValueKind == JsonValueKind.Array && v.GetArrayLength() > 0) v = v[0];
-                if (v.ValueKind != JsonValueKind.Number) continue;
-                int k = Math.Clamp((int)Math.Round(v.GetDouble()), 0, 4);
-                if (_lastIgn == k) continue;
-                _lastIgn = k;
-                Post(() => IgnitionChanged?.Invoke(k));
-            }
+                if (long.TryParse(p.Name.Trim(), out var id) && _drNames.TryGetValue(id, out var name)) G1kSetValue(name, p.Value);
         }
 
-        /// <summary>Una ordre del G1000 (un toc). Des del fil de la interfície.</summary>
+        /// <summary>Valor d'un dataref (número o llista): si ha canviat, l'envia a l'app.</summary>
+        void G1kSetValue(string name, JsonElement v)
+        {
+            double[] vals;
+            if (v.ValueKind == JsonValueKind.Number) vals = new[] { v.GetDouble() };
+            else if (v.ValueKind == JsonValueKind.Array) vals = v.EnumerateArray().Select(e => e.ValueKind == JsonValueKind.Number ? e.GetDouble() : 0).ToArray();
+            else return;
+            lock (_g1kLast)
+            {
+                if (_g1kLast.TryGetValue(name, out var old) && old.SequenceEqual(vals)) return;
+                _g1kLast[name] = vals;
+            }
+            Post(() => G1kValue?.Invoke(name, vals));
+        }
+
+        /// <summary>Una ordre (un toc; amb <paramref name="seconds"/> &gt; 0, mantinguda aquest temps). Des del fil de la interfície.</summary>
         public void G1kCommand(string cmd, double seconds = 0)
         {
             if (!G1kLoaded || _ws == null || !_cmdIds.TryGetValue(cmd, out var cid)) return;
             _ = SendAsync(new { req_id = NextReq(), type = "command_set_is_active", @params = new { commands = new[] { new { id = cid, is_active = true, duration = seconds } } } });
         }
 
-        /// <summary>
-        /// Clau de contacte a una posició (0 OFF, 1 R, 2 L, 3 BOTH, 4 START). START: el motor d'arrencada 2 s, i X-Plane la
-        /// torna sola a BOTH (com la clau de molla de l'avió).
-        /// </summary>
-        public void G1kIgnition(int pos)
+        /// <summary>Escriu un dataref (amb <paramref name="index"/>, un element d'una llista).</summary>
+        public void G1kSetDataref(string name, double value, int? index = null)
         {
-            if (pos >= 4) G1kCommand(StarterCmd, 2.0);
-            else if (pos >= 0) G1kCommand(IgnCmds[pos]);
+            if (!G1kLoaded || _ws == null || !_drIds.TryGetValue(name, out var did)) return;
+            object dr = index is int i ? new { id = did, value, index = i } : new { id = did, value };
+            _ = SendAsync(new { req_id = NextReq(), type = "dataref_set_values", @params = new { datarefs = new[] { dr } } });
         }
+
+        /// <summary>Hi ha aquesta ordre a l'avió carregat?</summary>
+        public bool G1kHasCommand(string cmd) => _cmdIds.ContainsKey(cmd);
     }
 }
