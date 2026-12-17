@@ -1660,6 +1660,8 @@ namespace SimConnect3
             public Func<bool>? SuppressInput;
             /// <summary>(X-Plane) si torna true, el botó ja s'ha enviat a X-Plane i no es crida OnClick (Form1.XpC172.cs).</summary>
             public Func<string, bool>? Intercept;
+            /// <summary>(X-Plane) el dit o el ratolí s'aixeca: deixa anar la tecla mantinguda (Form1.XpC172.cs).</summary>
+            public Action? InterceptUp;
             public Func<bool>? HideAreasWhenActive;
             public Func<Rectangle, bool>? IsHiddenByCover;
             public Func<Point, Point>? TransformMouse;
@@ -1672,6 +1674,7 @@ namespace SimConnect3
             {
                 Pb = pb;
                 pb.MouseDown += (s, e) => OnMouseDown(s, TranslateForSurface(e));
+                pb.MouseUp += (s, e) => InterceptUp?.Invoke();   // (X-Plane: tecla mantinguda, Form1.XpC172.cs)
                 pb.MouseMove += (s, e) => OnMouseMove(s, TranslateForSurface(e));
                 pb.Paint += OnPaint;
             }
@@ -13040,7 +13043,7 @@ namespace SimConnect3
                 g3kApSliderDragging = true;
                 g3kApSliderLastMouseY = e.Y;
             }
-            if (rudderTrimZone.Contains(e.Location))
+            if (rudderTrimZone.Contains(e.Location) && !XpG1k())   // (C172 d'X-Plane: sense trim de direcció, Form1.XpC172.cs)
             {
                 rudderTrimDragging = true;
                 rudderTrimLastMouseX = e.X;

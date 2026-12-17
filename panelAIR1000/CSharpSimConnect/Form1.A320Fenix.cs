@@ -25,7 +25,7 @@ namespace SimConnect3
 
         bool _msfsConnected; string _msfsStatus = "";
         /// <summary>L'MSFS s'ha desconnectat o encara no hi és (FS CONNECTION).</summary>
-        void SetFsWaiting() { _msfsConnected = false; RefreshFsConn(); if (_xp != null && _xp.G1kLoaded) XpG1kChanged(true); }   // (X-Plane amb el C172 G1000: torna el seu cockpit)
+        void SetFsWaiting() { bool was = _msfsConnected; _msfsConnected = false; RefreshFsConn(); if (was && _xp != null && _xp.G1kLoaded) XpG1kChanged(true); }   // (l'MSFS se'n va i hi ha el C172 G1000 d'X-Plane: torna el seu cockpit; els reintents cada 5 s no fan res)
         /// <summary>L'MSFS s'ha connectat (FS CONNECTION: "MSFS 2020" / "MSFS 2024").</summary>
         void SetFsMsfs(string text) { _msfsConnected = true; _msfsStatus = text; RefreshFsConn(); }
 

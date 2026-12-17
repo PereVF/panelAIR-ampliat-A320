@@ -109,6 +109,7 @@ namespace SimConnect3
             _xp.G1kChanged += XpG1kChanged;
             _xp.G1kValue += XpC172Value;
             mainSurface.Intercept = XpC172Click;
+            mainSurface.InterceptUp = XpC172Release;
         }
 
         /// <summary>
@@ -120,6 +121,7 @@ namespace SimConnect3
             if (_msfsConnected || _xp == null) return;
             _currentAircraftTitle = on ? _xp.AcfName : "";
             _xpC172.Clear(); _xpC172Asked[0] = _xpC172Asked[1] = false; _xpC172Settle.Title = null;
+            if (on) _xp.G1kRepost();   // (l'estat de l'app torna a ser el d'X-Plane)
             if (on)
             {
                 _isMsfs2024 = false;   // (el cockpit del C172 de l'MSFS 2020: panell de llum, dos busos d'aviònica)
@@ -217,7 +219,14 @@ namespace SimConnect3
         private bool XpC172Click(string name)
         {
             if (!XpG1k()) return false;
-            if (XpC172Cmds.TryGetValue(name, out var cmd)) { _xp!.G1kCommand(cmd); FlapsPressAnim(name); MarkCommandSent(); return true; }
+            if (XpC172Cmds.TryGetValue(name, out var cmd))
+            {
+                // tecles del G1000 (PFD, MFD): premudes a X-Plane mentre es manté el dit (CLR mantingut: mapa per defecte;
+                // COM ↔ mantingut: 121.5 d'emergència…); la resta (interruptors, àudio), un toc
+                if (cmd.StartsWith("sim/GPS/g1000")) XpC172Press(cmd); else _xp!.G1kCommand(cmd);
+                MarkCommandSent();
+                return true;
+            }
             switch (name)
             {
                 case "FLAPS-UP": _xp!.G1kCommand("sim/flight_controls/flaps_up"); FlapsPressAnim(name); break;
@@ -237,6 +246,32 @@ namespace SimConnect3
             }
             MarkCommandSent();
             return true;
+        }
+
+        string? _xpHeld;
+        System.Windows.Forms.Timer? _xpHeldTimer;
+
+        /// <summary>Tecla del G1000 premuda: l'ordre queda activa a X-Plane fins que s'aixeca el dit (com més 10 s, per si es perd).</summary>
+        void XpC172Press(string cmd)
+        {
+            XpC172Release();
+            _xpHeld = cmd;
+            _xp!.G1kHold(cmd, true);
+            if (_xpHeldTimer == null)
+            {
+                _xpHeldTimer = new System.Windows.Forms.Timer { Interval = 10000 };
+                _xpHeldTimer.Tick += (s, e) => XpC172Release();
+            }
+            _xpHeldTimer.Stop(); _xpHeldTimer.Start();
+        }
+
+        /// <summary>El dit s'aixeca: es deixa anar la tecla del G1000 mantinguda.</summary>
+        void XpC172Release()
+        {
+            _xpHeldTimer?.Stop();
+            if (_xpHeld == null) return;
+            _xp?.G1kHold(_xpHeld, false);
+            _xpHeld = null;
         }
 
         /// <summary>(FLAPS UP / DN) la palanca de l'app es mou 150 ms, com amb l'MSFS.</summary>
@@ -273,6 +308,7 @@ namespace SimConnect3
         private bool XpC172Trim(int dir, bool rudder)
         {
             if (!XpG1k()) return false;
+            if (rudder) return true;   // (el C172 no té trim de direcció: la roda horitzontal no fa res)
             _xp!.G1kCommand(rudder ? (dir > 0 ? "sim/flight_controls/rudder_trim_right" : "sim/flight_controls/rudder_trim_left")
                                    : (dir > 0 ? "sim/flight_controls/pitch_trim_down" : "sim/flight_controls/pitch_trim_up"));
             MarkCommandSent();

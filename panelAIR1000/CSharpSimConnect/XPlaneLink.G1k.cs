@@ -186,6 +186,21 @@ namespace SimConnect3
             _ = SendAsync(new { req_id = NextReq(), type = "dataref_set_values", @params = new { datarefs = new[] { dr } } });
         }
 
+        /// <summary>Ordre mantinguda (true: comença; false: es deixa anar), com una tecla premuda.</summary>
+        public void G1kHold(string cmd, bool active)
+        {
+            if (_ws == null || !_cmdIds.TryGetValue(cmd, out var cid)) return;
+            _ = SendAsync(new { req_id = NextReq(), type = "command_set_is_active", @params = new { commands = new[] { new { id = cid, is_active = active } } } });
+        }
+
+        /// <summary>Torna a enviar a l'app l'últim valor de tots els datarefs (l'app torna al C172 després de l'MSFS).</summary>
+        public void G1kRepost()
+        {
+            List<KeyValuePair<string, double[]>> all;
+            lock (_g1kLast) all = _g1kLast.ToList();
+            foreach (var kv in all) Post(() => G1kValue?.Invoke(kv.Key, kv.Value));
+        }
+
         /// <summary>Hi ha aquesta ordre a l'avió carregat?</summary>
         public bool G1kHasCommand(string cmd) => _cmdIds.ContainsKey(cmd);
     }
