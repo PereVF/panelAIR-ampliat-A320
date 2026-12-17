@@ -349,7 +349,14 @@ namespace SimConnect3
                 _xpC172Asked[i] = true;
                 var hole = GaHoleScreen(i);   // (els forats del G1000: G1kHoles)
                 double w = hole.Width / (XpScrR - XpScrL), hgt = hole.Height / (XpScrB - XpScrT);
-                var r = new Rectangle((int)Math.Round(hole.X - XpScrL * w), (int)Math.Round(hole.Y - XpScrT * hgt), (int)Math.Round(w), (int)Math.Round(hgt));
+                // (X-Plane no s'adapta a l'escala de Windows: a 200 % arrodoneix la finestra a 2 px. Amb una mida que no hi
+                //  encaixa, Place la tornava a redimensionar cada segon i X-Plane refeia els seus buffers: es penjava. Ara la
+                //  posició i la mida van a múltiples de l'escala i la finestra queda quieta.)
+                int sc = Math.Max(1, (int)Math.Round(this.DeviceDpi / 96.0));
+                int Dn(double v) => (int)Math.Floor(v / sc) * sc;
+                int Up(double v) => (int)Math.Ceiling(v / sc) * sc;
+                int rx = Dn(hole.X - XpScrL * w), ry = Dn(hole.Y - XpScrT * hgt);
+                var r = new Rectangle(rx, ry, Up(hole.X - XpScrL * w + w) - rx, Up(hole.Y - XpScrT * hgt + hgt) - ry);
                 try { XPlaneWindows.Place(h, r, this.Handle); } catch { }
             }
             SettleUpdate(_xpC172Settle, wins, missing == 0);
