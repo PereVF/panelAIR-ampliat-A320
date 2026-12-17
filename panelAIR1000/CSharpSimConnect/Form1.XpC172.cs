@@ -57,7 +57,7 @@ namespace SimConnect3
             return m;
         }
 
-        /// <summary>Rotatius del G1000: ordre per zona (0 −, 1 +, 2 − interior, 3 + interior, 4 polsador; joystick: 0 amunt, 1 avall, 2 esquerra, 3 dreta).</summary>
+        /// <summary>Rotatius del G1000: ordre per zona (0 −, 1 +, 2 − interior, 3 + interior, 4 polsador; joystick: 0 amunt, 1 avall, 2 esquerra, 3 dreta, 5 RANGE −, 6 RANGE +).</summary>
         static readonly Dictionary<string, string?[]> XpC172Knobs = BuildXpC172Knobs();
         static Dictionary<string, string?[]> BuildXpC172Knobs()
         {
@@ -70,7 +70,7 @@ namespace SimConnect3
                 m[side + "CRS"] = new[] { n + "baro_down", n + "baro_up", n + "crs_down", n + "crs_up", n + "crs_sync" };
                 m[side + "FMS"] = new[] { n + "fms_outer_down", n + "fms_outer_up", n + "fms_inner_down", n + "fms_inner_up", n + "cursor" };
                 m[side + "ALT"] = new[] { n + "alt_outer_down", n + "alt_outer_up", n + "alt_inner_down", n + "alt_inner_up", null };
-                m[side + "JOY"] = new[] { n + "pan_up", n + "pan_down", n + "pan_left", n + "pan_right", n + "pan_push" };
+                m[side + "JOY"] = new[] { n + "pan_up", n + "pan_down", n + "pan_left", n + "pan_right", n + "pan_push", n + "range_down", n + "range_up" };
             }
             return m;
         }

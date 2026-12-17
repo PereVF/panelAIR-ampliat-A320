@@ -74,9 +74,18 @@ namespace SimConnect3
             /// <summary>(joystick) mig costat del quadrat del conjunt, de la mida aproximada del conjunt del doble.</summary>
             public float JoyHalf => Size * 0.55f;
             public static PointF JoyDir(int zone) => zone switch { 0 => new(0, -1), 1 => new(0, 1), 2 => new(-1, 0), _ => new(1, 0) };
+            /// <summary>
+            /// (Pere 2026-12-17) joystick: del centre a la vora de dalt i a les dels costats (proporcions de Size; per defecte, el
+            /// quadrat d'abans). La de baix continua a JoyHalf (DIRECT i MENU). Amb RANGE: zones 5 (−, cantonada de dalt esquerra)
+            /// i 6 (+, cantonada de dalt dreta).
+            /// </summary>
+            public float JoyUpK = 0.55f, JoySideK = 0.55f;
+            public bool HasRange;
+            public SIMCONNECT_EVENTS RangeDec, RangeInc;
+            public RectangleF JoyRect => new RectangleF(Center.X - Size * JoySideK, Center.Y - Size * JoyUpK, 2 * Size * JoySideK, Size * JoyUpK + JoyHalf);
 
-            /// <summary>Zones del rotatiu: 0 −, 1 + (de dalt al doble), 2 − i 3 + (de baix, només al doble), 4 polsador.</summary>
-            public int[] Zones => Single ? new[] { 0, 1, 4 } : HasPush ? new[] { 0, 1, 2, 3, 4 } : new[] { 0, 1, 2, 3 };
+            /// <summary>Zones del rotatiu: 0 −, 1 + (de dalt al doble), 2 − i 3 + (de baix, només al doble), 4 polsador (joystick: 5 i 6, RANGE − i +).</summary>
+            public int[] Zones => Joystick && HasRange ? new[] { 0, 1, 2, 3, 5, 6, 4 } : Single ? new[] { 0, 1, 4 } : HasPush ? new[] { 0, 1, 2, 3, 4 } : new[] { 0, 1, 2, 3 };
 
             float HalfGap => Math.Max(2f, Size * 0.02f);
             float Top => Size / 2f - HalfGap;          // costat dels quadrats de dalt
@@ -105,7 +114,7 @@ namespace SimConnect3
             {
                 get
                 {
-                    if (Joystick) return Rectangle.Ceiling(new RectangleF(Center.X - JoyHalf, Center.Y - JoyHalf, 2 * JoyHalf, 2 * JoyHalf));
+                    if (Joystick) return Rectangle.Ceiling(JoyRect);
                     var u = new RectangleF(Center.X - Radius, Center.Y - Radius, 2 * Radius, 2 * Radius);
                     foreach (int z in Zones) if (z < 4) u = RectangleF.Union(u, Square(z));
                     return Rectangle.Ceiling(u);
@@ -122,8 +131,13 @@ namespace SimConnect3
                 if (dx * dx + dy * dy <= Radius * Radius) return HasPush ? 4 : -1;
                 if (Joystick)
                 {
-                    if (Math.Abs(dx) > JoyHalf || Math.Abs(dy) > JoyHalf) return -1;
-                    return Math.Abs(dy) >= Math.Abs(dx) ? (dy < 0 ? 0 : 1) : (dx < 0 ? 2 : 3);   // (el con on cau, sense espais morts)
+                    var r = JoyRect;
+                    if (p.X < r.Left || p.X > r.Right || p.Y < r.Top || p.Y > r.Bottom) return -1;
+                    if (HasRange) foreach (int z in new[] { 5, 6 }) if (InTriangle(p, JoyCorner(z))) return z;
+                    // (el con on cau, sense espais morts: les diagonals van del centre a les cantonades)
+                    double a = Ang(p), aUL = Ang(new PointF(r.Left, r.Top)), aUR = Ang(new PointF(r.Right, r.Top)),
+                           aDR = Ang(new PointF(r.Right, r.Bottom)), aDL = Ang(new PointF(r.Left, r.Bottom));
+                    return a >= aUL && a < aUR ? 0 : a >= aDR && a < aDL ? 1 : a >= aDL && a < aUL ? 2 : 3;
                 }
                 foreach (int z in Zones) if (z < 4 && Square(z).Contains(p)) return z;
                 return -1;
@@ -131,8 +145,132 @@ namespace SimConnect3
 
             public SIMCONNECT_EVENTS EventOf(int zone) => Joystick && zone < 4 ? JoyEvents[zone] : zone switch
             {
-                0 => OuterDec, 1 => OuterInc, 2 => InnerDec, 3 => InnerInc, _ => Push
+                0 => OuterDec, 1 => OuterInc, 2 => InnerDec, 3 => InnerInc, 5 => RangeDec, 6 => RangeInc, _ => Push
             };
+
+            /// <summary>Angle (graus, 0..360, y avall) del punt vist des del centre.</summary>
+            double Ang(PointF p) { double a = Math.Atan2(p.Y - Center.Y, p.X - Center.X) * 180 / Math.PI; return a < 0 ? a + 360 : a; }
+            static float Cross(PointF o, PointF a, PointF b) => (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
+            static bool InTriangle(PointF p, PointF[] t) => Cross(t[0], t[1], p) >= 0 && Cross(t[1], t[2], p) >= 0 && Cross(t[2], t[0], p) >= 0;
+
+            /// <summary>(joystick) cantonada del RANGE (5 dalt esquerra, 6 dalt dreta), vèrtexs en sentit horari.</summary>
+            public PointF[] JoyCorner(int zone)
+            {
+                var r = JoyRect; float lv = Size * 0.625f, ax = Size * 0.05f;
+                return zone == 5 ? new[] { new PointF(r.Left, r.Top), new PointF(Center.X - ax, r.Top), new PointF(r.Left, r.Top + lv) }
+                                 : new[] { new PointF(Center.X + ax, r.Top), new PointF(r.Right, r.Top), new PointF(r.Right, r.Top + lv) };
+            }
+
+            /// <summary>On la diagonal del centre a la cantonada c talla el tall de la cantonada del RANGE (a–b).</summary>
+            PointF DiagCut(PointF c, PointF a, PointF b)
+            {
+                var C = new PointF(Center.X, Center.Y);
+                return LineX(C, new PointF(c.X - C.X, c.Y - C.Y), a, new PointF(b.X - a.X, b.Y - a.Y)) ?? c;
+            }
+
+            /// <summary>(joystick) vèrtexs de fora del con, en sentit horari, entre les dues diagonals.</summary>
+            PointF[] JoyCone(int zone)
+            {
+                var r = JoyRect;
+                PointF ul = new(r.Left, r.Top), ur = new(r.Right, r.Top), dr = new(r.Right, r.Bottom), dl = new(r.Left, r.Bottom);
+                if (!HasRange) return zone switch { 0 => new[] { ul, ur }, 3 => new[] { ur, dr }, 1 => new[] { dr, dl }, _ => new[] { dl, ul } };
+                var L = JoyCorner(5); var R = JoyCorner(6);
+                PointF iL = DiagCut(ul, L[1], L[2]), iR = DiagCut(ur, R[0], R[2]);
+                return zone switch
+                {
+                    0 => new[] { iL, L[1], R[0], iR },
+                    3 => new[] { iR, R[2], dr },
+                    1 => new[] { dr, dl },
+                    _ => new[] { dl, L[2], iL },
+                };
+            }
+
+            /// <summary>Intersecció de les rectes p + t·d i q + s·e (null si són paral·leles).</summary>
+            static PointF? LineX(PointF p, PointF d, PointF q, PointF e)
+            {
+                float den = d.X * e.Y - d.Y * e.X;
+                if (Math.Abs(den) < 1e-6f) return null;
+                float t = ((q.X - p.X) * e.Y - (q.Y - p.Y) * e.X) / den;
+                return new PointF(p.X + t * d.X, p.Y + t * d.Y);
+            }
+            /// <summary>Recta a–b desplaçada dist px cap a dins (polígon en sentit horari, y avall: la dreta del recorregut).</summary>
+            static (PointF p, PointF d) Shift(PointF a, PointF b, float dist)
+            {
+                var d = new PointF(b.X - a.X, b.Y - a.Y); float l = Math.Max(1e-6f, (float)Math.Sqrt(d.X * d.X + d.Y * d.Y));
+                return (new PointF(a.X - d.Y / l * dist, a.Y + d.X / l * dist), d);
+            }
+            /// <summary>El tram a–b és una vora de fora del joystick (no toca cap altra zona).</summary>
+            bool JoyOuter(PointF a, PointF b)
+            {
+                var r = JoyRect; const float e = 0.01f;
+                return (Math.Abs(a.X - b.X) < e && (Math.Abs(a.X - r.Left) < e || Math.Abs(a.X - r.Right) < e))
+                    || (Math.Abs(a.Y - b.Y) < e && (Math.Abs(a.Y - r.Top) < e || Math.Abs(a.Y - r.Bottom) < e));
+            }
+
+            /// <summary>
+            /// (joystick) Con: dels dos costats (diagonals) a les vores de fora, separat dels veïns per l'espai entre zones i
+            /// amb la punta tallada per l'arc del cercle; cantonades una mica arrodonides.
+            /// </summary>
+            void JoyConePath(GraphicsPath path, int zone, float inset)
+            {
+                var C = new PointF(Center.X, Center.Y);
+                var pts = JoyCone(zone);
+                float rr = Radius + inset, gap = HalfGap + inset;
+                // rectes: diagonal d'entrada (del centre cap a fora), trams de fora i diagonal de sortida (cap al centre)
+                var lines = new List<(PointF p, PointF d)> { Shift(C, pts[0], gap) };
+                for (int i = 0; i + 1 < pts.Length; i++) lines.Add(Shift(pts[i], pts[i + 1], JoyOuter(pts[i], pts[i + 1]) ? inset : gap));
+                lines.Add(Shift(pts[^1], C, gap));
+                var v = new List<PointF>();
+                for (int i = 0; i + 1 < lines.Count; i++)
+                {
+                    if (LineX(lines[i].p, lines[i].d, lines[i + 1].p, lines[i + 1].d) is not PointF x) return;
+                    v.Add(x);
+                }
+                if (CircleX(lines[0], rr, true) is not PointF S || CircleX(lines[^1], rr, false) is not PointF E) return;
+                if (Dist(S, C) >= Dist(v[0], C) || Dist(E, C) >= Dist(v[^1], C)) return;   // (massa petit per dibuixar-lo)
+                var all = new List<PointF> { S }; all.AddRange(v); all.Add(E);
+                path.AddLine(S, S);
+                for (int i = 1; i + 1 < all.Count; i++)
+                {
+                    float rc = Math.Min(4f, Math.Min(Dist(all[i - 1], all[i]), Dist(all[i], all[i + 1])) / 2.5f);
+                    var p = Toward(all[i], all[i - 1], rc); var q = Toward(all[i], all[i + 1], rc);
+                    path.AddLine(path.GetLastPoint(), p);
+                    Corner(path, p, all[i], q);
+                }
+                path.AddLine(path.GetLastPoint(), E);
+                double aE = Math.Atan2(E.Y - C.Y, E.X - C.X) * 180 / Math.PI, aS = Math.Atan2(S.Y - C.Y, S.X - C.X) * 180 / Math.PI;
+                double sweep = aS - aE;
+                while (sweep > 0) sweep -= 360;
+                while (sweep <= -360) sweep += 360;
+                path.AddArc(C.X - rr, C.Y - rr, 2 * rr, 2 * rr, (float)aE, (float)sweep);
+                path.CloseFigure();
+            }
+
+            /// <summary>On la recta talla el cercle del polsador (first: el tall de més enllà en el sentit de la recta; si no, el primer).</summary>
+            PointF? CircleX((PointF p, PointF d) l, float rr, bool far)
+            {
+                float fx = l.p.X - Center.X, fy = l.p.Y - Center.Y;
+                float a = l.d.X * l.d.X + l.d.Y * l.d.Y, b = 2 * (fx * l.d.X + fy * l.d.Y), c = fx * fx + fy * fy - rr * rr;
+                float disc = b * b - 4 * a * c;
+                if (a < 1e-6f || disc < 0) return null;
+                float sq = (float)Math.Sqrt(disc), t = far ? (-b + sq) / (2 * a) : (-b - sq) / (2 * a);
+                return new PointF(l.p.X + t * l.d.X, l.p.Y + t * l.d.Y);
+            }
+
+            /// <summary>(joystick) cantonada del RANGE: triangle separat del con veí i una mica arrodonit.</summary>
+            void JoyCornerPath(GraphicsPath path, int zone, float inset)
+            {
+                var t = JoyCorner(zone); float gap = HalfGap + inset;
+                var l = new (PointF p, PointF d)[3];
+                for (int i = 0; i < 3; i++) l[i] = Shift(t[i], t[(i + 1) % 3], JoyOuter(t[i], t[(i + 1) % 3]) ? inset : gap);
+                var v = new PointF[3];
+                for (int i = 0; i < 3; i++)
+                {
+                    if (LineX(l[(i + 2) % 3].p, l[(i + 2) % 3].d, l[i].p, l[i].d) is not PointF x) return;
+                    v[i] = x;
+                }
+                RoundedPolygon(path, v, Math.Min(4f, Math.Min(Dist(v[0], v[1]), Dist(v[1], v[2])) / 4f));
+            }
 
             /// <summary>
             /// Contorn de la zona (inset px cap a dins): el polsador és un cercle; cada quadrat perd la cantonada de dins,
@@ -148,7 +286,7 @@ namespace SimConnect3
                     path.AddEllipse(cx - r, cy - r, 2 * r, 2 * r);
                     return path;
                 }
-                if (Joystick) { ConePath(path, zone, inset); return path; }
+                if (Joystick) { if (zone >= 5) JoyCornerPath(path, zone, inset); else JoyConePath(path, zone, inset); return path; }
                 var q = RectangleF.Inflate(Square(zone), -inset, -inset);
                 float rr = Radius + inset;
                 if (Single && Vertical) { VerticalPath(path, q, zone == 1, rr); return path; }
@@ -260,35 +398,6 @@ namespace SimConnect3
                 return new PointF(Center.X + u * d.X - v * d.Y, Center.Y + u * d.Y + v * d.X);
             }
 
-            /// <summary>
-            /// (joystick) Con: vèrtex al centre, costats a 45° (separats dels veïns per l'espai entre zones), base al perímetre
-            /// de fora (cantonades una mica arrodonides) i la punta tallada per l'arc del cercle.
-            /// </summary>
-            void ConePath(GraphicsPath path, int zone, float inset)
-            {
-                float cx = Center.X, cy = Center.Y;
-                float h = JoyHalf - inset, rr = Radius + inset;
-                float c = (HalfGap + inset) * 1.41421356f;            // costats desplaçats cap a dins
-                float u = (c + (float)Math.Sqrt(Math.Max(0, 2 * rr * rr - c * c))) / 2f;   // on el costat talla el cercle
-                if (u >= h - 2) return;                               // (massa petit per dibuixar-lo)
-                var B1 = ConePoint(zone, h, -(h - c)); var B2 = ConePoint(zone, h, h - c);
-                var P1 = ConePoint(zone, u, -(u - c)); var P2 = ConePoint(zone, u, u - c);
-                float rc = Math.Min(5f, Math.Min(Dist(B1, B2), Dist(B2, P2)) / 8f);
-                double a2 = Math.Atan2(P2.Y - cy, P2.X - cx) * 180 / Math.PI;
-                double a1 = Math.Atan2(P1.Y - cy, P1.X - cx) * 180 / Math.PI;
-                double sweep = a1 - a2;
-                while (sweep > 180) sweep -= 360;
-                while (sweep < -180) sweep += 360;
-                var s = Toward(B1, B2, rc);
-                path.AddLine(s, Toward(B2, B1, rc));
-                Corner(path, Toward(B2, B1, rc), B2, Toward(B2, P2, rc));
-                path.AddLine(Toward(B2, P2, rc), P2);
-                path.AddArc(cx - rr, cy - rr, 2 * rr, 2 * rr, (float)a2, (float)sweep);
-                path.AddLine(P1, Toward(B1, P1, rc));
-                Corner(path, Toward(B1, P1, rc), B1, s);
-                path.CloseFigure();
-            }
-
             static float Dist(PointF a, PointF b) => (float)Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
             /// <summary>Punt a d px de "from" en direcció a "to".</summary>
             static PointF Toward(PointF from, PointF to, float d)
@@ -344,6 +453,10 @@ namespace SimConnect3
                 JoyEvents = new[] { SIMCONNECT_EVENTS.PFD_PAN_UP, SIMCONNECT_EVENTS.PFD_PAN_DOWN, SIMCONNECT_EVENTS.PFD_PAN_LEFT, SIMCONNECT_EVENTS.PFD_PAN_RIGHT },
                 Push = SIMCONNECT_EVENTS.PFD_PAN_PUSH, PushParam = () => 0,
                 JoyArt = new G1kJoyArt(1675f, 670.5f),
+                // (Pere 2026-12-17) a dalt fins a 4 px de les zones del CRS / BARO (554), a la dreta fins a la vora del bisell (1783),
+                // a l'esquerra simètric; RANGE a les cantonades de dalt
+                JoyUpK = 115.84f / 160f, JoySideK = 108f / 160f,
+                HasRange = true, RangeDec = SIMCONNECT_EVENTS.PFD_RANGE_DEC, RangeInc = SIMCONNECT_EVENTS.PFD_RANGE_INC,
             },
             // (Pere 2026-12-16) Els altres rotatius dobles del PFD, amb el pom pintat que gira (centres trobats comparant el
             // dibuix del NAV amb el fons 4K). Les zones, 6 px més avall que el centre del pom, com Pere va centrar el NAV
@@ -428,6 +541,9 @@ namespace SimConnect3
                 JoyEvents = new[] { SIMCONNECT_EVENTS.MFD_PAN_UP, SIMCONNECT_EVENTS.MFD_PAN_DOWN, SIMCONNECT_EVENTS.MFD_PAN_LEFT, SIMCONNECT_EVENTS.MFD_PAN_RIGHT },
                 Push = SIMCONNECT_EVENTS.PAN_PUSH, PushParam = () => 0,
                 JoyArt = new G1kJoyArt(3728f, 670.5f),
+                // (Pere 2026-12-17) com el del PFD; a la dreta fins a la vora de la pantalla 4K (3839)
+                JoyUpK = 115.84f / 160f, JoySideK = 111f / 160f,
+                HasRange = true, RangeDec = SIMCONNECT_EVENTS.MFD_RANGE_DEC, RangeInc = SIMCONNECT_EVENTS.MFD_RANGE_INC,
             },
             new G1kDualKnob
             {
@@ -600,7 +716,7 @@ namespace SimConnect3
                 if (zone < 0 || IsHiddenByActiveCover(k.Bounds)) continue;
                 _g1kPress = k; _g1kPressZone = zone; _g1kPressStart = s_g1kClock.Elapsed.TotalSeconds; _g1kRpDone = 0;
                 if (zone == 4) G1kEncoderPush(k, true);   // el pom petit s'enfonsa mentre es prem
-                if (k.Joystick) G1kJoyShow(k, zone);       // (joystick: premut o tombat cap a la zona)
+                if (k.Joystick && zone <= 4) G1kJoyShow(k, zone);   // (joystick: premut o tombat cap a la zona; el RANGE no el tomba)
                 k.ZonesUntil = DateTime.UtcNow.AddSeconds(2);   // (Pere 2026-12-15) les 5 zones, fins a 2 s després de l'últim toc
                 InvalidateG1kKnob(k);
                 pbMain.Update();
@@ -624,7 +740,7 @@ namespace SimConnect3
 
         private void G1kKnobRepeatTick()
         {
-            if (_g1kPress is not G1kDualKnob k || _g1kPressZone > 3) return;   // (el polsador no es repeteix)
+            if (_g1kPress is not G1kDualKnob k || _g1kPressZone == 4) return;   // (el polsador no es repeteix)
             double t = s_g1kClock.Elapsed.TotalSeconds - _g1kPressStart - G1kRpDelay;
             if (t < 0) return;
             int due = 1 + (int)Math.Floor(t * k.RepeatRate);
@@ -770,7 +886,9 @@ namespace SimConnect3
                     // (botó del dit: totes les zones a la vista, com els altres botons)
                     using var br = new SolidBrush(Color.FromArgb(60, Color.Orange));
                     using var pen = new Pen(Color.Orange, 2);
-                    foreach (int z in k.Zones) { using var path = k.ZonePath(z, 1); g.FillPath(br, path); g.DrawPath(pen, path); }
+                    using var brR = new SolidBrush(Color.FromArgb(60, G1kRangeBlue));   // (RANGE del joystick, en blau)
+                    using var penR = new Pen(G1kRangeBlue, 2);
+                    foreach (int z in k.Zones) { using var path = k.ZonePath(z, 1); g.FillPath(z >= 5 ? brR : br, path); g.DrawPath(z >= 5 ? penR : pen, path); }
                 }
                 else if (panelAIR1000.A320OverheadControl.ShowKnobZones && now < k.ZonesUntil)   // (opció de l'AUX, com a l'A320)
                 {
@@ -778,20 +896,35 @@ namespace SimConnect3
                     // (Color.Orange, 2 px), sense farciment, i − / +
                     const float Stroke = 2f, Inset = 3f;
                     using var pe = new Pen(Color.Orange, Stroke) { LineJoin = LineJoin.Round };
+                    using var peR = new Pen(G1kRangeBlue, Stroke) { LineJoin = LineJoin.Round };   // (RANGE del joystick, en blau)
                     foreach (int z in k.Zones)
                     {
                         using var path = k.ZonePath(z, Inset);
-                        g.DrawPath(pe, path);
-                        if (z < 4) DrawG1kKnobSign(g, k, z, Stroke);
+                        g.DrawPath(z >= 5 ? peR : pe, path);
+                        if (z < 4 || z >= 5) DrawG1kKnobSign(g, k, z, Stroke);
                     }
                 }
             }
             g.SmoothingMode = oldMode;
         }
 
+        /// <summary>(Pere 2026-12-17) blau de les zones del RANGE del joystick (com a la proposta de la URL).</summary>
+        private static readonly Color G1kRangeBlue = Color.FromArgb(56, 184, 236);
+
         /// <summary>− o + petit a la cantonada de fora del quadrat (dalt: a dalt; baix: a baix).</summary>
         private static void DrawG1kKnobSign(Graphics g, G1kDualKnob k, int zone, float stroke)
         {
+            if (k.Joystick && zone >= 5)
+            {
+                // (RANGE) − o + blau dins la cantonada, a un terç dels catets
+                var t = k.JoyCorner(zone);
+                var o = zone == 5 ? t[0] : t[1];
+                float rx = o.X + ((zone == 5 ? t[1].X : t[0].X) - o.X) / 3f, ry = o.Y + (t[2].Y - o.Y) / 3f, rs = 12f;
+                using var rp = new Pen(G1kRangeBlue, 2.5f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+                g.DrawLine(rp, rx - rs / 2, ry, rx + rs / 2, ry);
+                if (zone == 6) g.DrawLine(rp, rx, ry - rs / 2, rx, ry + rs / 2);
+                return;
+            }
             if (k.Joystick)
             {
                 // (joystick) fletxeta cap a fora, a prop de la base del con

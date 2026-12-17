@@ -1607,6 +1607,8 @@ namespace SimConnect3
             PFD_PAN_RIGHT,
             PFD_PAN_UP,
             PFD_PAN_DOWN,
+            PFD_RANGE_INC,
+            PFD_RANGE_DEC,
 
         }
         enum SIMCONNECT_GROUPS
@@ -7297,7 +7299,8 @@ namespace SimConnect3
                 foreach (var (ev, name) in new[] {
                     (SIMCONNECT_EVENTS.PFD_PAN_PUSH, "SFS.G1000_PFD_PAN_PUSH"), (SIMCONNECT_EVENTS.PFD_PAN_LEFT, "SFS.G1000_PFD_PAN_LEFT"),
                     (SIMCONNECT_EVENTS.PFD_PAN_RIGHT, "SFS.G1000_PFD_PAN_RIGHT"), (SIMCONNECT_EVENTS.PFD_PAN_UP, "SFS.G1000_PFD_PAN_UP"),
-                    (SIMCONNECT_EVENTS.PFD_PAN_DOWN, "SFS.G1000_PFD_PAN_DOWN") })
+                    (SIMCONNECT_EVENTS.PFD_PAN_DOWN, "SFS.G1000_PFD_PAN_DOWN"),
+                    (SIMCONNECT_EVENTS.PFD_RANGE_INC, "SFS.G1000_PFD_RANGE_INC"), (SIMCONNECT_EVENTS.PFD_RANGE_DEC, "SFS.G1000_PFD_RANGE_DEC") })
                 {
                     simconnect.MapClientEventToSimEvent(ev, name);
                     simconnect.AddClientEventToNotificationGroup(SIMCONNECT_GROUPS.GROUP0, ev, false);
