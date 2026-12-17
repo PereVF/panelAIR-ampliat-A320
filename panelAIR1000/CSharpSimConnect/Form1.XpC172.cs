@@ -327,7 +327,7 @@ namespace SimConnect3
         }
 
         /// <summary>Un tic de la roda del trim (profunditat: dir &gt; 0 morro avall; direcció: dir &gt; 0 dreta). true si s'ha enviat a X-Plane.</summary>
-        const double XpRudStep = 0.02;   // pas del trim de direcció del Baron per cada pas de la roda (100 passos de punta a punta)
+        const double XpRudStep = 0.01;   // pas del trim de direcció del Baron per cada pas de la roda (200 passos de punta a punta; Pere: 0,02 era massa)
         double _xpRudSent; long _xpRudSentAt;
         private bool XpC172Trim(int dir, bool rudder)
         {
