@@ -66,6 +66,11 @@ namespace SimConnect3
             public bool JoyReleased = true;
             /// <summary>(Pere 2026-12-16) sense cap ordre al simulador (PILOT / PASS de l'àudio: MSFS no en té): només gira i s'enfonsa.</summary>
             public bool NoSim;
+            /// <summary>
+            /// (Pere 2026-12-17) ordres H: per zona (0 −, 1 +, 2 −, 3 +, 4 polsador) en lloc de les SIMCONNECT_EVENTS: el SFS no té
+            /// les rodes del TSC2, i el TBM fa servir AS3000_TSC_Horizontal_2_… (el TSC1 és AS3000_TSC_Horizontal_1_…).
+            /// </summary>
+            public string?[]? HEvents;
             /// <summary>(joystick) mig costat del quadrat del conjunt, de la mida aproximada del conjunt del doble.</summary>
             public float JoyHalf => Size * 0.55f;
             public static PointF JoyDir(int zone) => zone switch { 0 => new(0, -1), 1 => new(0, 1), 2 => new(-1, 0), _ => new(1, 0) };
@@ -469,7 +474,7 @@ namespace SimConnect3
                 TbmEnc = new TbmEncoder(new Point(3707, 231), TbmStyle.ApGear),
             },
             // (Pere 2026-12-16) TBM, TSC1 i TSC2: a dalt el doble del G1000, a baix el pom dentat de l'AP (més petits i blavosos).
-            // Zones als costats, com el NAV i el HDG del G1000. Ordres SFS amb valor 0 (TSC2: noms deduïts dels del TSC1).
+            // Zones als costats, com el NAV i el HDG del G1000. TSC1: ordres SFS amb valor 0; TSC2: ordres H: (el SFS no les té).
             new G1kDualKnob
             {
                 Name = "TSC1_TOP", Center = new Point(2676, 1728), Size = 120, Tbm = true, StepParam = 0,
@@ -488,16 +493,14 @@ namespace SimConnect3
             new G1kDualKnob
             {
                 Name = "TSC2_TOP", Center = new Point(3632, 1729), Size = 120, Tbm = true, StepParam = 0,
-                OuterDec = SIMCONNECT_EVENTS.G3K_TSC2_TOP_LG_DEC, OuterInc = SIMCONNECT_EVENTS.G3K_TSC2_TOP_LG_INC,
-                InnerDec = SIMCONNECT_EVENTS.G3K_TSC2_TOP_SM_DEC, InnerInc = SIMCONNECT_EVENTS.G3K_TSC2_TOP_SM_INC,
-                Push = SIMCONNECT_EVENTS.G3K_TSC2_TKP, PushParam = () => 0,
+                HEvents = new[] { "AS3000_TSC_Horizontal_2_TopKnob_Large_DEC", "AS3000_TSC_Horizontal_2_TopKnob_Large_INC",
+                    "AS3000_TSC_Horizontal_2_TopKnob_Small_DEC", "AS3000_TSC_Horizontal_2_TopKnob_Small_INC", "AS3000_TSC_Horizontal_2_TopKnob_Push" },
                 TbmEnc = new TbmEncoder(new Point(3632, 1729), TbmStyle.TscDual),
             },
             new G1kDualKnob
             {
                 Name = "TSC2_BOT", Center = new Point(3632, 2044), Size = 120, Single = true, Tbm = true, StepParam = 0,
-                OuterDec = SIMCONNECT_EVENTS.G3K_TSC2_BOT_SM_DEC, OuterInc = SIMCONNECT_EVENTS.G3K_TSC2_BOT_SM_INC,
-                Push = SIMCONNECT_EVENTS.G3K_TSC2_BKP, PushParam = () => 0,
+                HEvents = new[] { "AS3000_TSC_Horizontal_2_BottomKnob_Small_DEC", "AS3000_TSC_Horizontal_2_BottomKnob_Small_INC", null, null, "AS3000_TSC_Horizontal_2_BottomKnob_Push" },
                 TbmEnc = new TbmEncoder(new Point(3632, 2044), TbmStyle.TscGear),
             },
             // Panell d'àudio: PILOT / PASS (VOL / SQ), de la mateixa mida que els dobles del PFD. MSFS no té cap ordre per a
@@ -563,6 +566,12 @@ namespace SimConnect3
         {
             if (k.NoSim) { G1kEncoderStep(k, zone); return; }   // (només l'animació)
             if (zone == 4 && k.PushVisualOnly) return;   // (només l'animació)
+            if (k.HEvents != null)
+            {
+                if (zone < k.HEvents.Length && k.HEvents[zone] is string h) { SendGenericRpn($"(>H:{h})"); MarkCommandSent(); }
+                if (zone < 4) G1kEncoderStep(k, zone);
+                return;
+            }
             var ev = k.EventOf(zone);
             if (k.CrsFollowsNav && zone < 2 && _tbmNavSel == 2) ev = zone == 0 ? SIMCONNECT_EVENTS.G3K_CRS2_DEC : SIMCONNECT_EVENTS.G3K_CRS2_INC;
             simconnect?.TransmitClientEvent(0, ev, zone == 4 ? (k.PushParam?.Invoke() ?? 1u) : k.StepParam, SIMCONNECT_GROUPS.GROUP0, SIMCONNECT_EVENT_FLAG.GROUPID_IS_PRIORITY);
