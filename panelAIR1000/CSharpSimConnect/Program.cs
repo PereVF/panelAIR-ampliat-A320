@@ -48,12 +48,20 @@
             catch { }
 
             // Llicències GA-1000 (G1000 + TBM 930) i MAIN-32 (A320): sense cap de les dues l'app no s'obre (fora del mode
-            // DEMO). Aquí anirà la finestra d'activació (correu + codi); de moment només l'avís.
+            // DEMO). Primer l'última resposta guardada; si no n'obre cap, es pregunta a la web (pot ser que la guardada
+            // sigui massa vella) i, si encara no, la finestra d'activació (correu + codi).
+            panelAIR1000.Licence.Init();
             if (!frmMain.IsDemoMode && !panelAIR1000.Licence.Any)
             {
-                MessageBox.Show("panelAIR needs a GA-1000 or MAIN-32 licence to run.", "panelAIR", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
+                try { panelAIR1000.Licence.RefreshAsync().Wait(TimeSpan.FromSeconds(20)); } catch { }
+                if (!panelAIR1000.Licence.Any)
+                {
+                    using var lf = new LicenceForm(startup: true);
+                    lf.ShowDialog();
+                    if (!panelAIR1000.Licence.Any) return;
+                }
             }
+            panelAIR1000.Licence.StartBackgroundChecks();
 
             // En mode DEMO no hem detectat cap panell real: no té sentit donar la benvinguda com si
             // n'hi hagués un. No marquem WelcomeCompleted tampoc, perquè el dia que hi hagi panell

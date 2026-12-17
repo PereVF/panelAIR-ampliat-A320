@@ -15,6 +15,42 @@ namespace SimConnect3
     {
         private Panel? _licLock;
         private Label? _licLockText;
+        private Button? _licBtn;
+
+        /// <summary>(Pere 2026-12-17) Botó LICENCE de l'AUX, just a sota de SETUP WIZARD: obre la finestra de llicències.
+        /// També escolta els canvis de llicència (activació, comprovació de cada 6 hores) per tapar o destapar el panell.</summary>
+        private void AddLicenceButton()
+        {
+            _licBtn = new Button
+            {
+                Text = "🔑  LICENCE",
+                Location = new Point(_configBtn!.Left, _configBtn.Bottom + 10),
+                Size = _configBtn.Size,
+                BackColor = Color.FromArgb(40, 40, 40),
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI Emoji", 26f, FontStyle.Bold, GraphicsUnit.Pixel),
+                Cursor = Cursors.Hand
+            };
+            _licBtn.FlatAppearance.BorderSize = 2;
+            _licBtn.FlatAppearance.BorderColor = Color.White;
+            _licBtn.Click += (s, e) => { if (!calibrationMode) OpenLicenceForm(); };
+            _overlayPanel!.Controls.Add(_licBtn);
+            // (sempre just a sota de SETUP WIZARD, també quan el calibratge el mou)
+            _configBtn.LocationChanged += (s, e) => _licBtn.Location = new Point(_configBtn.Left, _configBtn.Bottom + 10);
+            panelAIR1000.Licence.Changed += () =>
+            {
+                if (!IsHandleCreated || IsDisposed) return;
+                try { BeginInvoke(new Action(() => { UpdateLicenceLock(); pbMain?.Invalidate(); })); } catch { }
+            };
+        }
+
+        private void OpenLicenceForm()
+        {
+            using var f = new LicenceForm();
+            f.ShowDialog(this);
+            UpdateLicenceLock();
+        }
 
         /// <summary>El mode actual no té llicència (fora del mode DEMO).</summary>
         private bool LicLocked => !IsDemoMode && !calibrationMode
@@ -40,7 +76,6 @@ namespace SimConnect3
                 _licLockText = new Label
                 {
                     AutoSize = false,
-                    Dock = DockStyle.Fill,
                     TextAlign = ContentAlignment.MiddleCenter,
                     ForeColor = Color.White,
                     Font = new Font("Segoe UI", 64f, FontStyle.Bold, GraphicsUnit.Pixel),
@@ -49,8 +84,6 @@ namespace SimConnect3
                 {
                     Text = panelAIR1000.Licence.ShopUrl,
                     AutoSize = false,
-                    Dock = DockStyle.Bottom,
-                    Height = 700,
                     TextAlign = ContentAlignment.TopCenter,
                     Font = new Font("Segoe UI", 48f, FontStyle.Regular, GraphicsUnit.Pixel),
                     LinkColor = Color.FromArgb(235, 91, 37),
@@ -61,7 +94,27 @@ namespace SimConnect3
                 {
                     try { Process.Start(new ProcessStartInfo { FileName = panelAIR1000.Licence.ShopUrl, UseShellExecute = true }); } catch { }
                 };
+                var act = new Button
+                {
+                    Text = "ACTIVATE A LICENCE",
+                    FlatStyle = FlatStyle.Flat,
+                    BackColor = Color.FromArgb(235, 91, 37),
+                    ForeColor = Color.White,
+                    Font = new Font("Segoe UI", 48f, FontStyle.Bold, GraphicsUnit.Pixel),
+                    Cursor = Cursors.Hand,
+                };
+                act.FlatAppearance.BorderSize = 0;
+                act.Click += (s, e) => OpenLicenceForm();
+                // tot a la part de dalt (per sobre de la barra de l'AUX, que surt a mitja pantalla)
+                _licLock.Resize += (s, e) =>
+                {
+                    int w = _licLock.Width;
+                    _licLockText.Bounds = new Rectangle(0, 150, w, 560);
+                    act.Bounds = new Rectangle(w / 2 - 450, 760, 900, 120);
+                    link.Bounds = new Rectangle(0, 920, w, 80);
+                };
                 _licLock.Controls.Add(_licLockText);
+                _licLock.Controls.Add(act);
                 _licLock.Controls.Add(link);
                 this.Controls.Add(_licLock);
             }

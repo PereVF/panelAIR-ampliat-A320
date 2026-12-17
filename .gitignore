@@ -1,3 +1,7 @@
 # fitxers de compilació de les eines de disseny (es tornen a generar en compilar)
 disseny/**/obj/
 disseny/**/bin/
+
+# clau privada de les llicències (només al servidor de la web; mai a git)
+licencies/panelair-licences/panelair-key.php
+licencies/*.zip

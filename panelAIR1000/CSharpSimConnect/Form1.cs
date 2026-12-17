@@ -2314,6 +2314,7 @@ namespace SimConnect3
             };
             _configBtn.MouseUp += (s, e) => { _configBtnDragging = false; try { ExportCalibrationPositions(silent: true); } catch { } };
             _overlayPanel.Controls.Add(_configBtn);
+            AddLicenceButton();   // (LICENCE, sota SETUP WIZARD: Form1.Licence.cs)
 
             _fsConnPanel = new Panel
             {
