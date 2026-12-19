@@ -1960,7 +1960,7 @@ namespace SimConnect3
         private Point _appVersionDragOffset;
 
         // Versió de panelAIR App mostrada a l'overlay. Bump manual a cada compilació de distribuïble.
-        private const string AppVersion = "00.00";
+        private const string AppVersion = "1.0";
         private bool _taxiPropActive = false;
         private bool _thrSliderFollow = false;
         private bool _thrQuadrantVisible = false;

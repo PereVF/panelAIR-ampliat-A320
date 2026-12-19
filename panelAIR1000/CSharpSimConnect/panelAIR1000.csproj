@@ -14,7 +14,8 @@
     <PublishSingleFile>true</PublishSingleFile>
     <!-- Només l'.exe visible porta el número de versió — el .dll/.pdb/.deps.json/.runtimeconfig.json
          es queden amb el nom base (AssemblyName) sense versió. Canvia només aquest número. -->
-    <ExeVersionTag>v0-0</ExeVersionTag>
+    <ExeVersionTag>v1-0</ExeVersionTag>
+    <Version>1.0.0</Version>
   </PropertyGroup>
 
   <ItemGroup>
@@ -174,6 +175,16 @@
       <_VersionedExe>$(OutDir)$(AssemblyName)_$(ExeVersionTag).exe</_VersionedExe>
     </PropertyGroup>
     <Move SourceFiles="$(_BuiltExe)" DestinationFiles="$(_VersionedExe)" Condition="Exists('$(_BuiltExe)')" />
+  </Target>
+
+  <!-- Microsoft.FlightSimulator.SimConnect.dll és C++/CLI (codi mixt): dins l'.exe d'un sol fitxer el .NET no la
+       pot carregar i l'app es tanca en engegar (0xc0000005). Es deixa fora del paquet, al costat de l'.exe (v1.0). -->
+  <Target Name="KeepSimConnectOutOfBundle" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Condition="'%(ResolvedFileToPublish.Filename)' == 'Microsoft.FlightSimulator.SimConnect'">
+        <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+      </ResolvedFileToPublish>
+    </ItemGroup>
   </Target>
 
   <Target Name="RenameExeOnPublish" AfterTargets="Publish">
