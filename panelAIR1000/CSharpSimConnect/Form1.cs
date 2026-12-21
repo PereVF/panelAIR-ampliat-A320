@@ -2947,7 +2947,7 @@ namespace SimConnect3
                 // (configura hardware que no hi és). No marquem FirstConfigShown tampoc, perquè
                 // s'obri de debò el dia que hi hagi panell real detectat en aquest mateix PC.
                 if (IsDemoMode) return;
-                if (AppSettings.Instance.FirstConfigShown) return;
+                if (AppSettings.Instance.FirstConfigShown) { StartSfsLinkCheck(); return; }   // (Form1.SfsLink.cs)
                 AppSettings.Instance.FirstConfigShown = true;
                 AppSettings.Instance.Save();
                 OpenConfigurationScreen();

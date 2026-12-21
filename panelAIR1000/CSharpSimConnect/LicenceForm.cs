@@ -30,13 +30,7 @@ namespace SimConnect3
             MinimizeBox = false;
             BackColor = Color.White;
             // (a la pantalla 4K del panelAIR, no a la del simulador)
-            StartPosition = FormStartPosition.Manual;
-            Load += (s, e) =>
-            {
-                var sc = Screen.AllScreens.FirstOrDefault(x => x.Bounds.Width == 3840 && x.Bounds.Height == 2160) ?? Screen.PrimaryScreen;
-                var wa = sc.WorkingArea;
-                Location = new Point(wa.Left + (wa.Width - Width) / 2, wa.Top + (wa.Height - Height) / 2);
-            };
+            LicenceForm.CenterOn4K(this);
             AutoSize = true;
             AutoSizeMode = AutoSizeMode.GrowAndShrink;
             Padding = new Padding(40);
@@ -96,6 +90,22 @@ namespace SimConnect3
             Fill();
             Licence.Changed += OnChanged;
             FormClosed += (s, e) => Licence.Changed -= OnChanged;
+        }
+
+        /// <summary>Al mig de la pantalla 4K. Primer s'hi posa i després se centra: en entrar-hi, Windows la fa créixer (escala
+        /// del 200 %), i centrar-la amb la mida d'abans la deixava desplaçada a baix a la dreta.</summary>
+        internal static void CenterOn4K(Form f)
+        {
+            f.StartPosition = FormStartPosition.Manual;
+            void center()
+            {
+                var sc = Screen.AllScreens.FirstOrDefault(x => x.Bounds.Width == 3840 && x.Bounds.Height == 2160) ?? Screen.PrimaryScreen;
+                var wa = sc.WorkingArea;
+                if (!wa.Contains(f.Location)) f.Location = wa.Location;
+                f.Location = new Point(wa.Left + (wa.Width - f.Width) / 2, wa.Top + (wa.Height - f.Height) / 2);
+            }
+            f.Load += (s, e) => center();
+            f.Shown += (s, e) => center();
         }
 
         void OnChanged() { if (IsHandleCreated && !IsDisposed) BeginInvoke(new Action(Fill)); }

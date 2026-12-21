@@ -48,6 +48,8 @@ namespace SimConnect3
         public bool A320KnobZones { get; set; } = true;
         /// <summary>(FlightFactor A320) es pinta el DDRMI al panell principal (menú AUX, OPTIONS).</summary>
         public bool A320FfDdrmi { get; set; } = true;
+        /// <summary>SFS Link: avisos amagats amb "Don't show this message again" (carpeta Community | versió del paquet, SfsLinkUpdate.cs).</summary>
+        public System.Collections.Generic.List<string> SfsLinkDismissed { get; set; } = new();
 
         private static readonly string SettingsDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "panelAIR");

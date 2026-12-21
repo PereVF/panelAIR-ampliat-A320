@@ -15,7 +15,7 @@ namespace SimConnect3
     /// </summary>
     public static class SfsLinkInstaller
     {
-        private const string DownloadUrl = "https://simflightservices.com/wp-content/uploads/sfs-downloads/SFS-link.zip";
+        internal const string DownloadUrl = "https://simflightservices.com/wp-content/uploads/sfs-downloads/SFS-link.zip";
         private static readonly HttpClient _http = new HttpClient();
 
         public static async Task InstallAsync(ConfigurationForm owner)
