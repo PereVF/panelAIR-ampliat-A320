@@ -6434,7 +6434,9 @@ namespace panelAIR1000
                         diff.Xor(_shape);
                         Invalidate(diff);                    // (el que ara és de la capa)
                         diff.Translate(Left, Top);
-                        Parent.Invalidate(diff, false);      // (el que ara es veu del panell de sota)
+                        // (el que ara es veu del panell de sota, i dels mòduls que hi ha a sobre, com la MCDU: Pere 2026-12-22,
+                        //  amb false la MCDU del panell principal quedava amb ratlles de l'overhead en arrossegar-lo per sobre)
+                        Parent.Invalidate(diff, true);
                     }
                     _shape.Dispose();
                     _shape = rg;
