@@ -120,6 +120,24 @@ namespace SimConnect3
             return res;
         }
 
+        /// <summary>
+        /// (Setup Wizard, indicador Done) Cada MSFS del PC té l'SFS Link; si hi ha el zip de la web guardat, a més, igual que
+        /// aquest. Sense cap MSFS: false. No baixa res.
+        /// </summary>
+        public static bool AllInstalled()
+        {
+            try
+            {
+                var installs = Detect();
+                if (installs.Count == 0) return false;
+                if (LoadCache() is Package p) return Scan(p).All(i => i.State == SfsLinkState.Ok);
+                var pk = new Package();
+                pk.Files["modules/SFS_Link.wasm"] = Array.Empty<byte>();
+                return installs.All(i => { FindFolder(i.CommunityPath, pk, out bool found); return found; });
+            }
+            catch { return false; }
+        }
+
         // La carpeta de sempre (SFS-Link) o, si el client se'l va posar pel seu compte amb un altre nom, la que té el mòdul.
         static string FindFolder(string community, Package p, out bool found)
         {
