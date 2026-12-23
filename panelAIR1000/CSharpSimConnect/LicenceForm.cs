@@ -154,7 +154,7 @@ namespace SimConnect3
                     if (mine == null) _list.Controls.Add(new Label { Text = "", AutoSize = true });
                     else
                     {
-                        var rm = new Button { Text = "Remove", AutoSize = true, FlatStyle = FlatStyle.Flat, ForeColor = Ink, Font = new Font("Segoe UI", 10f), Margin = new Padding(24, 0, 0, 0) };
+                        var rm = new Button { Text = "Remove", AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(6, 0, 6, 0), FlatStyle = FlatStyle.Flat, ForeColor = Ink, Font = new Font("Segoe UI", 9f), Margin = new Padding(24, 2, 0, 2) };
                         string code = mine.Code;
                         rm.Click += (s, e) => { Licence.Forget(code); _msg.ForeColor = Grey; _msg.Text = n + " removed from this PC."; Fill(); };
                         _list.Controls.Add(rm);
@@ -166,6 +166,18 @@ namespace SimConnect3
                 _list.Controls.Add(new Label { Text = "", AutoSize = true });
                 _list.Controls.Add(new Label { Text = "(development build: all enabled)", Font = new Font("Segoe UI", 9f, FontStyle.Italic), ForeColor = Grey, AutoSize = true });
                 _list.Controls.Add(new Label { Text = "", AutoSize = true });
+            }
+            // (Pere 2026-12-23) les files noves (després d'activar o de treure'n una) no les escala Windows com les del
+            // principi: a la pantalla 4K al 200 % sortien amb la lletra a la meitat. S'escalen aquí amb els ppp de la finestra.
+            if (IsHandleCreated && DeviceDpi != 96)
+            {
+                float k = DeviceDpi / 96f;
+                foreach (Control ctl in _list.Controls)
+                {
+                    ctl.Font = new Font(ctl.Font.FontFamily, ctl.Font.Size * k, ctl.Font.Style);
+                    var m = ctl.Margin;
+                    ctl.Margin = new Padding((int)(m.Left * k), (int)(m.Top * k), (int)(m.Right * k), (int)(m.Bottom * k));
+                }
             }
             _list.ResumeLayout();
         }

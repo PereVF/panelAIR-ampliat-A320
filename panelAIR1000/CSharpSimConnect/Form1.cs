@@ -90,6 +90,8 @@ namespace SimConnect3
         // de fullscreen natiu 1:1 sobre una pantalla 4K real. Decidit a Program.cs abans de
         // construir frmMain (necessari perquè el constructor fa servir screen4K de seguida).
         internal static bool IsDemoMode = false;
+        /// <summary>(Pere 2026-12-23) DEMO perquè no hi ha cap llicència (hi ha la pantalla de SFS): ⚙ › LICENCE per activar-ne.</summary>
+        internal static bool DemoNoLicence = false;
         /// <summary>Argument amb què l'app es torna a obrir en mode complet en detectar un A320 (provisional).</summary>
         internal const string A320FullArg = "--a320-full";
         /// <summary>L'app s'ha obert en mode complet perquè en DEMO s'havia detectat un A320 (provisional).</summary>
@@ -112,7 +114,7 @@ namespace SimConnect3
                 try { if (_trialCountdownForm != null && !_trialCountdownForm.IsDisposed) _trialCountdownForm.Close(); } catch { }
                 _trialCountdownForm = null;
             }
-            if (!IsDemoMode || _leavingDemo) return;
+            if (!IsDemoMode || _leavingDemo || DemoNoLicence) return;   // (sense llicència es queda en DEMO)
             if (!Screen.AllScreens.Any(sc => sc.Bounds.Width == 3840 && sc.Bounds.Height == 2160)) return;
             _leavingDemo = true;
             try
@@ -2671,7 +2673,7 @@ namespace SimConnect3
                 _gearBtn.Text = _panelVisible ? "" : "⚙";
                 _gearBtn.Invalidate();
                 if (_a320Overhead != null) _a320Overhead.AuxOpen = _panelVisible;   // (mode A320: el ⚙ el dibuixa el panell)
-                if (_panelVisible) { KeepA320BtnInside(); _overlayPanel!.Show(this); }
+                if (_panelVisible) { KeepA320BtnInside(); if (IsDemoMode) DemoPlaceAux(); _overlayPanel!.Show(this); }
                 else
                     _overlayPanel!.Hide();
             };
@@ -2705,7 +2707,14 @@ namespace SimConnect3
             // 2026-10-14 (Pere): amagat de nou en mode demo (es va provar a mostrar-lo dibuixat
             // en coordenades virtuals, com DrawShowAreasIcon, i funcionava — Pere ho ha deixat
             // de banda per ara per tancar la primera versió de l'app sense seguir-hi dedicant temps).
-            if (IsDemoMode) _gearBtn.Visible = false;
+            // (Pere 2026-12-23) ara sí que es veu en DEMO, a l'escala de la finestra: hi ha ⚙ › LICENCE per activar-ne
+            if (IsDemoMode)
+            {
+                _a320Btn.Visible = false;   // (l'A320 no funciona dins la finestra DEMO)
+                this.Shown += (s, e) => DemoPlaceAux();
+                pbMain.SizeChanged += (s, e) => DemoPlaceAux();
+                this.LocationChanged += (s, e) => DemoPlaceAux();
+            }
             UpdateLicenceLock();   // (mode inicial sense llicència: tapat amb l'avís, Form1.Licence.cs)
 
             // ── Overlay genèric d'avisos (substitueix MessageBox.Show per avisos que poden sortir
@@ -4864,6 +4873,14 @@ namespace SimConnect3
                         return line;
                     }
 
+                    if (DemoNoLicence)   // (Pere 2026-12-23: hi ha la pantalla, però cap llicència)
+                    {
+                        welcomeFlow.Controls.Add(WelcomeLine(4,
+                            ("You're running ", FontStyle.Regular), ("panelAIR App", FontStyle.Bold), (" in DEMO mode (no licence activated on this PC).", FontStyle.Regular)));
+                        welcomeFlow.Controls.Add(WelcomeLine(16,
+                            ("To activate your licence: ", FontStyle.Regular), ("⚙ › LICENCE", FontStyle.Bold), (".", FontStyle.Regular)));
+                    }
+                    else
                     welcomeFlow.Controls.Add(WelcomeLine(16,
                         ("You're running ", FontStyle.Regular), ("panelAIR App", FontStyle.Bold), (" in DEMO mode (no ", FontStyle.Regular), ("panelAIR", FontStyle.Bold), (" panel detected).", FontStyle.Regular)));
                     welcomeFlow.Controls.Add(WelcomeLine(4,
@@ -6766,7 +6783,8 @@ namespace SimConnect3
                 pbMain.Visible = true;
                 // el ⚙ torna al seu lloc de sempre (G1000 / TBM)
                 if (_gearHomePos is Point home) { _gearBtn.Location = home; _gearHomePos = null; }
-                _gearBtn.Visible = !IsDemoMode;
+                _gearBtn.Visible = true;   // (Pere 2026-12-23: també en DEMO)
+                if (IsDemoMode) DemoPlaceAux();
                 _thrQuadrantBtn.Visible = _g3000Active;
                 pbMain.Invalidate();
             }

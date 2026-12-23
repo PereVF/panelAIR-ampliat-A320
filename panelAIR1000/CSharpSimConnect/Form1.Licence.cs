@@ -49,8 +49,71 @@ namespace SimConnect3
         {
             using var f = new LicenceForm();
             f.ShowDialog(this);
+            // (Pere 2026-12-23) en DEMO per falta de llicència: si se n'ha activat una, l'app es torna a obrir en mode complet
+            if (IsDemoMode && DemoNoLicence && panelAIR1000.Licence.Any && !_leavingDemo)
+            {
+                _leavingDemo = true;
+                try
+                {
+                    Process.Start(new ProcessStartInfo(Application.ExecutablePath) { UseShellExecute = false });
+                    BeginInvoke(new Action(() => { try { Application.Exit(); } catch { Environment.Exit(0); } }));
+                    return;
+                }
+                catch { _leavingDemo = false; }
+            }
             UpdateLicenceLock();
         }
+
+        // ── (Pere 2026-12-23) ⚙ i pantalla AUX dins la finestra DEMO, a la seva escala ──
+        private Rectangle? _demoGearVirtual;
+        private Size _demoAuxVirtualSize;
+        private System.Collections.Generic.List<(Control c, Rectangle b, Font f)>? _demoAuxOrig;
+        private float _demoAuxK = -1;
+
+        /// <summary>DEMO: el ⚙ i la pantalla AUX (fets per a la pantalla 4K) es posen i s'escalen com el panell dins la finestra.</summary>
+        private void DemoPlaceAux()
+        {
+            if (!IsDemoMode || _gearBtn == null || _overlayPanel == null || pbMain == null) return;
+            var (k, ox, oy) = GetDemoTransform();
+            if (k <= 0) return;
+            Point real(float vx, float vy) => new((int)Math.Round(ox + vx * k), (int)Math.Round(oy + vy * k));
+            Font scaled(Font f) => new(f.FontFamily, Math.Max(1f, f.Size * k), f.Style, f.Unit);
+
+            // primer cop: mides i lletres originals (les de la pantalla 4K)
+            _demoGearVirtual ??= new Rectangle(_gearBtn.Location, _gearBtn.Size);
+            if (_demoAuxOrig == null)
+            {
+                _demoAuxOrig = new();
+                _demoAuxVirtualSize = _overlayPanel.Size;
+                void rec(Control parent) { foreach (Control c in parent.Controls) { _demoAuxOrig.Add((c, c.Bounds, c.Font)); rec(c); } }
+                rec(_overlayPanel);
+                _demoGearFont = _gearBtn.Font;
+            }
+
+            var g = _demoGearVirtual.Value;
+            var gp = pbMain.PointToScreen(real(g.X, g.Y));
+            _gearBtn.Bounds = new Rectangle(PointToClient(gp), new Size(Math.Max(20, (int)Math.Round(g.Width * k)), Math.Max(20, (int)Math.Round(g.Height * k))));
+            _gearBtn.Visible = true;
+            _gearBtn.BringToFront();
+
+            if (Math.Abs(k - _demoAuxK) > 0.0005f)
+            {
+                _demoAuxK = k;
+                _gearBtn.Font = scaled(_demoGearFont!);
+                _gearBtn.Padding = new Padding((int)Math.Round(6 * k), (int)Math.Round(2 * k), 0, 0);
+                _overlayPanel.SuspendLayout();
+                _overlayPanel.Size = new Size((int)Math.Round(_demoAuxVirtualSize.Width * k), (int)Math.Round(_demoAuxVirtualSize.Height * k));
+                foreach (var (c, b, f) in _demoAuxOrig)   // (de pare a fill: els fills es posen després que el pare canviï de mida)
+                {
+                    c.Bounds = new Rectangle((int)Math.Round(b.X * k), (int)Math.Round(b.Y * k), Math.Max(1, (int)Math.Round(b.Width * k)), Math.Max(1, (int)Math.Round(b.Height * k)));
+                    c.Font = scaled(f);
+                }
+                _overlayPanel.ResumeLayout();
+            }
+            // la pantalla AUX, al mateix lloc del panell que a la 4K (200, 1160)
+            _overlayPanel.Location = pbMain.PointToScreen(real(200, 1160));
+        }
+        private Font? _demoGearFont;
 
         /// <summary>El mode actual no té llicència (fora del mode DEMO).</summary>
         private bool LicLocked => !IsDemoMode && !calibrationMode
@@ -65,7 +128,7 @@ namespace SimConnect3
             {
                 if (_licLock == null || !_licLock.Visible) return;
                 _licLock.Visible = false;
-                if (_a320Active) PlaceGearForA320(); else _gearBtn.Visible = !IsDemoMode;
+                if (_a320Active) PlaceGearForA320(); else _gearBtn.Visible = true;   // (Pere 2026-12-23: també en DEMO)
                 ApplyCurrentRegion();
                 return;
             }

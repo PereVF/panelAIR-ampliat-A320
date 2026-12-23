@@ -47,18 +47,20 @@
             }
             catch { }
 
-            // Llicències GA-1000 (G1000 + TBM 930) i MAIN-32 (A320): sense cap de les dues l'app no s'obre (fora del mode
-            // DEMO). Primer l'última resposta guardada; si no n'obre cap, es pregunta a la web (pot ser que la guardada
-            // sigui massa vella) i, si encara no, la finestra d'activació (correu + codi).
+            // Llicències GA-1000 (G1000 + TBM 930) i MAIN-32 (A320). Primer l'última resposta guardada; si no n'obre cap, es
+            // pregunta a la web (pot ser que la guardada sigui massa vella). (Pere 2026-12-23) Sense cap de les dues, encara
+            // que hi hagi la pantalla 4K de SFS, l'app entra en mode DEMO (finestra, 10 minuts); la finestra de llicències
+            // només s'obre amb ⚙ › LICENCE i, en activar-ne una, l'app es torna a obrir en mode complet.
             panelAIR1000.Licence.Init();
             if (!frmMain.IsDemoMode && !panelAIR1000.Licence.Any)
             {
                 try { panelAIR1000.Licence.RefreshAsync().Wait(TimeSpan.FromSeconds(20)); } catch { }
                 if (!panelAIR1000.Licence.Any)
                 {
-                    using var lf = new LicenceForm(startup: true);
-                    lf.ShowDialog();
-                    if (!panelAIR1000.Licence.Any) return;
+                    frmMain.IsDemoMode = true;
+                    frmMain.DemoNoLicence = true;
+                    frmMain.A320ForcedFull = false;
+                    a320Full = false;
                 }
             }
             panelAIR1000.Licence.StartBackgroundChecks();
