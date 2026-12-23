@@ -42,7 +42,9 @@ namespace SimConnect3
             if (startup)
                 flow.Controls.Add(Body("panelAIR needs a GA-1000 or MAIN-32 licence. Enter the e-mail address of your order and the code you received by e-mail."));
 
-            _list = new TableLayoutPanel { ColumnCount = 3, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = new Padding(0, 0, 0, 20) };
+            if (Licence.TestBuild)
+                flow.Controls.Add(new Label { Text = "TEST BUILD (only for Pere): codes 123 GA-1000 · 124 MAIN-32 · 125 OVH-32 · 126 PED-32", Font = new Font("Segoe UI", 10f, FontStyle.Bold), ForeColor = Color.FromArgb(190, 40, 40), AutoSize = true, Margin = new Padding(0, 0, 0, 12) });
+            _list = new TableLayoutPanel { ColumnCount = Licence.TestBuild ? 4 : 3, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = new Padding(0, 0, 0, 20) };
             flow.Controls.Add(_list);
 
             flow.Controls.Add(Caption("E-mail address of the order"));
@@ -133,15 +135,31 @@ namespace SimConnect3
                 var c = Licence.Codes.FirstOrDefault(x => x.Licence == n && x.State == "ok")
                      ?? Licence.Codes.FirstOrDefault(x => x.Licence == n);
                 bool on = n switch { "GA-1000" => Licence.Ga, "MAIN-32" => Licence.Main, "OVH-32" => Licence.Ovh, _ => Licence.Ped };
+                // (Pere 2026-12-23) sense MAIN-32, OVH-32 i PED-32 surten apagats i ho diuen abans de posar cap codi
+                bool needsMain = (n == "OVH-32" || n == "PED-32") && !Licence.Main;
                 string state = on ? "✔ active" + (c != null ? "   " + c.Code : "")
+                             : needsMain ? "Needs MAIN-32 first"
                              : c?.State == "other_pc" ? "active on another PC: activate it again to move it here"
                              : c?.State == "revoked" ? "disabled"
-                             : c?.State == "ok" && (n == "OVH-32" || n == "PED-32") ? "needs MAIN-32"
                              : c?.State == "ok" ? $"not confirmed for {Licence.OfflineDays} days: connect to the internet"
                              : "—";
-                _list.Controls.Add(new Label { Text = n, Font = bold, ForeColor = on ? Ink : Grey, AutoSize = true, Margin = new Padding(0, 4, 24, 4) });
-                _list.Controls.Add(new Label { Text = what(n), Font = new Font("Segoe UI", 11f), ForeColor = Grey, AutoSize = true, Margin = new Padding(0, 5, 24, 4) });
-                _list.Controls.Add(new Label { Text = state, Font = on ? mono : new Font("Segoe UI", 11f), ForeColor = on ? Color.FromArgb(30, 140, 60) : Grey, AutoSize = true, Margin = new Padding(0, 5, 0, 4) });
+                var faded = Color.FromArgb(200, 205, 210);
+                _list.Controls.Add(new Label { Text = n, Font = bold, ForeColor = on ? Ink : needsMain ? faded : Grey, AutoSize = true, Margin = new Padding(0, 4, 24, 4) });
+                _list.Controls.Add(new Label { Text = what(n), Font = new Font("Segoe UI", 11f), ForeColor = needsMain ? faded : Grey, AutoSize = true, Margin = new Padding(0, 5, 24, 4) });
+                _list.Controls.Add(new Label { Text = state, Font = on ? mono : new Font("Segoe UI", 11f, needsMain ? FontStyle.Italic : FontStyle.Regular), ForeColor = on ? Color.FromArgb(30, 140, 60) : needsMain ? Color.FromArgb(170, 176, 182) : Grey, AutoSize = true, Margin = new Padding(0, 5, 0, 4) });
+                if (Licence.TestBuild)
+                {
+                    // (versió de proves) treure la llicència d'aquest PC, per provar amb 0, 1, 2 o 3
+                    var mine = Licence.Codes.FirstOrDefault(x => x.Licence == n);
+                    if (mine == null) _list.Controls.Add(new Label { Text = "", AutoSize = true });
+                    else
+                    {
+                        var rm = new Button { Text = "Remove", AutoSize = true, FlatStyle = FlatStyle.Flat, ForeColor = Ink, Font = new Font("Segoe UI", 10f), Margin = new Padding(24, 0, 0, 0) };
+                        string code = mine.Code;
+                        rm.Click += (s, e) => { Licence.Forget(code); _msg.ForeColor = Grey; _msg.Text = n + " removed from this PC."; Fill(); };
+                        _list.Controls.Add(rm);
+                    }
+                }
             }
             if (Licence.DevMode)
             {

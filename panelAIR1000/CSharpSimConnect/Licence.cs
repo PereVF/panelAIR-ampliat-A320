@@ -29,7 +29,7 @@ internal static class Licence
 {
     /// <summary>true mentre es desenvolupa: totes les llicències actives. Abans de vendre, false.
     /// (Una compilació amb -p:DefineConstants=PANELAIR_LIC fa servir les llicències de debò, per provar-les.)</summary>
-#if PANELAIR_LIC
+#if PANELAIR_LIC || PANELAIR_LICTEST
     const bool DevAllEnabled = false;
 #else
     const bool DevAllEnabled = true;
@@ -90,7 +90,22 @@ BQIDAQAB
     /// <summary>Hora (UTC) de l'última resposta bona de la web; null si no n'hi ha cap.</summary>
     public static DateTime? LastCheck { get; private set; }
 
+#if PANELAIR_LICTEST
+    // ── Versió de proves de Pere (2026-12-23), només per a ell: sense web, aquest correu i un codi per llicència.
+    //    No es distribueix mai (compilació amb -p:DefineConstants=PANELAIR_LICTEST). Desa a licence-test.json.
+    public const bool TestBuild = true;
+    const string TestEmail = "pcasellasb@gmail.com";
+    static readonly Dictionary<string, string> TestCodes = new() { ["123"] = "GA-1000", ["124"] = "MAIN-32", ["125"] = "OVH-32", ["126"] = "PED-32" };
+    static List<CodeState>? TestList() =>
+        !string.Equals(_store.Email.Trim(), TestEmail, StringComparison.OrdinalIgnoreCase) ? null
+        : _store.Codes.Where(TestCodes.ContainsKey).Select(c => new CodeState { Code = c, Licence = TestCodes[c], State = "ok" }).ToList();
+    static string StorePath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "panelAIR", "licence-test.json");
+#else
+    public const bool TestBuild = false;
     static string StorePath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "panelAIR", "licence.json");
+#endif
+    /// <summary>OVH-32 i PED-32 són ampliacions de MAIN-32: sense MAIN-32 activa no s'accepten (Pere 2026-12-23).</summary>
+    public const string NeedsMainMsg = "Activate MAIN-32 first: OVH-32 and PED-32 only work together with MAIN-32.";
 
     /// <summary>Identificador d'aquest PC (no canvia en reinstal·lar l'app; sí en reinstal·lar Windows).</summary>
     public static string MachineId { get; } = BuildMachineId();
@@ -117,8 +132,16 @@ BQIDAQAB
             if (File.Exists(StorePath)) _store = JsonSerializer.Deserialize<Store>(File.ReadAllText(StorePath)) ?? new Store();
         }
         catch { _store = new Store(); }
-        Apply(Verify(_store.Payload, _store.Sig, null, out _), fromCache: true);
+        Apply(Current(), fromCache: true);
     }
+
+    /// <summary>Estat dels codis guardats (a la versió de proves, sense signatura).</summary>
+    static List<CodeState>? Current() =>
+#if PANELAIR_LICTEST
+        TestList();
+#else
+        Verify(_store.Payload, _store.Sig, null, out _);
+#endif
 
     static void Save()
     {
@@ -161,10 +184,15 @@ BQIDAQAB
         DateTime? when = null;
         if (list != null)
         {
+#if PANELAIR_LICTEST
+            var w = DateTime.UtcNow;
+            bool fresh = true;
+#else
             Verify(_store.Payload, _store.Sig, null, out var w);
-            when = w;
             // sense internet: l'última resposta bona val OfflineDays dies (i no pot ser del futur: rellotge tocat)
             bool fresh = w > DateTime.UtcNow.AddDays(-OfflineDays) && w < DateTime.UtcNow.AddDays(1);
+#endif
+            when = w;
             if (fresh)
                 foreach (var c in list.Where(c => c.State == "ok" && _store.Codes.Contains(c.Code)))
                 {
@@ -208,6 +236,19 @@ BQIDAQAB
             }
             if (mail == "" || codes.Count == 0) return "Enter the e-mail address and the code.";
 
+#if PANELAIR_LICTEST
+            if (activateCode != null)
+            {
+                if (!string.Equals(mail, TestEmail, StringComparison.OrdinalIgnoreCase) || !TestCodes.TryGetValue(activateCode, out var lic))
+                    return "This code does not exist for this e-mail address. Use the e-mail address of the order.";
+                if ((lic == "OVH-32" || lic == "PED-32") && !_main) return NeedsMainMsg;
+            }
+            _store.Email = mail;
+            _store.Codes = codes.Where(TestCodes.ContainsKey).ToList();
+            Save();
+            Apply(TestList(), fromCache: false);
+            return null;
+#else
             string nonce = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
             var body = JsonSerializer.Serialize(new
             {
@@ -247,8 +288,17 @@ BQIDAQAB
                 if (me == null || me.State == "unknown") return "This code does not exist for this e-mail address. Use the e-mail address of the order.";
                 if (me.State == "revoked") return "This code has been disabled (refunded or cancelled order).";
                 if (me.State != "ok") return "The code could not be activated on this PC.";
+                // (Pere 2026-12-23) OVH-32 / PED-32 sense MAIN-32: no es queda
+                if ((me.Licence == "OVH-32" || me.Licence == "PED-32") && !_main)
+                {
+                    _store.Codes.Remove(activateCode);
+                    Save();
+                    Apply(list, fromCache: false);
+                    return NeedsMainMsg;
+                }
             }
             return null;
+#endif
         }
         finally { _busy.Release(); }
     }
@@ -258,7 +308,7 @@ BQIDAQAB
     {
         _store.Codes.Remove(code);
         Save();
-        Apply(Verify(_store.Payload, _store.Sig, null, out _), fromCache: false);
+        Apply(Current(), fromCache: false);
     }
 
     static System.Threading.Timer? _timer;

@@ -6120,7 +6120,14 @@ namespace panelAIR1000
             _isMcduMod = mcduModule;
             _anim.Tick += (s, e) => AnimTick();
             Build();
-            if (!overlay) { _page = 1; _pages[1].Visited = true; }
+            if (!overlay)
+            {
+                _page = 1; _pages[1].Visited = true;
+                // (Pere 2026-12-23) en canviar les llicències, el menú de mòduls canvia (només MCDU sense PED-32)
+                Action onLic = () => { if (IsHandleCreated && !IsDisposed) try { BeginInvoke(new Action(() => { _modulesWereHidden = ModulesHidden; Invalidate(Rectangle.Inflate(Rectangle.Union(PbRect, EcpRect), 30, 30)); HolesChanged?.Invoke(); })); } catch { } };
+                Licence.Changed += onLic;
+                Disposed += (s, e) => Licence.Changed -= onLic;
+            }
         }
 
         // ─────────────── Capa overhead per sobre del panell principal ───────────────
@@ -6227,7 +6234,7 @@ namespace panelAIR1000
 
         void ToggleMcduMod()
         {
-            if (!Licence.Ped && !McduModOpen) return;   // (el mòdul MCDU és del pedestal: Licence.cs)
+            if (!Licence.Main && !McduModOpen) return;   // (Pere 2026-12-23: el mòdul MCDU va amb MAIN-32: Licence.cs)
             CreateMcduMod();
             if (_mcduMod == null) return;
             if (McduModOpen) _mcduMod.Visible = false;
@@ -6487,7 +6494,7 @@ namespace panelAIR1000
         /// (Pere 2026-12-07) botons de mòduls (PARK BRK, COM1 … ECAM CP) amagats: l'overhead és obert i desplegat més enllà del
         /// primer tram (la línia de tall, on només es veuen EXT LT, APU, INT LT, WIPER…)
         /// </summary>
-        bool ModulesHidden => !Licence.Ped   // (sense llicència PED el menú de mòduls no surt: Licence.cs)
+        bool ModulesHidden => !Licence.Main   // (sense MAIN-32 el menú no surt; sense PED-32 només hi ha la MCDU: Licence.cs)
             || _ov != null && _ov.Visible && !_ov._closing && _ov._scrollY < _ov.MaxScroll - 2;
         bool _modulesWereHidden;
         void OnOverlayMoved()
@@ -7479,7 +7486,8 @@ namespace panelAIR1000
         // botó ECAM CP (mòdul de les tecles de l'ECAM), a la dreta de l'ENG MASTER
         Point DefaultEcpPos => BtnPos(740, 2060);
         Rectangle EcpRect => new(DefaultEcpPos, new Size(ZoomBtnSize, ZoomBtnSize));
-        Rectangle ModulesGroupRect => Rectangle.Inflate(Rectangle.Union(PbRect, EcpRect), 9, 9);   // (tots en una fila: del primer a l'últim)
+        Rectangle ModulesGroupRect => Licence.Ped ? Rectangle.Inflate(Rectangle.Union(PbRect, EcpRect), 9, 9)   // (tots en una fila: del primer a l'últim)
+                                                  : Rectangle.Inflate(McduRect, 9, 9);   // (Pere 2026-12-23: sense PED-32, només la MCDU)
         Rectangle LayersGroupRect => Rectangle.Inflate(Rectangle.Union(Rectangle.Union(PageRect, PedRect), Rectangle.Union(MinusRect, PlusRect)), 9, 9);
         /// <summary>Posició del botó TH (null = sota d'OVHD).</summary>
         public Point? ThLocation { get; set; }
@@ -8053,15 +8061,18 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                 using var tb = new SolidBrush(Color.FromArgb(235, 255, 255, 255));
                 g.DrawString(text, f, tb, r.X + r.Width / 2f, r.Y + r.Height / 2f, Oh.Center);
             }
+            Module(McduRect, "MCDU", McduModOpen, _btnPressed == 7, 0.22f);
+            if (Licence.Ped)   // (Pere 2026-12-23: la resta de mòduls van amb PED-32)
+            {
             Module(ThRect, "TH", _throttleShown, _btnPressed == 5, 0.30f);
             Module(FlapRect, "FLAP", _flapShown, _btnPressed == 9, 0.24f);
             Module(SbRect, "SPD\nBRK", _sbShown, _btnPressed == 10, 0.24f);   // (dues línies, lletra com la de FLAP)
-            Module(McduRect, "MCDU", McduModOpen, _btnPressed == 7, 0.22f);
             Module(EngRect, "ENG\nMSTR", _engShown, _btnPressed == 11, 0.24f);   // (lletra com la de SPD BRK)
             Module(EcpRect, "ECAM\nCP", _ecpShown, _btnPressed == 12, 0.24f);   // (ECAM Control Panel, el nom de l'Airbus)
             Module(PbRect, "PARK\nBRK", _pbShown, _btnPressed == 13, 0.24f);
             Module(Com1Rect, "COM1", _rmp1Shown, _btnPressed == 14, 0.22f);   // (lletra com la de MCDU)
             Module(Com2Rect, "COM2", _rmp2Shown, _btnPressed == 15, 0.22f);
+            }
             }
 
             // ── grup de capes (OVHD, PED) amb el seu zoom − / +: marc discontinu, botons quadrats ──
@@ -8105,6 +8116,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
         Rectangle AreasHit => Rectangle.FromLTRB(0, 0, AreasRect.Right + 8, AreasRect.Bottom + 4);
         int ZoomButtonAt(Point p) => _isOverlay ? 0 : AreasHit.Contains(p) ? 4 : AuxRect.Contains(p) ? 8 : PageRect.Contains(p) ? 3
             : ModulesHidden && ModulesGroupRect.Contains(p) ? 0   // (Pere 2026-12-07: amb l'overhead més enllà del primer tram, els botons de mòduls no hi són)
+            : !Licence.Ped && !McduRect.Contains(p) && Rectangle.Union(PbRect, EcpRect).Contains(p) ? 0   // (sense PED-32 només hi ha la MCDU)
             : ThRect.Contains(p) ? 5 : FlapRect.Contains(p) ? 9 : SbRect.Contains(p) ? 10 : EngRect.Contains(p) ? 11 : EcpRect.Contains(p) ? 12 : PbRect.Contains(p) ? 13 : Com1Rect.Contains(p) ? 14 : Com2Rect.Contains(p) ? 15 : PedHit.Contains(p) ? 6 : McduRect.Contains(p) ? 7 : !AnyOverlayOpen ? 0 : PlusRect.Contains(p) ? 1 : MinusRect.Contains(p) ? 2 : 0;
 
         void ToggleShowAreas()
