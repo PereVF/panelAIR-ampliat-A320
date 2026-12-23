@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Linq;
@@ -8,17 +9,34 @@ using panelAIR1000;
 namespace SimConnect3
 {
     /// <summary>
-    /// (Pere 2026-12-17) Finestra de llicències: les quatre llicències amb el seu estat en aquest PC, i activar-ne una amb
-    /// el correu de la comanda i el codi que ha rebut. S'obre des del ⚙ (botó LICENCE) i en obrir l'app si no n'hi ha cap
-    /// que obri un mode. Mateix estil que la benvinguda (WelcomeForm).
+    /// (Pere 2026-12-17) Finestra de llicències: les quatre llicències amb el seu estat en aquest PC. S'obre amb ⚙ › LICENCE
+    /// i amb el botó ACTIVATE de la capa de llicència que falta. Mateix estil que la benvinguda (WelcomeForm).
+    /// (Pere 2026-12-23) Cada llicència té el seu botó "Enter code", que obre a sota els seus camps (correu de la comanda +
+    /// codi). El correu que s'ha escrit en una surt ja posat a les altres (es pot canviar). Sense MAIN-32, OVH-32 i PED-32
+    /// surten apagats amb "Needs MAIN-32 first" i el botó no es pot prémer.
+    /// Tots els controls es fan una sola vegada (al principi): després només se'ls canvia el text, el color i si es veuen,
+    /// perquè Windows els escali bé a qualsevol DPI (els afegits després no s'escalaven).
     /// </summary>
     public class LicenceForm : Form
     {
-        static readonly Color Orange = Color.FromArgb(235, 91, 37), Ink = Color.FromArgb(22, 32, 42), Grey = Color.FromArgb(102, 114, 127);
-        readonly TableLayoutPanel _list;
-        readonly TextBox _mail, _code;
-        readonly Button _activate;
-        readonly Label _msg;
+        static readonly Color Orange = Color.FromArgb(235, 91, 37), Ink = Color.FromArgb(22, 32, 42), Grey = Color.FromArgb(102, 114, 127),
+                              Faded = Color.FromArgb(196, 202, 208), Green = Color.FromArgb(30, 140, 60), Red = Color.FromArgb(190, 40, 40);
+
+        sealed class Row
+        {
+            public string Name = "";
+            public Label Title = null!, What = null!, State = null!;
+            public Button Enter = null!;
+            public Button? Remove;
+            public Panel Editor = null!;
+            public TextBox Mail = null!, Code = null!;
+            public Button Activate = null!;
+            public Label Msg = null!;
+        }
+        readonly List<Row> _rows = new();
+        /// <summary>L'últim correu escrit (o el de les llicències ja activades): surt ja posat en obrir els camps d'una altra.</summary>
+        string _lastMail = Licence.Email;
+        readonly Label _note;
 
         public LicenceForm(bool startup = false)
         {
@@ -28,158 +46,227 @@ namespace SimConnect3
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
+            ShowInTaskbar = false;
             BackColor = Color.White;
-            // (a la pantalla 4K del panelAIR, no a la del simulador)
-            LicenceForm.CenterOn4K(this);
+            CenterOn4K(this);
             AutoSize = true;
             AutoSizeMode = AutoSizeMode.GrowAndShrink;
-            Padding = new Padding(40);
+            Padding = new Padding(36, 28, 36, 28);
             TopMost = true;
 
             var flow = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Fill };
-            flow.Controls.Add(new Label { Text = "LICENCES", Font = new Font("Segoe UI", 11f, FontStyle.Bold), ForeColor = Orange, AutoSize = true, Margin = new Padding(0, 0, 0, 8) });
-            flow.Controls.Add(new Label { Text = startup ? "Activate panelAIR" : "panelAIR licences", Font = new Font("Segoe UI", 22f, FontStyle.Bold), ForeColor = Ink, AutoSize = true, Margin = new Padding(0, 0, 0, 16) });
-            if (startup)
-                flow.Controls.Add(Body("panelAIR needs a GA-1000 or MAIN-32 licence. Enter the e-mail address of your order and the code you received by e-mail."));
-
+            flow.Controls.Add(new Label { Text = "LICENCES", Font = new Font("Segoe UI", 11f, FontStyle.Bold), ForeColor = Orange, AutoSize = true, Margin = new Padding(0, 0, 0, 6) });
+            flow.Controls.Add(new Label { Text = "panelAIR licences", Font = new Font("Segoe UI", 22f, FontStyle.Bold), ForeColor = Ink, AutoSize = true, Margin = new Padding(0, 0, 0, 8) });
+            flow.Controls.Add(Body("Each licence has its own code, sent to the e-mail address of your order. Press Enter code next to the licence."));
             if (Licence.TestBuild)
-                flow.Controls.Add(new Label { Text = "TEST BUILD (only for Pere): codes 123 GA-1000 · 124 MAIN-32 · 125 OVH-32 · 126 PED-32", Font = new Font("Segoe UI", 10f, FontStyle.Bold), ForeColor = Color.FromArgb(190, 40, 40), AutoSize = true, Margin = new Padding(0, 0, 0, 12) });
-            _list = new TableLayoutPanel { ColumnCount = Licence.TestBuild ? 4 : 3, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = new Padding(0, 0, 0, 20) };
-            flow.Controls.Add(_list);
+                flow.Controls.Add(new Label { Text = "TEST BUILD (only for Pere): codes 123 GA-1000 · 124 MAIN-32 · 125 OVH-32 · 126 PED-32", Font = new Font("Segoe UI", 10f, FontStyle.Bold), ForeColor = Red, AutoSize = true, MaximumSize = new Size(640, 0), Margin = new Padding(0, 0, 0, 10) });
+            if (Licence.DevMode)
+                flow.Controls.Add(new Label { Text = "(development build: all enabled)", Font = new Font("Segoe UI", 9f, FontStyle.Italic), ForeColor = Grey, AutoSize = true, Margin = new Padding(0, 0, 0, 8) });
 
-            flow.Controls.Add(Caption("E-mail address of the order"));
-            _mail = Box(Licence.Email);
-            flow.Controls.Add(_mail);
-            flow.Controls.Add(Caption("Licence code"));
-            _code = Box("");
-            _code.CharacterCasing = CharacterCasing.Upper;
-            flow.Controls.Add(_code);
-
-            _activate = new Button { Text = "Activate on this PC", Size = new Size(240, 48), FlatStyle = FlatStyle.Flat, BackColor = Orange, ForeColor = Color.White, Font = new Font("Segoe UI", 12f, FontStyle.Bold), Margin = new Padding(0, 8, 0, 8) };
-            _activate.FlatAppearance.BorderSize = 0;
-            _activate.Click += async (s, e) =>
-            {
-                _activate.Enabled = false; _msg!.ForeColor = Grey; _msg.Text = "Checking…";
-                // (sense codi: només torna a comprovar els que ja té)
-                string? code = string.IsNullOrWhiteSpace(_code.Text) ? null : _code.Text;
-                string? err = await Licence.RefreshAsync(code, _mail.Text);
-                if (IsDisposed) return;
-                _activate.Enabled = true;
-                _msg.ForeColor = err == null ? Color.FromArgb(30, 140, 60) : Color.FromArgb(190, 40, 40);
-                _msg.Text = err ?? (code != null ? "Activated on this PC." : "Licences checked.");
-                if (err == null) _code.Text = "";
-                Fill();
-                if (startup && err == null && Licence.Any) { DialogResult = DialogResult.OK; Close(); }
-            };
-            flow.Controls.Add(_activate);
-
-            _msg = new Label { Text = "", Font = new Font("Segoe UI", 11f, FontStyle.Bold), AutoSize = true, MaximumSize = new Size(560, 0), Margin = new Padding(0, 0, 0, 12) };
-            flow.Controls.Add(_msg);
+            foreach (var n in Licence.Names) flow.Controls.Add(BuildRow(n));
+            // avís de l'última activació (es crea visible i s'amaga a Load, perquè Windows l'escali bé)
+            _note = new Label { Text = " ", Font = new Font("Segoe UI", 11f, FontStyle.Bold), ForeColor = Green, AutoSize = true, MaximumSize = new Size(640, 0), Margin = new Padding(0, 10, 0, 0) };
+            flow.Controls.Add(_note);
 
             flow.Controls.Add(Body("Each code works on one PC at a time. Activating it on another PC moves it there (this PC stops using it). "
-                                 + $"Without internet the app keeps working for {Licence.OfflineDays} days."));
-            var shop = new LinkLabel { Text = "Buy licences: " + Licence.ShopUrl, AutoSize = true, Font = new Font("Segoe UI", 11f), LinkColor = Orange, Margin = new Padding(0, 4, 0, 16) };
+                                 + $"Without internet the app keeps working for {Licence.OfflineDays} days.", top: 14));
+            var shop = new LinkLabel { Text = "Buy licences: " + Licence.ShopUrl, AutoSize = true, Font = new Font("Segoe UI", 11f), LinkColor = Orange, Margin = new Padding(0, 0, 0, 16) };
             shop.LinkClicked += (s, e) => { try { Process.Start(new ProcessStartInfo { FileName = Licence.ShopUrl, UseShellExecute = true }); } catch { } };
             flow.Controls.Add(shop);
 
-            var close = new Button { Text = startup ? "Quit" : "Close", Size = new Size(140, 40), FlatStyle = FlatStyle.Flat, ForeColor = Ink, Font = new Font("Segoe UI", 11f) };
+            var close = new Button { Text = "Close", Size = new Size(140, 40), FlatStyle = FlatStyle.Flat, ForeColor = Ink, Font = new Font("Segoe UI", 11f) };
             close.Click += (s, e) => { DialogResult = Licence.Any ? DialogResult.OK : DialogResult.Cancel; Close(); };
             flow.Controls.Add(close);
 
             Controls.Add(flow);
-            AcceptButton = _activate;
             CancelButton = close;
-            Fill();
+            // Els camps i els botons que comencen amagats es fan visibles i s'amaguen quan la finestra ja existeix: Windows
+            // només escala bé (DPI) la lletra dels controls que es veuen en aquell moment (els amagats sortien a la meitat).
+            Load += (s, e) => { foreach (var r in _rows) r.Editor.Visible = false; _note.Visible = false; Fill(); };
             Licence.Changed += OnChanged;
             FormClosed += (s, e) => Licence.Changed -= OnChanged;
         }
 
-        /// <summary>Al mig de la pantalla 4K. Primer s'hi posa i després se centra: en entrar-hi, Windows la fa créixer (escala
-        /// del 200 %), i centrar-la amb la mida d'abans la deixava desplaçada a baix a la dreta.</summary>
+        static string What(string n) => n switch
+        {
+            "GA-1000" => "G1000 + TBM 930",
+            "MAIN-32" => "A320 main panel",
+            "OVH-32" => "A320 overhead",
+            _ => "A320 pedestal",
+        };
+
+        /// <summary>Una llicència: nom, què és, estat, botó "Enter code" (i, a la versió de proves, "Remove"); a sota, els seus camps.</summary>
+        Control BuildRow(string n)
+        {
+            var r = new Row { Name = n };
+            var box = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = new Padding(0, 0, 0, 2) };
+            var line = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = Padding.Empty };
+            // (columnes alineades: amplada mínima a cada text)
+            r.Title = new Label { Text = n, Font = new Font("Segoe UI", 12f, FontStyle.Bold), AutoSize = true, MinimumSize = new Size(112, 0), Margin = new Padding(0, 9, 8, 0) };
+            r.What = new Label { Text = What(n), Font = new Font("Segoe UI", 11f), AutoSize = true, MinimumSize = new Size(170, 0), Margin = new Padding(0, 10, 8, 0) };
+            r.State = new Label { Font = new Font("Segoe UI", 11f), AutoSize = true, MinimumSize = new Size(190, 0), MaximumSize = new Size(190, 0), Margin = new Padding(0, 10, 8, 0) };
+            r.Enter = new Button { Text = "Enter code", Size = new Size(124, 36), FlatStyle = FlatStyle.Flat, BackColor = Orange, ForeColor = Color.White, Font = new Font("Segoe UI", 10f, FontStyle.Bold), Margin = new Padding(0, 4, 0, 4) };
+            r.Enter.FlatAppearance.BorderSize = 0;
+            r.Enter.Click += (s, e) => ToggleEditor(r);
+            line.Controls.AddRange(new Control[] { r.Title, r.What, r.State, r.Enter });
+            if (Licence.TestBuild)
+            {
+                // (versió de proves) treure la llicència d'aquest PC, per provar amb 0, 1, 2 o 3
+                r.Remove = new Button { Text = "Remove", Size = new Size(90, 36), FlatStyle = FlatStyle.Flat, ForeColor = Ink, Font = new Font("Segoe UI", 9f), Margin = new Padding(8, 4, 0, 4) };
+                r.Remove.Click += (s, e) =>
+                {
+                    var mine = Licence.Codes.FirstOrDefault(x => x.Licence == n);
+                    if (mine != null) Licence.Forget(mine.Code);
+                    Fill();
+                    _note.ForeColor = Grey; _note.Text = n + " removed from this PC (test build)."; _note.Visible = true;
+                };
+                line.Controls.Add(r.Remove);
+            }
+            box.Controls.Add(line);
+
+            // camps de la llicència (amagats fins que es prem "Enter code")
+            var ed = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                                           BackColor = Color.FromArgb(246, 247, 249), Padding = new Padding(18, 12, 18, 12), Margin = new Padding(0, 2, 0, 10) };
+            ed.Controls.Add(Caption("E-mail address of the order"));
+            r.Mail = Box();
+            r.Mail.TextChanged += (s, e) => { if (r.Mail.Focused) _lastMail = r.Mail.Text; };
+            ed.Controls.Add(r.Mail);
+            ed.Controls.Add(Caption(n + " code"));
+            r.Code = Box();
+            r.Code.CharacterCasing = CharacterCasing.Upper;
+            ed.Controls.Add(r.Code);
+            var btns = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = new Padding(0, 6, 0, 0) };
+            r.Activate = new Button { Text = "Activate on this PC", Size = new Size(220, 44), FlatStyle = FlatStyle.Flat, BackColor = Orange, ForeColor = Color.White, Font = new Font("Segoe UI", 11f, FontStyle.Bold), Margin = new Padding(0, 0, 10, 0) };
+            r.Activate.FlatAppearance.BorderSize = 0;
+            r.Activate.Click += async (s, e) => await ActivateAsync(r);
+            var cancel = new Button { Text = "Cancel", Size = new Size(110, 44), FlatStyle = FlatStyle.Flat, ForeColor = Ink, Font = new Font("Segoe UI", 11f), Margin = Padding.Empty };
+            cancel.Click += (s, e) => ToggleEditor(r);
+            btns.Controls.Add(r.Activate);
+            btns.Controls.Add(cancel);
+            ed.Controls.Add(btns);
+            r.Msg = new Label { Text = "", Font = new Font("Segoe UI", 10.5f, FontStyle.Bold), AutoSize = true, MaximumSize = new Size(440, 0), Margin = new Padding(0, 8, 0, 0) };
+            ed.Controls.Add(r.Msg);
+            r.Editor = ed;
+            box.Controls.Add(ed);
+            _rows.Add(r);
+            return box;
+        }
+
+        /// <summary>Obre (o tanca) els camps d'una llicència; només n'hi ha uns d'oberts alhora. El correu surt ja posat.</summary>
+        void ToggleEditor(Row r)
+        {
+            bool open = !r.Editor.Visible;
+            SuspendLayout();
+            foreach (var o in _rows) if (o != r) o.Editor.Visible = false;
+            if (open)
+            {
+                if (string.IsNullOrWhiteSpace(r.Mail.Text)) r.Mail.Text = _lastMail;
+                r.Code.Text = "";
+                r.Msg.Text = "";
+                _note.Visible = false;
+            }
+            r.Editor.Visible = open;
+            ResumeLayout(true);
+            if (open)
+            {
+                AcceptButton = r.Activate;
+                (string.IsNullOrWhiteSpace(r.Mail.Text) ? r.Mail : r.Code).Focus();
+            }
+            else AcceptButton = null;
+        }
+
+        async System.Threading.Tasks.Task ActivateAsync(Row r)
+        {
+            string mail = r.Mail.Text.Trim(), code = r.Code.Text.Trim();
+            if (mail == "" || code == "") { Say(r, "Enter the e-mail address of the order and the code.", Red); return; }
+            _lastMail = mail;
+            r.Activate.Enabled = false;
+            Say(r, "Checking…", Grey);
+            string? err = await Licence.RefreshAsync(code, mail);
+            if (IsDisposed) return;
+            r.Activate.Enabled = true;
+            if (err != null) { Say(r, err, Red); return; }
+            // fet: es tanquen els camps i l'avís verd surt a sota de la llista (un codi d'una altra llicència també s'activa: es diu quina)
+            var got = Licence.Codes.FirstOrDefault(c => string.Equals(c.Code, code.Replace(" ", ""), StringComparison.OrdinalIgnoreCase));
+            r.Code.Text = "";
+            r.Msg.Text = "";
+            SuspendLayout();
+            r.Editor.Visible = false;
+            AcceptButton = null;
+            Fill();
+            _note.ForeColor = Green;
+            _note.Text = got != null && got.Licence != r.Name
+                ? $"✔ That was a {got.Licence} code: {got.Licence} ({What(got.Licence)}) is now active on this PC."
+                : $"✔ {r.Name} ({What(r.Name)}) is now active on this PC.";
+            _note.Visible = true;
+            ResumeLayout(true);
+        }
+
+        static void Say(Row r, string text, Color c) { r.Msg.ForeColor = c; r.Msg.Text = text; }
+
+        /// <summary>Al mig de la pantalla de la finestra que l'obre (la 4K del panelAIR; en DEMO, la de la finestra DEMO). Primer s'hi
+        /// posa i després se centra: en entrar-hi, Windows la fa créixer (escala del 200 %), i centrar-la amb la mida d'abans la
+        /// deixava desplaçada. Si creix (s'obren els camps d'una llicència), es torna a centrar perquè no surti de la pantalla.</summary>
         internal static void CenterOn4K(Form f)
         {
             f.StartPosition = FormStartPosition.Manual;
             void center()
             {
-                var sc = Screen.AllScreens.FirstOrDefault(x => x.Bounds.Width == 3840 && x.Bounds.Height == 2160) ?? Screen.PrimaryScreen;
+                var sc = f.Owner != null ? Screen.FromControl(f.Owner)
+                       : Screen.AllScreens.FirstOrDefault(x => x.Bounds.Width == 3840 && x.Bounds.Height == 2160) ?? Screen.PrimaryScreen;
                 var wa = sc.WorkingArea;
                 if (!wa.Contains(f.Location)) f.Location = wa.Location;
-                f.Location = new Point(wa.Left + (wa.Width - f.Width) / 2, wa.Top + (wa.Height - f.Height) / 2);
+                f.Location = new Point(wa.Left + Math.Max(0, (wa.Width - f.Width) / 2), wa.Top + Math.Max(0, (wa.Height - f.Height) / 2));
             }
             f.Load += (s, e) => center();
             f.Shown += (s, e) => center();
+            // (si creix, es manté dins la pantalla on és ara: també si l'usuari l'ha portat a una altra)
+            f.SizeChanged += (s, e) =>
+            {
+                if (!f.Visible) return;
+                var wa = Screen.FromControl(f).WorkingArea;
+                int x = Math.Min(Math.Max(f.Left, wa.Left), Math.Max(wa.Left, wa.Right - f.Width));
+                int y = Math.Min(Math.Max(f.Top, wa.Top), Math.Max(wa.Top, wa.Bottom - f.Height));
+                if (x != f.Left || y != f.Top) f.Location = new Point(x, y);
+            };
         }
 
         void OnChanged() { if (IsHandleCreated && !IsDisposed) BeginInvoke(new Action(Fill)); }
 
-        static Label Body(string t) => new Label { Text = t, Font = new Font("Segoe UI", 11f), ForeColor = Grey, AutoSize = true, MaximumSize = new Size(560, 0), Margin = new Padding(0, 0, 0, 16) };
+        static Label Body(string t, int top = 0) => new Label { Text = t, Font = new Font("Segoe UI", 11f), ForeColor = Grey, AutoSize = true, MaximumSize = new Size(640, 0), Margin = new Padding(0, top, 0, 14) };
         static Label Caption(string t) => new Label { Text = t, Font = new Font("Segoe UI", 10f, FontStyle.Bold), ForeColor = Ink, AutoSize = true, Margin = new Padding(0, 4, 0, 2) };
-        static TextBox Box(string t) => new TextBox { Text = t, Font = new Font("Segoe UI", 13f), Width = 420, Margin = new Padding(0, 0, 0, 8) };
+        static TextBox Box() => new TextBox { Font = new Font("Segoe UI", 12f), Width = 440, Margin = new Padding(0, 0, 0, 6) };
 
-        /// <summary>Les quatre llicències: activa en aquest PC (amb el codi), en un altre PC, desactivada o sense.</summary>
+        /// <summary>Estat de cada llicència (només text, colors i botons: cap control nou).</summary>
         void Fill()
         {
-            _list.SuspendLayout();
-            _list.Controls.Clear();
-            var bold = new Font("Segoe UI", 12f, FontStyle.Bold);
-            var mono = new Font("Consolas", 11f);
-            string what(string n) => n switch
+            SuspendLayout();
+            foreach (var r in _rows)
             {
-                "GA-1000" => "G1000 + TBM 930",
-                "MAIN-32" => "A320 main panel",
-                "OVH-32" => "A320 overhead",
-                _ => "A320 pedestal",
-            };
-            foreach (var n in Licence.Names)
-            {
+                string n = r.Name;
                 var c = Licence.Codes.FirstOrDefault(x => x.Licence == n && x.State == "ok")
                      ?? Licence.Codes.FirstOrDefault(x => x.Licence == n);
                 bool on = n switch { "GA-1000" => Licence.Ga, "MAIN-32" => Licence.Main, "OVH-32" => Licence.Ovh, _ => Licence.Ped };
                 // (Pere 2026-12-23) sense MAIN-32, OVH-32 i PED-32 surten apagats i ho diuen abans de posar cap codi
                 bool needsMain = (n == "OVH-32" || n == "PED-32") && !Licence.Main;
-                string state = on ? "✔ active" + (c != null ? "   " + c.Code : "")
+                r.State.Text = on ? "✔ Active" + (c != null ? "  ·  " + c.Code : "")
                              : needsMain ? "Needs MAIN-32 first"
-                             : c?.State == "other_pc" ? "active on another PC: activate it again to move it here"
-                             : c?.State == "revoked" ? "disabled"
-                             : c?.State == "ok" ? $"not confirmed for {Licence.OfflineDays} days: connect to the internet"
-                             : "—";
-                var faded = Color.FromArgb(200, 205, 210);
-                _list.Controls.Add(new Label { Text = n, Font = bold, ForeColor = on ? Ink : needsMain ? faded : Grey, AutoSize = true, Margin = new Padding(0, 4, 24, 4) });
-                _list.Controls.Add(new Label { Text = what(n), Font = new Font("Segoe UI", 11f), ForeColor = needsMain ? faded : Grey, AutoSize = true, Margin = new Padding(0, 5, 24, 4) });
-                _list.Controls.Add(new Label { Text = state, Font = on ? mono : new Font("Segoe UI", 11f, needsMain ? FontStyle.Italic : FontStyle.Regular), ForeColor = on ? Color.FromArgb(30, 140, 60) : needsMain ? Color.FromArgb(170, 176, 182) : Grey, AutoSize = true, Margin = new Padding(0, 5, 0, 4) });
-                if (Licence.TestBuild)
-                {
-                    // (versió de proves) treure la llicència d'aquest PC, per provar amb 0, 1, 2 o 3
-                    var mine = Licence.Codes.FirstOrDefault(x => x.Licence == n);
-                    if (mine == null) _list.Controls.Add(new Label { Text = "", AutoSize = true });
-                    else
-                    {
-                        var rm = new Button { Text = "Remove", AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(6, 0, 6, 0), FlatStyle = FlatStyle.Flat, ForeColor = Ink, Font = new Font("Segoe UI", 9f), Margin = new Padding(24, 2, 0, 2) };
-                        string code = mine.Code;
-                        rm.Click += (s, e) => { Licence.Forget(code); _msg.ForeColor = Grey; _msg.Text = n + " removed from this PC."; Fill(); };
-                        _list.Controls.Add(rm);
-                    }
-                }
+                             : c?.State == "other_pc" ? "Active on another PC"
+                             : c?.State == "revoked" ? "Disabled"
+                             : c?.State == "ok" ? $"Not confirmed for {Licence.OfflineDays} days: connect to the internet"
+                             : "Not activated";
+                r.Title.ForeColor = needsMain ? Faded : on ? Ink : Grey;
+                r.What.ForeColor = needsMain ? Faded : Grey;
+                r.State.ForeColor = on ? Green : needsMain ? Faded : Grey;
+                // botó: si ja és activa no cal (en un altre PC sí: tornar-la a activar aquí la mou)
+                r.Enter.Visible = !on && !Licence.DevMode;
+                r.Enter.Enabled = !needsMain;
+                r.Enter.BackColor = needsMain ? Color.FromArgb(226, 230, 234) : Orange;
+                r.Enter.ForeColor = needsMain ? Color.FromArgb(160, 167, 175) : Color.White;
+                if (needsMain) r.Editor.Visible = false;
+                if (r.Remove != null) r.Remove.Visible = Licence.Codes.Any(x => x.Licence == n);
             }
-            if (Licence.DevMode)
-            {
-                _list.Controls.Add(new Label { Text = "", AutoSize = true });
-                _list.Controls.Add(new Label { Text = "(development build: all enabled)", Font = new Font("Segoe UI", 9f, FontStyle.Italic), ForeColor = Grey, AutoSize = true });
-                _list.Controls.Add(new Label { Text = "", AutoSize = true });
-            }
-            // (Pere 2026-12-23) les files noves (després d'activar o de treure'n una) no les escala Windows com les del
-            // principi: a la pantalla 4K al 200 % sortien amb la lletra a la meitat. S'escalen aquí amb els ppp de la finestra.
-            if (IsHandleCreated && DeviceDpi != 96)
-            {
-                float k = DeviceDpi / 96f;
-                foreach (Control ctl in _list.Controls)
-                {
-                    ctl.Font = new Font(ctl.Font.FontFamily, ctl.Font.Size * k, ctl.Font.Style);
-                    var m = ctl.Margin;
-                    ctl.Margin = new Padding((int)(m.Left * k), (int)(m.Top * k), (int)(m.Right * k), (int)(m.Bottom * k));
-                }
-            }
-            _list.ResumeLayout();
+            ResumeLayout(true);
         }
     }
 }
