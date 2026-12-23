@@ -6445,6 +6445,8 @@ namespace SimConnect3
             if (_xp == null || !_xp.A320Loaded || _xp.IsFf) return;   // (FF: sense ordre per tancar-les; queden on són)
             foreach (var (_, title, cmd) in XpScreens)
                 if (title != null && XPlaneWindows.Find(title) != IntPtr.Zero) _xp.SendCommandAndWait(cmd, "PUSH");
+            // (Pere 2026-12-23) també l'ISIS (STBY), que es quedava oberta: AirbusFBW/PopUpISI la tanca (comprovat)
+            if (XPlaneWindows.Find(XpIsisTitle) != IntPtr.Zero) _xp.SendCommandAndWait("XP_POPUP_ISI", "PUSH");
         }
 
         private void ApplyA320Region()
