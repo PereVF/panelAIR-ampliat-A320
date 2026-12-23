@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Drawing;
+using System.Linq;
 using System.Windows.Forms;
 
 namespace SimConnect3
@@ -69,6 +70,10 @@ namespace SimConnect3
         private Size _demoAuxVirtualSize;
         private System.Collections.Generic.List<(Control c, Rectangle b, Font f)>? _demoAuxOrig;
         private float _demoAuxK = -1;
+        private int _demoAuxDpi;
+        private System.Collections.Generic.Dictionary<Button, int>? _demoAuxBorder;
+        /// <summary>Gruix (de la pantalla 4K) a l'escala de la pantalla AUX en DEMO; fora del DEMO, igual.</summary>
+        private int AuxPx(int px) => IsDemoMode && _demoAuxK > 0 ? Math.Max(1, (int)Math.Round(px * _demoAuxK)) : px;
 
         /// <summary>DEMO: el ⚙ i la pantalla AUX (fets per a la pantalla 4K) es posen i s'escalen com el panell dins la finestra.</summary>
         private void DemoPlaceAux()
@@ -91,14 +96,23 @@ namespace SimConnect3
             }
 
             var g = _demoGearVirtual.Value;
+            // (2026-12-23) si el lloc calibrat cau dins el forat d'una pantalla (PFD/MFD/TSC del G1000 o G3000), el ⚙ no
+            // es veuria: en DEMO va a la cantonada de dalt a l'esquerra, que no és forat en cap dels dos
+            Rectangle[] holes = { new(238, 47, 1323, 992), new(2278, 47, 1323, 992), new(200, 458, 1595, 995),
+                                  new(2040, 459, 1594, 993), new(1867, 1654, 721, 439), new(2821, 1653, 724, 442) };
+            if (holes.Any(h => h.IntersectsWith(g))) g = new Rectangle(new Point(24, 24), g.Size);
             var gp = pbMain.PointToScreen(real(g.X, g.Y));
             _gearBtn.Bounds = new Rectangle(PointToClient(gp), new Size(Math.Max(20, (int)Math.Round(g.Width * k)), Math.Max(20, (int)Math.Round(g.Height * k))));
             _gearBtn.Visible = true;
             _gearBtn.BringToFront();
 
-            if (Math.Abs(k - _demoAuxK) > 0.0005f)
+            // (2026-12-23) també quan la finestra canvia de pantalla (de DPI): Windows torna a escalar la pantalla AUX pel
+            // seu compte i les mides quedaven barrejades
+            int dpiNow = _overlayPanel.DeviceDpi * 1000 + DeviceDpi;
+            if (Math.Abs(k - _demoAuxK) > 0.0005f || dpiNow != _demoAuxDpi)
             {
                 _demoAuxK = k;
+                _demoAuxDpi = dpiNow;
                 _gearBtn.Font = scaled(_demoGearFont!);
                 _gearBtn.Padding = new Padding((int)Math.Round(6 * k), (int)Math.Round(2 * k), 0, 0);
                 _overlayPanel.SuspendLayout();
@@ -106,9 +120,18 @@ namespace SimConnect3
                 foreach (var (c, b, f) in _demoAuxOrig)   // (de pare a fill: els fills es posen després que el pare canviï de mida)
                 {
                     c.Bounds = new Rectangle((int)Math.Round(b.X * k), (int)Math.Round(b.Y * k), Math.Max(1, (int)Math.Round(b.Width * k)), Math.Max(1, (int)Math.Round(b.Height * k)));
-                    c.Font = scaled(f);
+                    // (una mica més petita que k: el marge de dins dels botons no s'encongeix i, amb la finestra petita, el
+                    // text ja no hi cabia: "[Full Screen]" sortia "[Full")
+                    c.Font = new Font(f.FontFamily, Math.Max(1f, f.Size * k * 0.88f), f.Style, f.Unit);
+                    if (c is Button btn && btn.FlatStyle == FlatStyle.Flat)
+                    {
+                        _demoAuxBorder ??= new();
+                        if (!_demoAuxBorder.ContainsKey(btn)) _demoAuxBorder[btn] = btn.FlatAppearance.BorderSize;
+                        btn.FlatAppearance.BorderSize = AuxPx(_demoAuxBorder[btn]);
+                    }
                 }
                 _overlayPanel.ResumeLayout();
+                UpdateCockpitModeButtons();   // (vora taronja del mode actiu, a l'escala)
             }
             // la pantalla AUX, al mateix lloc del panell que a la 4K (200, 1160)
             _overlayPanel.Location = pbMain.PointToScreen(real(200, 1160));

@@ -2195,14 +2195,13 @@ namespace SimConnect3
                     targetW = (int)(wa.Width * 0.95);
                     targetH = (int)(targetW / aspect);
                 }
-                this.FormBorderStyle = FormBorderStyle.Sizable;
-                this.MaximizeBox = true;
-                this.MinimumSize = new Size(800, 450);
                 this.StartPosition = FormStartPosition.Manual;
                 this.Size = new Size(targetW, targetH);
                 this.Location = new Point(wa.X + (wa.Width - targetW) / 2, wa.Y + (wa.Height - targetH) / 2);
                 pbMain.Dock = DockStyle.Fill;
                 this.Text = "panelAIR — DEMO";
+                // (Pere 2026-12-23) capçalera pròpia a la mida que toca a qualsevol DPI (Form1.DemoWindow.cs)
+                InitDemoChrome();
                 // Diagnòstic temporal: la finestra demo surt trencada en algun entorn concret
                 // (monitor únic, no 4K) — registrem els valors reals calculats per saber si el
                 // problema és una mida/posició incorrecta abans de seguir endevinant a cegues.
@@ -2714,6 +2713,10 @@ namespace SimConnect3
                 this.Shown += (s, e) => DemoPlaceAux();
                 pbMain.SizeChanged += (s, e) => DemoPlaceAux();
                 this.LocationChanged += (s, e) => DemoPlaceAux();
+                // (2026-12-23) en passar a una pantalla d'un altre DPI, Windows escala l'AUX i el ⚙ pel seu compte: es
+                // tornen a posar a la mida bona just després
+                this.DpiChanged += (s, e) => BeginInvoke(new Action(DemoPlaceAux));
+                _overlayPanel!.DpiChanged += (s, e) => BeginInvoke(new Action(DemoPlaceAux));
             }
             UpdateLicenceLock();   // (mode inicial sense llicència: tapat amb l'avís, Form1.Licence.cs)
 
@@ -4817,6 +4820,8 @@ namespace SimConnect3
             // tireta mínima des del primer frame en un entorn concret (un sol monitor ultrawide).
             // Registrem els valors reals d'aquest càlcul de "forats" per confirmar si és aquí on
             // es trenca, sense seguir endevinant a cegues.
+            // (2026-12-23: només els 20 primers; abans s'escrivia al disc a cada canvi de mida i el feia anar a batzegades)
+            if (_demoPaintDebugCount++ < 20)
             try
             {
                 System.IO.File.AppendAllText("panelAIR_App_crash.txt",
@@ -4831,80 +4836,24 @@ namespace SimConnect3
         {
             if (IsDemoMode)
             {
-                // MessageBox normal no permet negreta parcial — mateix patró que el diàleg
-                // "verification failed" (FlowLayoutPanel + AutoSize, robust a qualsevol DPI).
-                using (var welcomeForm = new Form
+                // (Pere 2026-12-23) Quadre de benvinguda: paràgrafs que fan salts de línia a una amplada fixa, igual a
+                // qualsevol DPI, al mig de la finestra DEMO (BuildDemoDialog, Form1.DemoWindow.cs)
                 {
-                    AutoScaleDimensions = new SizeF(96f, 96f),
-                    AutoScaleMode = AutoScaleMode.Dpi,
-                    FormBorderStyle = FormBorderStyle.FixedDialog,
-                    MaximizeBox = false,
-                    MinimizeBox = false,
-                    Text = "panelAIR App — DEMO",
-                    BackColor = Color.White,
-                    StartPosition = FormStartPosition.CenterParent,
-                    AutoSize = true,
-                    AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                    Padding = new Padding(30)
-                })
-                {
-                    var welcomeFlow = new FlowLayoutPanel
-                    {
-                        FlowDirection = FlowDirection.TopDown,
-                        WrapContents = false,
-                        AutoSize = true,
-                        AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                        Dock = DockStyle.Fill
-                    };
-
-                    var welcomeFont = new Font("Segoe UI", 11f);
-                    var welcomeBoldFont = new Font("Segoe UI", 11f, FontStyle.Bold);
-                    var welcomeItalicFont = new Font("Segoe UI", 11f, FontStyle.Italic);
-                    var welcomeColor = Color.Black;
-
-                    FlowLayoutPanel WelcomeLine(int marginBottom, params (string text, FontStyle style)[] segments)
-                    {
-                        var line = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = new Padding(0, 0, 0, marginBottom) };
-                        foreach (var (text, style) in segments)
-                        {
-                            var font = style == FontStyle.Bold ? welcomeBoldFont : style == FontStyle.Italic ? welcomeItalicFont : welcomeFont;
-                            line.Controls.Add(new Label { Text = text, AutoSize = true, Font = font, ForeColor = welcomeColor, Margin = Padding.Empty });
-                        }
-                        return line;
-                    }
-
+                    const FontStyle R = FontStyle.Regular, B = FontStyle.Bold, I = FontStyle.Italic;
+                    var paras = new System.Collections.Generic.List<(DemoText, int)>();
                     if (DemoNoLicence)   // (Pere 2026-12-23: hi ha la pantalla, però cap llicència)
                     {
-                        welcomeFlow.Controls.Add(WelcomeLine(4,
-                            ("You're running ", FontStyle.Regular), ("panelAIR App", FontStyle.Bold), (" in DEMO mode (no licence activated on this PC).", FontStyle.Regular)));
-                        welcomeFlow.Controls.Add(WelcomeLine(16,
-                            ("To activate your licence: ", FontStyle.Regular), ("⚙ › LICENCE", FontStyle.Bold), (".", FontStyle.Regular)));
+                        paras.Add((new DemoText(("You're running ", R), ("panelAIR App", B), (" in DEMO mode (no licence activated on this PC).", R)), 6));
+                        paras.Add((new DemoText(("To activate your licence: ", R), ("⚙ › LICENCE", B), (".", R)), 16));
                     }
                     else
-                    welcomeFlow.Controls.Add(WelcomeLine(16,
-                        ("You're running ", FontStyle.Regular), ("panelAIR App", FontStyle.Bold), (" in DEMO mode (no ", FontStyle.Regular), ("panelAIR", FontStyle.Bold), (" panel detected).", FontStyle.Regular)));
-                    welcomeFlow.Controls.Add(WelcomeLine(4,
-                        ("You have 10 minutes to explore the app. This demo runs in a resizable window — resize it or move it to any monitor you like.", FontStyle.Regular)));
-                    welcomeFlow.Controls.Add(WelcomeLine(16,
-                        ("The full version runs full-screen, fixed to your panelAIR panel.", FontStyle.Italic)));
-                    welcomeFlow.Controls.Add(WelcomeLine(24,
-                        ("IMPORTANT: Before testing this demo, please download our SFS Link add-on from our website and install it in your MSFS Community folder. You can find it in the ", FontStyle.Regular), ("panelAIR", FontStyle.Bold), (" Downloads tab.", FontStyle.Regular)));
-
-                    var welcomeOkButton = new Button
-                    {
-                        Text = "OK",
-                        Size = new Size(160, 48),
-                        FlatStyle = FlatStyle.Flat,
-                        BackColor = Color.FromArgb(235, 91, 37),
-                        ForeColor = Color.White,
-                        Font = new Font("Segoe UI", 14f, FontStyle.Bold),
-                        DialogResult = DialogResult.OK
-                    };
-                    welcomeOkButton.FlatAppearance.BorderSize = 0;
-                    welcomeFlow.Controls.Add(welcomeOkButton);
-
-                    welcomeForm.Controls.Add(welcomeFlow);
-                    welcomeForm.AcceptButton = welcomeOkButton;
+                        paras.Add((new DemoText(("You're running ", R), ("panelAIR App", B), (" in DEMO mode (no ", R), ("panelAIR", B), (" panel detected).", R)), 16));
+                    paras.Add((new DemoText(("You have 10 minutes to explore the app. This demo runs in a resizable window — resize it or move it to any monitor you like.", R)), 6));
+                    paras.Add((new DemoText(("The full version runs full-screen, fixed to your panelAIR panel.", I)), 16));
+                    paras.Add((new DemoText(("IMPORTANT: Before testing this demo, please download our SFS Link add-on from our website and install it in your MSFS Community folder. You can find it in the ", R), ("panelAIR", B), (" Downloads tab.", R)), 22));
+                    using var welcomeForm = BuildDemoDialog("panelAIR App — DEMO", paras.ToArray());
+                    welcomeForm.StartPosition = FormStartPosition.Manual;
+                    welcomeForm.Shown += (ws, we) => CenterOnWindow(welcomeForm, this.Bounds);
                     welcomeForm.ShowDialog(this);
                 }
 
@@ -4912,11 +4861,6 @@ namespace SimConnect3
                 int demoTotalSeconds = 600;
                 bool demoExpiryHandled = false;   // guard contra callbacks duplicats
 
-                // Compte enrere en una finestreta a part (mateix patró que el "Trial Mode"), NO al
-                // títol de la finestra: actualitzar this.Text cada segon feia parpellejar el marc
-                // de Windows (barra de títol), que és "chrome" del sistema operatiu, no nostre.
-                Form? demoCountdownForm = null;
-                Label? demoCountdownLabel = null;
 
                 _demoTimer = new System.Threading.Timer(_ => {
                     int elapsed = (int)(DateTime.Now - _demoStartTime).TotalSeconds;
@@ -4929,74 +4873,18 @@ namespace SimConnect3
                             if (secondsLeft <= 0)
                             {
                                 demoExpiryHandled = true;
-                                try { demoCountdownForm?.Close(); } catch { }
+
                                 try { Process.Start(new ProcessStartInfo { FileName = "https://simflightservices.com/shop/air-panels/", UseShellExecute = true }); } catch { }
 
-                                // Mateix patró que "verification failed": MessageBox normal no
-                                // permet negreta i no aguanta bé qualsevol DPI. Custom Form,
-                                // centrat a la pantalla PRINCIPAL (no toca res de screen4K).
-                                using (var endedForm = new Form
+                                // (Pere 2026-12-23) mateix quadre que la benvinguda (BuildDemoDialog), al mig de la pantalla
+                                // principal i per davant (s'obre el navegador alhora)
                                 {
-                                    AutoScaleDimensions = new SizeF(96f, 96f),
-                                    AutoScaleMode = AutoScaleMode.Dpi,
-                                    FormBorderStyle = FormBorderStyle.FixedDialog,
-                                    MaximizeBox = false,
-                                    MinimizeBox = false,
-                                    Text = "panelAIR — DEMO ended",
-                                    BackColor = Color.White,
-                                    StartPosition = FormStartPosition.Manual,
-                                    TopMost = true, // s'obre el navegador alhora: cal quedar per davant
-                                    AutoSize = true,
-                                    AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                                    Padding = new Padding(30)
-                                })
-                                {
-                                    var endedFlow = new FlowLayoutPanel
-                                    {
-                                        FlowDirection = FlowDirection.TopDown,
-                                        WrapContents = false,
-                                        AutoSize = true,
-                                        AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                                        Dock = DockStyle.Fill
-                                    };
-
-                                    var endedFont = new Font("Segoe UI", 11f);
-                                    var endedBoldFont = new Font("Segoe UI", 11f, FontStyle.Bold);
-                                    var endedColor = Color.Black;
-
-                                    FlowLayoutPanel EndedLine(int marginBottom, params (string text, bool bold)[] segments)
-                                    {
-                                        var line = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = new Padding(0, 0, 0, marginBottom) };
-                                        foreach (var (text, bold) in segments)
-                                            line.Controls.Add(new Label { Text = text, AutoSize = true, Font = bold ? endedBoldFont : endedFont, ForeColor = endedColor, Margin = Padding.Empty });
-                                        return line;
-                                    }
-
-                                    endedFlow.Controls.Add(EndedLine(16, ("Thanks for trying ", false), ("panelAIR", true), (" panel!", false)));
-                                    endedFlow.Controls.Add(EndedLine(24, ("We've opened our shop page so you can get the real thing.", false)));
-
-                                    var endedOkButton = new Button
-                                    {
-                                        Text = "OK",
-                                        Size = new Size(160, 48),
-                                        FlatStyle = FlatStyle.Flat,
-                                        BackColor = Color.FromArgb(235, 91, 37),
-                                        ForeColor = Color.White,
-                                        Font = new Font("Segoe UI", 14f, FontStyle.Bold),
-                                        DialogResult = DialogResult.OK
-                                    };
-                                    endedOkButton.FlatAppearance.BorderSize = 0;
-                                    endedFlow.Controls.Add(endedOkButton);
-
-                                    endedForm.Controls.Add(endedFlow);
-                                    endedForm.AcceptButton = endedOkButton;
-                                    endedForm.Shown += (es, ee) =>
-                                    {
-                                        var primary = Screen.PrimaryScreen!.Bounds;
-                                        endedForm.Location = new Point(
-                                            primary.X + (primary.Width - endedForm.Width) / 2,
-                                            primary.Y + (primary.Height - endedForm.Height) / 2);
-                                    };
+                                    using var endedForm = BuildDemoDialog("panelAIR — DEMO ended",
+                                        (new DemoText(("Thanks for trying ", FontStyle.Regular), ("panelAIR", FontStyle.Bold), (" panel!", FontStyle.Regular)), 12),
+                                        (new DemoText(("We've opened our shop page so you can get the real thing.", FontStyle.Regular)), 22));
+                                    endedForm.StartPosition = FormStartPosition.Manual;
+                                    endedForm.TopMost = true;
+                                    endedForm.Shown += (es, ee) => CenterOnWindow(endedForm, Screen.PrimaryScreen!.WorkingArea);
                                     endedForm.ShowDialog(this);
                                 }
 
@@ -5006,33 +4894,10 @@ namespace SimConnect3
                             }
                             else
                             {
-                                // Mateix disseny exacte que la finestreta del Trial Mode (setup
-                                // incomplet) — no se n'inventa un de nou.
-                                if (demoCountdownForm == null || demoCountdownForm.IsDisposed)
-                                {
-                                    demoCountdownForm = new Form
-                                    {
-                                        Text = "panelAIR - DEMO",
-                                        Size = new Size(280, 110),
-                                        FormBorderStyle = FormBorderStyle.FixedDialog,
-                                        StartPosition = FormStartPosition.Manual,
-                                        TopMost = true,
-                                        ControlBox = false
-                                    };
-                                    var primary = Screen.PrimaryScreen!.Bounds;
-                                    demoCountdownForm.Location = new Point(
-                                        primary.X + (primary.Width - demoCountdownForm.Width) / 2,
-                                        primary.Y + (primary.Height - demoCountdownForm.Height) / 2);
-                                    demoCountdownLabel = new Label
-                                    {
-                                        Dock = DockStyle.Fill,
-                                        TextAlign = ContentAlignment.MiddleCenter,
-                                        Font = new Font("Arial", 9f)
-                                    };
-                                    demoCountdownForm.Controls.Add(demoCountdownLabel);
-                                    demoCountdownForm.Show();
-                                }
-                                demoCountdownLabel!.Text = $"panelAIR DEMO\nClosing in {secondsLeft / 60}:{secondsLeft % 60:D2}...";
+                                // (Pere 2026-12-23) El temps que queda surt a la capçalera de la finestra DEMO (Form1.DemoWindow.cs),
+                                // a la mida que toca a qualsevol DPI. Abans era una finestreta a part al mig de la pantalla, que
+                                // tapava el panell i, a 200 %, no hi cabia el text.
+                                if (_demoBar != null) _demoBar.Countdown = $"Closing in {secondsLeft / 60}:{secondsLeft % 60:D2}";
                             }
                         }));
                     }
@@ -5259,10 +5124,12 @@ namespace SimConnect3
             // mig dibuixat. Aquest timer substitueix aquell refresc continu només quan fa falta
             // (2026-10-14, a petició de Pere, en comptes de seguir perseguint la causa arrel).
             _demoDisconnectedRefreshTimer = new System.Windows.Forms.Timer();
-            _demoDisconnectedRefreshTimer.Interval = 50;
+            // (Pere 2026-12-23) Ja no cal repintar-ho tot 20 cops per segon (un 70 % d'un nucli a la 4K sense fer res):
+            // en canviar de mida ja es repinta tot (InitDemoChrome); aquí només es repinta quan la marca d'aigua puja d'esglaó.
+            _demoDisconnectedRefreshTimer.Interval = 1000;
             _demoDisconnectedRefreshTimer.Tick += (s3b, ev3b) =>
             {
-                if (IsDemoMode && simconnect == null) pbMain.Invalidate();
+                if (IsDemoMode && _demoScaledBgAlpha >= 0 && DemoWatermarkAlpha() != _demoScaledBgAlpha) pbMain.Invalidate();
             };
             _demoDisconnectedRefreshTimer.Start();
 
@@ -6159,13 +6026,13 @@ namespace SimConnect3
             var accent = Color.FromArgb(235, 91, 37);
             bool tbmOn = _g3000Active && !_a320Active;
             bool g1000On = !_g3000Active && !_a320Active;
-            _g3000Btn.FlatAppearance.BorderSize = tbmOn ? 7 : 1;
+            _g3000Btn.FlatAppearance.BorderSize = tbmOn ? AuxPx(7) : 1;   // (AuxPx: a l'escala de l'AUX en DEMO)
             _g3000Btn.FlatAppearance.BorderColor = tbmOn ? accent : Color.White;
-            _g1000Btn.FlatAppearance.BorderSize = g1000On ? 7 : 1;
+            _g1000Btn.FlatAppearance.BorderSize = g1000On ? AuxPx(7) : 1;
             _g1000Btn.FlatAppearance.BorderColor = g1000On ? accent : Color.White;
             if (_a320Btn != null)
             {
-                _a320Btn.FlatAppearance.BorderSize = _a320Active ? 7 : 1;
+                _a320Btn.FlatAppearance.BorderSize = _a320Active ? AuxPx(7) : 1;
                 _a320Btn.FlatAppearance.BorderColor = _a320Active ? accent : Color.White;
             }
             ApplyAuxStyle();
@@ -6883,6 +6750,7 @@ namespace SimConnect3
         /// <summary>Finestra normal (no modal) que recorda tancar els pop-outs G3000, amb botó de tancar; el compte enrere de 10s el porta el bucle de SetG3000Active.</summary>
         private void ShowPopoutReminder()
         {
+            if (IsDemoMode) { ShowPopoutReminderDemo(); return; }   // (2026-12-23: a la mida del DEMO, Form1.DemoWindow.cs)
             var form = new Form
             {
                 AutoScaleMode = AutoScaleMode.None,
@@ -8693,6 +8561,7 @@ namespace SimConnect3
 
         protected override void WndProc(ref Message m)
         {
+            if (IsDemoMode && DemoWndProc(ref m)) return;
             if (m.Msg == WM_USER_SIMCONNECT)
             {
                 if (simconnect != null)
@@ -11127,24 +10996,11 @@ namespace SimConnect3
             {
             if (IsDemoMode)
             {
-                // Diagnòstic temporal: confirmar si Windows només marca per repintar una franja
-                // petita (no tot pbMain) durant el redimensionament — explicaria per què Clear()
-                // no n'hi havia prou (Clear() només neteja dins del clip actual).
-                if (_demoPaintDebugCount < 40)
-                {
-                    _demoPaintDebugCount++;
-                    try
-                    {
-                        System.IO.File.AppendAllText("panelAIR_App_crash.txt",
-                            $"\r\n[PAINT DEBUG #{_demoPaintDebugCount}] ClipRectangle={e.ClipRectangle} pbMainClientRect={pbMain.ClientRectangle}");
-                    }
-                    catch { }
-                }
-                // Força el clip a TOT el control abans de netejar/dibuixar: sense això, Clear()
-                // només netejava la franja petita que Windows marcava com a "per repintar" durant
-                // l'arrossegament, deixant la resta amb el contingut vell apilat a sota.
-                e.Graphics.Clip = new Region(pbMain.ClientRectangle);
-                e.Graphics.Clear(Color.Black);
+                // (Pere 2026-12-23) fons ja escalat a la mida de la finestra (amb la marca d'aigua): només se'n
+                // copia el tros a repintar. Abans s'escalava la imatge 4K sencera a cada repintat (no anava fluid).
+                var demoBg = (_g3000Active && _bgG3000Image != null) ? _bgG3000Image : _bgImage;
+                if (demoBg != null) DrawDemoBackground(e.Graphics, e.ClipRectangle, demoBg);
+                else e.Graphics.Clear(Color.Black);
                 var (demoScale, demoOffX, demoOffY) = GetDemoTransform();
                 e.Graphics.TranslateTransform(demoOffX, demoOffY);
                 e.Graphics.ScaleTransform(demoScale, demoScale);
@@ -11162,25 +11018,7 @@ namespace SimConnect3
             var activeBg = (_g3000Active && _bgG3000Image != null) ? _bgG3000Image : _bgImage;
             if (IsDemoMode && activeBg != null)
             {
-                // En mode demo, fons + marca d'aigua es combinen en una sola imatge ja feta
-                // (regenerada només quan canvia l'avió/mode o l'esglaó d'opacitat, no cada
-                // fotograma) — dibuixar-les per separat cada vegada doblava el cost de repintat
-                // i anava molt lent a resolucions grans (4K real).
-                // Invisible els primers 30 segons; a partir d'aquí, puja de manera lineal fins
-                // arribar del tot opaca al minut 10.
-                double demoElapsedSeconds = (DateTime.Now - _demoStartTime).TotalSeconds;
-                double demoWatermarkProgress = demoElapsedSeconds < 30.0
-                    ? 0.0
-                    : Math.Clamp((demoElapsedSeconds - 30.0) / (600.0 - 30.0), 0.0, 1.0);
-                int alphaByte = (int)Math.Round(255 * demoWatermarkProgress);
-                if (_demoCompositeBg == null || _demoCompositeBgSource != activeBg || _demoCompositeBgAlpha != alphaByte)
-                {
-                    _demoCompositeBg?.Dispose();
-                    _demoCompositeBg = BuildDemoComposite(activeBg, alphaByte);
-                    _demoCompositeBgSource = activeBg;
-                    _demoCompositeBgAlpha = alphaByte;
-                }
-                e.Graphics.DrawImage(_demoCompositeBg, new Rectangle(0, 0, 3840, 2160));
+                // en DEMO el fons (amb la marca d'aigua) ja s'ha pintat al principi, escalat (DrawDemoBackground)
             }
             else if (activeBg != null)
                 e.Graphics.DrawImage(activeBg, new Rectangle(0, 0, 3840, 2160));
@@ -12682,39 +12520,6 @@ namespace SimConnect3
             catch (OverflowException) { }
         }
 
-        // Fons + marca d'aigua "DEMO" (mesura anti-abús) precombinats en una sola imatge, per no
-        // haver de fer dos dibuixos grans (fons i marca d'aigua per separat) a cada fotograma —
-        // això anava molt lent a resolucions grans (4K real). Es regenera només quan canvia
-        // l'avió/mode de cabina o l'esglaó d'opacitat (cada uns 15 segons), mai a cada repintat.
-        private Bitmap? _demoCompositeBg;
-        private Image? _demoCompositeBgSource;
-        private int _demoCompositeBgAlpha = -1;
-
-        private Bitmap BuildDemoComposite(Image bg, int alphaByte)
-        {
-            var bmp = new Bitmap(3840, 2160, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-            using (var g = Graphics.FromImage(bmp))
-            {
-                g.DrawImage(bg, new Rectangle(0, 0, 3840, 2160));
-                if (alphaByte > 0)
-                {
-                    using var font = new Font("Segoe UI", 90f, FontStyle.Bold);
-                    using var brush = new SolidBrush(Color.FromArgb(alphaByte, 255, 255, 255));
-                    var state = g.Save();
-                    g.RotateTransform(-30f);
-                    for (int y = -2000; y < 4500; y += 340)
-                    {
-                        for (int x = -2500; x < 6500; x += 620)
-                        {
-                            g.DrawString("DEMO", font, brush, x, y);
-                        }
-                    }
-                    g.Restore(state);
-                }
-            }
-            return bmp;
-        }
-
         private void PbMain_MouseDown(object? sender, MouseEventArgs e)
         {
             if (e.Button == MouseButtons.Left)
@@ -13704,6 +13509,9 @@ namespace SimConnect3
 
         private void ExportCalibrationPositions(bool silent = false)
         {
+            // (2026-12-23) En DEMO els botons de l'AUX i el ⚙ estan encongits a la mida de la finestra: si es desava,
+            // el calibratge real quedava amb aquestes mides petites (passava en deixar anar qualsevol botó de l'AUX)
+            if (IsDemoMode) return;
             var sb = new System.Text.StringBuilder();
             foreach (var b in mainSurface.Buttons)
                 if (b.Resizable)

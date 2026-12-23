@@ -1,0 +1,475 @@
+using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+namespace SimConnect3
+{
+    /// <summary>
+    /// (Pere 2026-12-23) Finestra DEMO: capçalera pròpia (títol, minimitzar, maximitzar i tancar) a la mida que toca a
+    /// qualsevol DPI, vores per canviar-ne la mida i el fons ja escalat a la mida de la finestra (perquè vagi fluida).
+    /// Per què una capçalera pròpia: la finestra DEMO té forats (Region) per deixar veure les pantalles del simulador, i
+    /// Windows, a les finestres amb forats, no hi posa la capçalera moderna sinó l'antiga, que a 200 % sortia minúscula i
+    /// amb els botons il·legibles.
+    /// </summary>
+    public partial class frmMain
+    {
+        private DemoTitleBar? _demoBar;
+
+        /// <summary>Gruix de la vora per canviar la mida (a 96 ppp; s'escala amb el DPI de la pantalla).</summary>
+        private const int DemoGrip96 = 6;
+        private int DemoDpi => IsHandleCreated ? DeviceDpi : 96;
+        private int DemoPx(int px96) => (int)Math.Round(px96 * DemoDpi / 96.0);
+
+        /// <summary>Es crida des del constructor en mode DEMO, quan pbMain ja ocupa tota la finestra.</summary>
+        private void InitDemoChrome()
+        {
+            this.FormBorderStyle = FormBorderStyle.None;
+            this.MaximizeBox = true;
+            this.MinimizeBox = true;
+            this.BackColor = Color.FromArgb(32, 35, 40);   // (la vora per canviar la mida)
+            _demoBar = new DemoTitleBar(this) { Dock = DockStyle.Top, Text = "panelAIR — DEMO" };
+            this.Controls.Add(_demoBar);
+            _demoBar.SendToBack();   // (s'acomoda abans que pbMain, que omple la resta)
+            ApplyDemoChromeMetrics();
+            this.DpiChanged += (s, e) => BeginInvoke(new Action(ApplyDemoChromeMetrics));
+            this.HandleCreated += (s, e) => ApplyDemoChromeMetrics();
+            this.Resize += (s, e) => ApplyDemoChromeMetrics();
+            // tot el panell es torna a pintar en canviar de mida (si no, Windows només en marca una franja)
+            pbMain.SizeChanged += (s, e) => pbMain.Invalidate();
+        }
+
+        private FormWindowState _demoLastState = (FormWindowState)(-1);
+        private int _demoLastDpi;
+        private void ApplyDemoChromeMetrics()
+        {
+            if (_demoBar == null) return;
+            if (_demoLastState == WindowState && _demoLastDpi == DemoDpi) return;
+            _demoLastState = WindowState; _demoLastDpi = DemoDpi;
+            SuspendLayout();
+            _demoBar.Height = DemoPx(34);
+            int grip = WindowState == FormWindowState.Maximized ? 0 : DemoPx(DemoGrip96);
+            this.Padding = new Padding(grip);
+            this.MinimumSize = new Size(DemoPx(640), DemoPx(400));
+            ResumeLayout(true);
+            _demoBar.Invalidate();
+        }
+
+        /// <summary>Maximitzar / restaurar (botó de la capçalera i doble clic).</summary>
+        internal void DemoToggleMaximize()
+            => WindowState = WindowState == FormWindowState.Maximized ? FormWindowState.Normal : FormWindowState.Maximized;
+
+        // (ReleaseCapture ja és a Form1.cs)
+        [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+        [DllImport("user32.dll")] private static extern IntPtr MonitorFromRect(ref RECT r, uint flags);
+        [DllImport("user32.dll", CharSet = CharSet.Auto)] private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
+        [DllImport("user32.dll", EntryPoint = "GetWindowLong")] private static extern int DemoGetWindowLong(IntPtr h, int i);
+        [StructLayout(LayoutKind.Sequential)] private struct RECT { public int Left, Top, Right, Bottom; }
+        [StructLayout(LayoutKind.Sequential)] private struct MONITORINFO { public int cbSize; public RECT rcMonitor; public RECT rcWork; public int dwFlags; }
+        [StructLayout(LayoutKind.Sequential)] private struct WINDOWPOS { public IntPtr hwnd, hwndInsertAfter; public int x, y, cx, cy, flags; }
+
+        /// <summary>Arrossegar la finestra des de la capçalera (com la de Windows: s'enganxa als costats, es desmaximitza…).</summary>
+        internal void DemoStartDrag()
+        {
+            ReleaseCapture();
+            SendMessage(Handle, 0xA1 /*WM_NCLBUTTONDOWN*/, (IntPtr)2 /*HTCAPTION*/, IntPtr.Zero);
+        }
+
+        /// <summary>Missatges de la finestra DEMO: vores per canviar la mida i maximitzar sense tapar la barra de tasques.</summary>
+        private bool DemoWndProc(ref Message m)
+        {
+            if (!IsDemoMode || _demoBar == null) return false;
+            const int WM_NCHITTEST = 0x84, WM_WINDOWPOSCHANGING = 0x46;
+            if (m.Msg == WM_NCHITTEST && WindowState == FormWindowState.Normal)
+            {
+                // (les vores són la part de la finestra que pbMain no tapa: el Padding)
+                long lp = m.LParam.ToInt64();
+                var p = PointToClient(new Point((short)(lp & 0xFFFF), (short)((lp >> 16) & 0xFFFF)));
+                int g = Math.Max(4, DemoPx(DemoGrip96 + 2));
+                bool l = p.X < g, r = p.X >= ClientSize.Width - g, t = p.Y < g, b = p.Y >= ClientSize.Height - g;
+                int hit = t && l ? 13 : t && r ? 14 : b && l ? 16 : b && r ? 17 : l ? 10 : r ? 11 : t ? 12 : b ? 15 : 0;
+                if (hit != 0) { m.Result = (IntPtr)hit; return true; }
+                return false;
+            }
+            if (m.Msg == 0x231 /*WM_ENTERSIZEMOVE*/) _demoSizing = true;
+            if (m.Msg == 0x232 /*WM_EXITSIZEMOVE*/ && _demoSizing)
+            {
+                // en deixar anar: el fons es torna a fer amb la qualitat bona
+                _demoSizing = false;
+                if (_demoScaledBgFast) { _demoScaledBgSize = Size.Empty; pbMain.Invalidate(); }
+            }
+            if (m.Msg == WM_WINDOWPOSCHANGING)
+            {
+                // maximitzada = l'àrea de treball de la pantalla on és (sense tapar la barra de tasques). Es fa aquí i no
+                // amb WM_GETMINMAXINFO perquè aquest, amb pantalles de mides diferents, compta des de la principal i la
+                // finestra sortia més gran que la pantalla.
+                if ((DemoGetWindowLong(Handle, -16) & 0x01000000 /*WS_MAXIMIZE*/) != 0)
+                {
+                    var wp = Marshal.PtrToStructure<WINDOWPOS>(m.LParam);
+                    if ((wp.flags & 0x0001 /*SWP_NOSIZE*/) == 0)
+                    {
+                        var r = new RECT { Left = wp.x, Top = wp.y, Right = wp.x + wp.cx, Bottom = wp.y + wp.cy };
+                        var mon = MonitorFromRect(ref r, 2 /*MONITOR_DEFAULTTONEAREST*/);
+                        var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+                        if (mon != IntPtr.Zero && GetMonitorInfo(mon, ref mi))
+                        {
+                            wp.x = mi.rcWork.Left; wp.y = mi.rcWork.Top;
+                            wp.cx = mi.rcWork.Right - mi.rcWork.Left; wp.cy = mi.rcWork.Bottom - mi.rcWork.Top;
+                            wp.flags &= ~0x0002;   // (SWP_NOMOVE fora: també cal moure-la)
+                            Marshal.StructureToPtr(wp, m.LParam, false);
+                        }
+                    }
+                }
+                return false;   // (WinForms també l'ha de rebre)
+            }
+            return false;
+        }
+
+        // ── Fons del DEMO ja escalat a la mida de la finestra (amb la marca d'aigua): es fa només quan canvia la mida, el
+        //    mode o l'esglaó de la marca d'aigua; cada repintat només en copia el tros que cal (abans s'escalava la imatge 4K
+        //    sencera 20 cops per segon: un 70 % d'un nucli sense fer res) ──
+        private Bitmap? _demoScaledBg;
+        private Image? _demoScaledBgSource;
+        private int _demoScaledBgAlpha = -1;
+        private Size _demoScaledBgSize;
+        private bool _demoSizing, _demoScaledBgFast;   // (mentre es canvia la mida: fons fet de pressa, sense suavitzar)
+
+        /// <summary>Opacitat de la marca d'aigua "DEMO": invisible els primers 30 s i opaca al minut 10, en 16 esglaons.</summary>
+        private int DemoWatermarkAlpha()
+        {
+            double s = (DateTime.Now - _demoStartTime).TotalSeconds;
+            double p = s < 30.0 ? 0.0 : Math.Clamp((s - 30.0) / (600.0 - 30.0), 0.0, 1.0);
+            return (int)Math.Round(p * 16) * 255 / 16;
+        }
+
+        private void DrawDemoBackground(Graphics g, Rectangle clip, Image bg)
+        {
+            var size = pbMain.ClientSize;
+            if (size.Width <= 0 || size.Height <= 0) return;
+            int alpha = DemoWatermarkAlpha();
+            if (_demoScaledBg == null || _demoScaledBgSource != bg || _demoScaledBgAlpha != alpha || _demoScaledBgSize != size)
+            {
+                _demoScaledBg?.Dispose();
+                var (k, ox, oy) = GetDemoTransform();
+                var bmp = new Bitmap(size.Width, size.Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+                using (var bg2 = Graphics.FromImage(bmp))
+                {
+                    bg2.Clear(Color.Black);
+                    bg2.InterpolationMode = _demoSizing ? InterpolationMode.Bilinear : InterpolationMode.HighQualityBilinear;
+                    _demoScaledBgFast = _demoSizing;
+                    bg2.PixelOffsetMode = PixelOffsetMode.Half;
+                    bg2.DrawImage(bg, new RectangleF(ox, oy, 3840f * k, 2160f * k));
+                    if (alpha > 0)
+                    {
+                        bg2.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias;
+                        bg2.SetClip(new RectangleF(ox, oy, 3840f * k, 2160f * k));
+                        bg2.TranslateTransform(ox, oy);
+                        bg2.ScaleTransform(k, k);
+                        bg2.RotateTransform(-30f);
+                        using var font = new Font("Segoe UI", 90f, FontStyle.Bold);
+                        using var brush = new SolidBrush(Color.FromArgb(alpha, 255, 255, 255));
+                        for (int y = -2000; y < 4500; y += 340)
+                            for (int x = -2500; x < 6500; x += 620)
+                                bg2.DrawString("DEMO", font, brush, x, y);
+                    }
+                }
+                _demoScaledBg = bmp; _demoScaledBgSource = bg; _demoScaledBgAlpha = alpha; _demoScaledBgSize = size;
+            }
+            var r = Rectangle.Intersect(clip, new Rectangle(Point.Empty, size));
+            if (r.Width > 0 && r.Height > 0)
+            {
+                var old = g.CompositingMode;
+                g.CompositingMode = CompositingMode.SourceCopy;
+                g.DrawImage(_demoScaledBg, r, r, GraphicsUnit.Pixel);
+                g.CompositingMode = old;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Paràgraf amb trossos en negreta / cursiva que fa salts de línia sol a l'amplada que té (els quadres de text del
+    /// DEMO). Abans cada tros era una etiqueta a part en una fila sense salts: la línia llarga feia la finestra
+    /// amplíssima i hi havia espais estranys al voltant de les negretes.
+    /// </summary>
+    internal sealed class DemoText : Control
+    {
+        private readonly (string text, FontStyle style)[] _segs;
+        private const TextFormatFlags F = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+        public DemoText(params (string text, FontStyle style)[] segs)
+        {
+            _segs = segs;
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
+            BackColor = Color.Transparent;
+            ForeColor = Color.Black;
+            Font = new Font("Segoe UI", 11f);
+        }
+
+        private Font StyleFont(FontStyle s) => s == FontStyle.Regular ? Font : new Font(Font, s);
+
+        /// <summary>Paraules col·locades (x, y, text, estil); retorna l'alçada total.</summary>
+        private int Layout(int width, Action<int, int, string, FontStyle>? draw)
+        {
+            int lineH = TextRenderer.MeasureText("Ag", Font, Size.Empty, F).Height;
+            int x = 0, y = 0;
+            foreach (var (text, style) in _segs)
+            {
+                var f = StyleFont(style);
+                int space = TextRenderer.MeasureText("a a", f, Size.Empty, F).Width - TextRenderer.MeasureText("aa", f, Size.Empty, F).Width;
+                // paraules amb l'espai que les segueix (així "panelAIR" + "." no queden separats)
+                var parts = System.Text.RegularExpressions.Regex.Matches(text, @"\S+|\s+");
+                foreach (System.Text.RegularExpressions.Match m in parts)
+                {
+                    string w = m.Value;
+                    if (string.IsNullOrWhiteSpace(w)) { if (x > 0) x += space * w.Length; continue; }
+                    int ww = TextRenderer.MeasureText(w, f, Size.Empty, F).Width;
+                    if (x > 0 && x + ww > width) { x = 0; y += lineH; }
+                    draw?.Invoke(x, y, w, style);
+                    x += ww;
+                }
+                if (!ReferenceEquals(f, Font)) f.Dispose();
+            }
+            return y + lineH;
+        }
+
+        protected override void OnSizeChanged(EventArgs e)
+        {
+            base.OnSizeChanged(e);
+            int h = Layout(Width, null);
+            if (h != Height) Height = h;
+        }
+        protected override void OnFontChanged(EventArgs e) { base.OnFontChanged(e); OnSizeChanged(e); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Layout(Width, (x, y, w, s) =>
+            {
+                using var f = new Font(Font, s);
+                TextRenderer.DrawText(e.Graphics, w, f, new Point(x, y), ForeColor, F);
+            });
+        }
+    }
+
+    public partial class frmMain
+    {
+        /// <summary>
+        /// Quadre de text del DEMO (benvinguda, final): títol a la capçalera de Windows, paràgrafs que fan salts de línia
+        /// a una amplada fixa i botó OK taronja. Tot fet abans de crear la finestra, perquè Windows ho escali tot igual
+        /// a qualsevol DPI.
+        /// </summary>
+        internal static Form BuildDemoDialog(string caption, params (DemoText text, int gapAfter)[] paras)
+        {
+            var form = new Form
+            {
+                AutoScaleDimensions = new SizeF(96f, 96f),
+                AutoScaleMode = AutoScaleMode.Dpi,
+                FormBorderStyle = FormBorderStyle.FixedDialog,
+                MaximizeBox = false,
+                MinimizeBox = false,
+                ShowInTaskbar = false,
+                Text = caption,
+                BackColor = Color.White,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Padding = new Padding(28, 24, 28, 24),
+            };
+            var flow = new FlowLayoutPanel
+            {
+                FlowDirection = FlowDirection.TopDown,
+                WrapContents = false,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Dock = DockStyle.Fill,
+                Margin = Padding.Empty,
+            };
+            foreach (var (t, gap) in paras)
+            {
+                t.Width = 600;
+                t.Margin = new Padding(0, 0, 0, gap);
+                flow.Controls.Add(t);
+            }
+            var ok = new Button
+            {
+                Text = "OK",
+                Size = new Size(150, 44),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(235, 91, 37),
+                ForeColor = Color.White,
+                Font = new Font("Segoe UI", 13f, FontStyle.Bold),
+                DialogResult = DialogResult.OK,
+                Margin = new Padding(0, 6, 0, 0),
+            };
+            ok.FlatAppearance.BorderSize = 0;
+            flow.Controls.Add(ok);
+            form.Controls.Add(flow);
+            form.AcceptButton = ok;
+            return form;
+        }
+
+        /// <summary>
+        /// DEMO: el mateix avís de tancar els pop-outs del G3000 en tornar a G1000 (amb el compte enrere de 10 s, que porta
+        /// SetG3000Active), però a la mida que toca a qualsevol DPI i al mig de la finestra DEMO. L'original està fet per a la
+        /// pantalla 4K (1440 px d'ample) i dins la finestra el botó Close quedava fora.
+        /// </summary>
+        private void ShowPopoutReminderDemo()
+        {
+            var form = new Form
+            {
+                AutoScaleDimensions = new SizeF(96f, 96f),
+                AutoScaleMode = AutoScaleMode.Dpi,
+                FormBorderStyle = FormBorderStyle.FixedDialog,
+                MaximizeBox = false,
+                MinimizeBox = false,
+                ShowInTaskbar = false,
+                Text = "panelAIR",
+                BackColor = Color.White,
+                StartPosition = FormStartPosition.Manual,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Padding = new Padding(24, 20, 24, 20),
+            };
+            var flow = new FlowLayoutPanel
+            {
+                FlowDirection = FlowDirection.TopDown,
+                WrapContents = false,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Dock = DockStyle.Fill,
+            };
+            var msgLbl = new Label
+            {
+                Text = "If you no longer need G3000 mode, close the MSFS G3000 pop-out windows to restore full G1000 panel functionality.  [10]",
+                AutoSize = true,
+                MaximumSize = new Size(520, 0),
+                Font = new Font("Segoe UI", 11f),
+                ForeColor = Color.FromArgb(22, 32, 42),
+                Margin = new Padding(0, 0, 0, 16),
+            };
+            var closeButton = new Button
+            {
+                Text = "Close",
+                Size = new Size(130, 40),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(235, 91, 37),
+                ForeColor = Color.White,
+                Font = new Font("Segoe UI", 12f, FontStyle.Bold),
+                Margin = Padding.Empty,
+            };
+            closeButton.FlatAppearance.BorderSize = 0;
+            closeButton.Click += (s, e) => form.Close();
+            flow.Controls.Add(msgLbl);
+            flow.Controls.Add(closeButton);
+            form.Controls.Add(flow);
+            form.Shown += (s, e) => CenterOnWindow(form, RectangleToScreen(ClientRectangle));
+            form.DpiChanged += (s, e) => form.BeginInvoke(new Action(() => CenterOnWindow(form, RectangleToScreen(ClientRectangle))));
+            _popoutReminderMsgLbl = msgLbl;
+            _popoutReminderForm = form;
+            form.Show(this);
+        }
+
+        /// <summary>Posa una finestra al mig d'una altra (o de la pantalla on és), sense sortir de la pantalla.</summary>
+        internal static void CenterOnWindow(Form f, Rectangle over)
+        {
+            var wa = Screen.FromRectangle(over).WorkingArea;
+            int x = over.X + (over.Width - f.Width) / 2, y = over.Y + (over.Height - f.Height) / 2;
+            f.Location = new Point(Math.Max(wa.X, Math.Min(x, wa.Right - f.Width)), Math.Max(wa.Y, Math.Min(y, wa.Bottom - f.Height)));
+        }
+    }
+
+    /// <summary>Capçalera de la finestra DEMO: títol i botons minimitzar, maximitzar / restaurar i tancar (estil Windows 11).</summary>
+    internal sealed class DemoTitleBar : Control
+    {
+        private readonly frmMain _form;
+        private int _hover = -1, _down = -1;   // 0 minimitzar, 1 maximitzar, 2 tancar
+        private string? _countdown;
+        /// <summary>Temps que queda del DEMO ("Closing in 9:41"), a la dreta de la capçalera.</summary>
+        public string? Countdown { get => _countdown; set { if (_countdown != value) { _countdown = value; Invalidate(); } } }
+        public DemoTitleBar(frmMain form)
+        {
+            _form = form;
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+            BackColor = Color.FromArgb(32, 35, 40);
+            ForeColor = Color.White;
+        }
+
+        private int Dpi => IsHandleCreated ? DeviceDpi : 96;
+        private float K => Dpi / 96f;
+        private int BtnW => (int)Math.Round(46 * K);
+        private Rectangle Btn(int i) => new(Width - BtnW * (3 - i), 0, BtnW, Height);
+        private int HitBtn(Point p) { for (int i = 0; i < 3; i++) if (Btn(i).Contains(p)) return i; return -1; }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.Clear(BackColor);
+            float k = K;
+            // títol
+            using (var f = new Font("Segoe UI", 9.5f * k, FontStyle.Regular, GraphicsUnit.Point))
+            {
+                int right = Width - BtnW * 3 - (int)(14 * k);
+                if (!string.IsNullOrEmpty(_countdown))
+                {
+                    // compte enrere del DEMO, a la dreta, abans dels botons
+                    using var fb = new Font(f, FontStyle.Bold);
+                    int cw = TextRenderer.MeasureText(_countdown, fb).Width;
+                    TextRenderer.DrawText(g, _countdown, fb, new Rectangle(right - cw, 0, cw, Height), Color.FromArgb(245, 130, 80), TextFormatFlags.VerticalCenter | TextFormatFlags.Right | TextFormatFlags.NoPrefix);
+                    right -= cw + (int)(16 * k);
+                }
+                var tr = new Rectangle((int)(12 * k), 0, Math.Max(0, right - (int)(12 * k)), Height);
+                TextRenderer.DrawText(g, Text, f, tr, Color.FromArgb(230, 232, 235), TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            }
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            for (int i = 0; i < 3; i++)
+            {
+                var r = Btn(i);
+                if (_hover == i || _down == i)
+                {
+                    var c = i == 2 ? (_down == i ? Color.FromArgb(148, 30, 22) : Color.FromArgb(196, 43, 28))
+                                   : (_down == i ? Color.FromArgb(70, 75, 82) : Color.FromArgb(55, 60, 67));
+                    using var b = new SolidBrush(c);
+                    g.FillRectangle(b, r);
+                }
+                float cx = r.X + r.Width / 2f, cy = r.Y + r.Height / 2f, s = 5f * k;
+                using var pen = new Pen(Color.White, Math.Max(1f, 1f * k));
+                if (i == 0) g.DrawLine(pen, cx - s, cy, cx + s, cy);
+                else if (i == 1)
+                {
+                    if (_form.WindowState == FormWindowState.Maximized)
+                    {
+                        // restaurar: dos quadrats
+                        g.DrawRectangle(pen, cx - s, cy - s + 2 * k, 2 * s - 2 * k, 2 * s - 2 * k);
+                        g.DrawLines(pen, new[] { new PointF(cx - s + 2 * k, cy - s), new PointF(cx + s, cy - s), new PointF(cx + s, cy + s - 2 * k) });
+                    }
+                    else g.DrawRectangle(pen, cx - s, cy - s, 2 * s, 2 * s);
+                }
+                else { g.DrawLine(pen, cx - s, cy - s, cx + s, cy + s); g.DrawLine(pen, cx + s, cy - s, cx - s, cy + s); }
+            }
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            int h = HitBtn(e.Location);
+            if (h != _hover) { _hover = h; Invalidate(); }
+            base.OnMouseMove(e);
+        }
+        protected override void OnMouseLeave(EventArgs e) { if (_hover != -1 || _down != -1) { _hover = -1; _down = -1; Invalidate(); } base.OnMouseLeave(e); }
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            if (e.Button != MouseButtons.Left) return;
+            int h = HitBtn(e.Location);
+            if (h >= 0) { _down = h; Invalidate(); return; }
+            if (e.Clicks >= 2) { _form.DemoToggleMaximize(); return; }
+            _form.DemoStartDrag();
+        }
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            int was = _down;
+            _down = -1;
+            Invalidate();
+            if (e.Button != MouseButtons.Left || was < 0 || HitBtn(e.Location) != was) return;
+            if (was == 0) _form.WindowState = FormWindowState.Minimized;
+            else if (was == 1) _form.DemoToggleMaximize();
+            else _form.Close();
+        }
+    }
+}
