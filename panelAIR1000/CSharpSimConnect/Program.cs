@@ -8,6 +8,13 @@
         [STAThread]
         static void Main()
         {
+            // (Pere 2026-12-24) mateix format de números i de text a tots els ordinadors del món, sigui quina sigui la
+            // configuració regional de Windows: punt decimal (29.92, no 29,92) i majúscules / minúscules sense regles
+            // d'idioma (en turc "FENIX".ToLower() no dona "fenix"). L'idioma dels diàlegs de Windows no canvia.
+            var ic = System.Globalization.CultureInfo.InvariantCulture;
+            System.Globalization.CultureInfo.DefaultThreadCurrentCulture = ic;
+            System.Globalization.CultureInfo.CurrentCulture = ic;
+
             // To customize application configuration such as set high DPI settings or default font,
             // see https://aka.ms/applicationconfiguration.
             Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
