@@ -34,9 +34,12 @@ namespace SimConnect3
         private bool GaPopActive => !_a320Active && !calibrationMode && simconnect != null
                                     && (_xp == null || !_xp.A320Loaded) && !LicLocked;   // (sense la llicència G1000 i acabada la prova, no es col·loca res)
 
-        // títols de les finestres pop-out: AS1000_PFD / AS1000_MFD (C172 G1000, comprovat); variants amb _1 i prefixos d'altres avions
-        private static readonly Regex s_gaPfd = new(@"(^|_)PFD(_1)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        private static readonly Regex s_gaMfd = new(@"(^|_)MFD(_1)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        // títols de les finestres pop-out: AS1000_PFD / AS1000_MFD (C172 G1000, comprovat); variants amb número i prefixos d'altres
+        // avions (Pere 2026-12-24: el DA40 del MSFS 2024 fa "AS1000_PFD_1" i "AS1000_MFD_3"). Si n'hi ha més d'una, la de número
+        // més baix (sense número = 0)
+        private static readonly Regex s_gaPfd = new(@"(^|_)PFD(_(\d+))?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex s_gaMfd = new(@"(^|_)MFD(_(\d+))?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static int GaTitleNum(Match m) => m.Groups[3].Success && int.TryParse(m.Groups[3].Value, out int n) ? n : 0;
         private static readonly Regex s_gaTsc = new(@"(TSC|GTC)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         /// <summary>Cada segon (_xpPfdTimer): troba les finestres, les col·loca i posa les instruccions als forats buits.</summary>
@@ -51,11 +54,13 @@ namespace SimConnect3
 
             var found = new IntPtr[4];
             var tscs = new List<(IntPtr h, string t)>();
+            int pfdNum = int.MaxValue, mfdNum = int.MaxValue;
             foreach (var (h, t) in XPlaneWindows.ListAll(MsfsProcesses))
             {
                 if (t.Length == 0 || t.StartsWith("Microsoft Flight Simulator", StringComparison.OrdinalIgnoreCase)) continue;
-                if (found[0] == IntPtr.Zero && s_gaPfd.IsMatch(t)) found[0] = h;
-                else if (found[1] == IntPtr.Zero && s_gaMfd.IsMatch(t)) found[1] = h;
+                Match mm;
+                if ((mm = s_gaPfd.Match(t)).Success) { int n = GaTitleNum(mm); if (n < pfdNum) { pfdNum = n; found[0] = h; } }
+                else if ((mm = s_gaMfd.Match(t)).Success) { int n = GaTitleNum(mm); if (n < mfdNum) { mfdNum = n; found[1] = h; } }
                 else if (_g3000Active && s_gaTsc.IsMatch(t)) tscs.Add((h, t));
             }
             // TSC: pel número o el costat del títol; si no en porta, es manté on era i les noves omplen el primer forat lliure
