@@ -4849,8 +4849,7 @@ namespace SimConnect3
                     else
                         paras.Add((new DemoText(("You're running ", R), ("panelAIR App", B), (" in DEMO mode (no ", R), ("panelAIR", B), (" panel detected).", R)), 16));
                     paras.Add((new DemoText(("You have 10 minutes to explore the app. This demo runs in a resizable window — resize it or move it to any monitor you like.", R)), 6));
-                    paras.Add((new DemoText(("The full version runs full-screen, fixed to your panelAIR panel.", I)), 16));
-                    paras.Add((new DemoText(("IMPORTANT: Before testing this demo, please download our SFS Link add-on from our website and install it in your MSFS Community folder. You can find it in the ", R), ("panelAIR", B), (" Downloads tab.", R)), 22));
+                    paras.Add((new DemoText(("The full version runs full-screen, fixed to your ", I), ("panelAIR", I | B), (" 4K touchscreen.", I)), 22));
                     using var welcomeForm = BuildDemoDialog("panelAIR App — DEMO", paras.ToArray());
                     welcomeForm.StartPosition = FormStartPosition.Manual;
                     welcomeForm.Shown += (ws, we) => CenterOnWindow(welcomeForm, this.Bounds);
