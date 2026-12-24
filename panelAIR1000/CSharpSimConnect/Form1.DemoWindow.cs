@@ -139,12 +139,24 @@ namespace SimConnect3
         /// <summary>Segon en què comença a sortir la marca d'aigua "DEMO" (Pere 2026-12-24: al minut 1; abans, als 30 s).</summary>
         internal const double WatermarkStart = 60.0;
 
-        /// <summary>Opacitat de la marca d'aigua "DEMO": invisible el primer minut i opaca al minut 10, en 16 esglaons.</summary>
+        /// <summary>Opacitat de la marca d'aigua "DEMO": invisible el primer minut i opaca al minut 10. Els 10 minuts encara
+        /// no han començat mentre surt l'avís d'entrada: res.</summary>
         private int DemoWatermarkAlpha()
         {
-            double s = (DateTime.Now - _demoStartTime).TotalSeconds;
-            double p = s < WatermarkStart ? 0.0 : Math.Clamp((s - WatermarkStart) / (600.0 - WatermarkStart), 0.0, 1.0);
-            return (int)Math.Round(p * 16) * 255 / 16;
+            if (_demoStartTime == default) return 0;
+            return WatermarkAlpha((DateTime.Now - _demoStartTime).TotalSeconds, 600.0);
+        }
+
+        /// <summary>
+        /// Opacitat (0 … 255) de la marca d'aigua als <paramref name="s"/> segons d'un total de <paramref name="total"/>: res
+        /// fins a WatermarkStart i opaca al final. Puja suau (Pere 2026-12-24): corba quadràtica, molt fluixa al
+        /// començament i igual d'intensa al final; 32 esglaons (cada esglaó redibuixa la capa).
+        /// </summary>
+        internal static int WatermarkAlpha(double s, double total)
+        {
+            double w0 = Math.Min(WatermarkStart, total / 2);
+            double p = s < w0 ? 0.0 : Math.Clamp((s - w0) / (total - w0), 0.0, 1.0);
+            return (int)Math.Round(p * p * 32) * 255 / 32;
         }
 
         private void DrawDemoBackground(Graphics g, Rectangle clip, Image bg)

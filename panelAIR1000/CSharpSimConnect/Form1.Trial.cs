@@ -109,12 +109,7 @@ namespace SimConnect3
             // marca d'aigua: prova en curs, o la finestra DEMO (A320 i, des del 2026-12-24, també G1000 / TBM: per sobre de
             // tot, també de les pantalles del simulador). Surt al minut 1 (WatermarkStart)
             int alpha = 0;
-            if (!hidden && TrialRunning)
-            {
-                double s = TrialSeconds - TrialLeft, w0 = Math.Min(WatermarkStart, TrialSeconds / 2);
-                double p = s < w0 ? 0.0 : Math.Clamp((s - w0) / (TrialSeconds - w0), 0.0, 1.0);
-                alpha = (int)Math.Round(p * 16) * 255 / 16;
-            }
+            if (!hidden && TrialRunning) alpha = WatermarkAlpha(TrialSeconds - TrialLeft, TrialSeconds);
             else if (!hidden && IsDemoMode) alpha = DemoWatermarkAlpha();
             var panel = TrialPanelScreenRect();
             if (alpha > 0 && panel is Rectangle pr && pr.Width > 0 && pr.Height > 0)

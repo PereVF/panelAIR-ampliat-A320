@@ -6648,7 +6648,11 @@ namespace SimConnect3
                     _a320Overhead.Dock = pbMain.Dock;
                     if (pbMain.Dock == DockStyle.None) _a320Overhead.Bounds = pbMain.Bounds;
                 }
-                this.Controls.SetChildIndex(_a320Overhead, this.Controls.GetChildIndex(pbMain));
+                // just davant de pbMain (índex més baix = més amunt). Només si encara hi és al darrere: el segon cop ja hi és
+                // davant, i posar-lo a l'índex de pbMain el passava a sota (en DEMO, on pbMain es veu, en tornar a carregar
+                // el ToLiss després del C172 sortia el G1000; Pere 2026-12-24)
+                int ovIdx = this.Controls.GetChildIndex(_a320Overhead), pbIdx = this.Controls.GetChildIndex(pbMain);
+                if (ovIdx > pbIdx) this.Controls.SetChildIndex(_a320Overhead, pbIdx);
                 _a320Overhead.Visible = true;
                 if (!IsDemoMode) pbMain.Visible = false;
                 PlaceGearForA320();
