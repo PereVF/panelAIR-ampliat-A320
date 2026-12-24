@@ -138,6 +138,14 @@ namespace SimConnect3
         /// <summary>DEMO minimitzada: les pop-out col·locades no es queden soles a l'escriptori; en restaurar, FollowGaScreens les torna.</summary>
         private void ParkGaScreens()
         {
+            // (2026-12-24) també les del C172 G1000 d'X-Plane, que es col·loquen per un altre camí (Form1.XpC172.cs);
+            //  en restaurar, PlaceXpC172Screens (cada segon) les torna als forats
+            if (IsDemoMode && XpG1k())
+            {
+                _xpC172Settle.Title = null;
+                foreach (var h in _xpC172Win)
+                    if (h != IntPtr.Zero) try { XPlaneWindows.Park(h); } catch { }
+            }
             if (!IsDemoMode || !GaPopActive) return;
             _gaSettle.Title = null;   // en tornar, es col·loca tot de nou
             foreach (var h in _gaWin)
