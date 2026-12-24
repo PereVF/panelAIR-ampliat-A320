@@ -136,11 +136,14 @@ namespace SimConnect3
         private Size _demoScaledBgSize;
         private bool _demoSizing, _demoScaledBgFast;   // (mentre es canvia la mida: fons fet de pressa, sense suavitzar)
 
-        /// <summary>Opacitat de la marca d'aigua "DEMO": invisible els primers 30 s i opaca al minut 10, en 16 esglaons.</summary>
+        /// <summary>Segon en què comença a sortir la marca d'aigua "DEMO" (Pere 2026-12-24: al minut 1; abans, als 30 s).</summary>
+        internal const double WatermarkStart = 60.0;
+
+        /// <summary>Opacitat de la marca d'aigua "DEMO": invisible el primer minut i opaca al minut 10, en 16 esglaons.</summary>
         private int DemoWatermarkAlpha()
         {
             double s = (DateTime.Now - _demoStartTime).TotalSeconds;
-            double p = s < 30.0 ? 0.0 : Math.Clamp((s - 30.0) / (600.0 - 30.0), 0.0, 1.0);
+            double p = s < WatermarkStart ? 0.0 : Math.Clamp((s - WatermarkStart) / (600.0 - WatermarkStart), 0.0, 1.0);
             return (int)Math.Round(p * 16) * 255 / 16;
         }
 
@@ -148,7 +151,9 @@ namespace SimConnect3
         {
             var size = pbMain.ClientSize;
             if (size.Width <= 0 || size.Height <= 0) return;
-            int alpha = DemoWatermarkAlpha();
+            // (Pere 2026-12-24) la marca d'aigua ja no es pinta al fons: va a la capa transparent de sobre de tot, com a
+            //  l'A320 (Form1.Trial.cs), perquè també tapi les pantalles del simulador, els interruptors i les rodes de trim
+            const int alpha = 0;
             if (_demoScaledBg == null || _demoScaledBgSource != bg || _demoScaledBgAlpha != alpha || _demoScaledBgSize != size)
             {
                 _demoScaledBg?.Dispose();
@@ -281,6 +286,7 @@ namespace SimConnect3
         /// cops per segon). Minimitzada: es treuen de la vista fins que torni.</summary>
         private void DemoFollowA320()
         {
+            if (IsDemoMode && !_a320Active) { UpdateTrialOverlays(); return; }   // (G1000 / TBM: la marca d'aigua segueix la finestra)
             if (!IsDemoMode || !_a320Active || _a320Overhead == null) return;
             if (A320DemoHidden) { ParkA320Screens(); UpdateTrialOverlays(); return; }
             DemoPlaceA320();

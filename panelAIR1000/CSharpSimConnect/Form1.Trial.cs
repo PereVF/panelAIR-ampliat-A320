@@ -53,7 +53,7 @@ namespace SimConnect3
             }
             // (els mòduls, l'overhead i el pedestal de l'A320 s'obren mentre li queda prova)
             Licence.A320Trial = !Licence.A320 && LeftOf(_a320TrialStart) > 0;
-            bool tick = TrialRunning || (IsDemoMode && _a320Active);
+            bool tick = TrialRunning || IsDemoMode;
             if (tick)
             {
                 if (_trialTick == null)
@@ -75,7 +75,7 @@ namespace SimConnect3
                 UpdateLicenceLock();
                 return;
             }
-            if (!TrialRunning && !(IsDemoMode && _a320Active)) { _trialTick?.Stop(); UpdateTrialOverlays(); return; }
+            if (!TrialRunning && !IsDemoMode) { _trialTick?.Stop(); UpdateTrialOverlays(); return; }
             UpdateTrialOverlays();
         }
 
@@ -106,15 +106,16 @@ namespace SimConnect3
         private void UpdateTrialOverlays()
         {
             bool hidden = this.WindowState == FormWindowState.Minimized || !this.Visible || (_licLock != null && _licLock.Visible);
-            // marca d'aigua: prova en curs, o l'A320 dins la finestra DEMO (el G1000 de la finestra DEMO ja la té al fons)
+            // marca d'aigua: prova en curs, o la finestra DEMO (A320 i, des del 2026-12-24, també G1000 / TBM: per sobre de
+            // tot, també de les pantalles del simulador). Surt al minut 1 (WatermarkStart)
             int alpha = 0;
             if (!hidden && TrialRunning)
             {
-                double s = TrialSeconds - TrialLeft;
-                double p = s < 30.0 ? 0.0 : Math.Clamp((s - 30.0) / (TrialSeconds - 30.0), 0.0, 1.0);
+                double s = TrialSeconds - TrialLeft, w0 = Math.Min(WatermarkStart, TrialSeconds / 2);
+                double p = s < w0 ? 0.0 : Math.Clamp((s - w0) / (TrialSeconds - w0), 0.0, 1.0);
                 alpha = (int)Math.Round(p * 16) * 255 / 16;
             }
-            else if (!hidden && IsDemoMode && _a320Active) alpha = DemoWatermarkAlpha();
+            else if (!hidden && IsDemoMode) alpha = DemoWatermarkAlpha();
             var panel = TrialPanelScreenRect();
             if (alpha > 0 && panel is Rectangle pr && pr.Width > 0 && pr.Height > 0)
             {
