@@ -989,9 +989,10 @@ namespace SimConnect3
         private void PlaceFenixScreens()
         {
             var wins = FenixWindows();
+            string fxKey = _currentAircraftTitle + A320DemoKey;   // (DEMO: també el lloc de la finestra)
             // Pantalles ja assentades (1 minut ben col·locades): no es fa res més que mirar si la llista de finestres
             // canvia (un pop-out nou o una finestra tancada); si canvia, es torna a activar tot.
-            if (_fxSettled && _fxSettledTitle == _currentAircraftTitle)
+            if (_fxSettled && _fxSettledTitle == fxKey)
             {
                 if (wins.Count == _fxSlots.Count && wins.TrueForAll(_fxSlots.ContainsKey)) return;
                 _fxSettled = false; _fxStableSince = DateTime.UtcNow;
@@ -1009,7 +1010,7 @@ namespace SimConnect3
             _fxLastKind.Keys.Where(h => !wins.Contains(h)).ToList().ForEach(h => { _fxLastKind.Remove(h); _fxMismatch.Remove(h); });
             bool pending = wins.Exists(h => !_fxSlots.ContainsKey(h) || _fxTentative.Contains(h));
             // un cop les 4 pantalles fan 1 minut seguit ben col·locades, ja no es revisen (es torna a fer amb un altre avió)
-            if (_fxSettledTitle != _currentAircraftTitle) { _fxSettled = false; _fxStableSince = now; _fxSettledTitle = _currentAircraftTitle; }
+            if (_fxSettledTitle != fxKey) { _fxSettled = false; _fxStableSince = now; _fxSettledTitle = fxKey; }
             bool stable = !pending && _fxSlots.Values.Count(s => s < 4) == 4 && _fxMismatch.Count == 0;
             if (!stable) _fxStableSince = now;
             else if ((now - _fxStableSince).TotalSeconds >= 60) _fxSettled = true;
@@ -1170,7 +1171,7 @@ namespace SimConnect3
                 else if ((now - since).TotalSeconds < (cur == 4 ? 120 : 45)) return false;
             }
             if (kind == FxMcduSlot && mcduSlot) return true;   // (el text ja dura més que la prova pròpia: és una MCDU)
-            if (cur >= 4 && FxTooSmall(h) && _fxRegrown.TryAdd(h, cur))
+            if (cur >= 4 && !IsDemoMode && FxTooSmall(h) && _fxRegrown.TryAdd(h, cur))
             {
                 _fxSlots.Remove(h); _fxTentative.Remove(h); _fxDark.Remove(h); _fxUnsure.Remove(h); _fxMismatch.Remove(h); _fxLastKind.Remove(h);
                 FxGrow(h);

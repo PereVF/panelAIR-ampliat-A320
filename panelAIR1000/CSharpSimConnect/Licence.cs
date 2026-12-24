@@ -1,11 +1,10 @@
-// Llicències de panelAIR (Pere, 2026-12-15): quatre, un sol punt de control.
-//   GA-1000: G1000 + TBM 930 (un pack). Sense ella els modes G1000 i TBM queden tapats amb l'avís de la llicència.
-//   MAIN-32: panell principal de l'A320. Sense ella el mode A320 queda tapat amb l'avís de la llicència.
-//   PED-32:  pedestal de l'A320 (botó PED) i el menú de mòduls del panell principal (TH, FLAP, SPD BRK, MCDU, ENG MSTR,
-//            ECAM CP, PARK BRK, COM1, COM2). Sense PED-32 el botó PED no fa res i el menú no surt.
-//   OVH-32:  overhead de l'A320 (botó OVHD). Sense OVH-32 el botó no fa res.
-// GA-1000 i MAIN-32 són independents entre elles; PED-32 i OVH-32 són ampliacions de MAIN-32: sense MAIN-32 no compten.
-// Sense GA-1000 ni MAIN-32 l'app no s'obre (fora del mode DEMO): surt la finestra d'activació (LicenceForm).
+// Llicències de panelAIR. (Pere 2026-12-24) Dues, independents entre elles:
+//   G1000: modes G1000 i TBM 930.
+//   A320:  l'A320 sencer (panell principal, overhead, pedestal i mòduls).
+// (Abans, del 2026-12-15 al 2026-12-24, n'eren quatre: GA-1000, MAIN-32, OVH-32 i PED-32. Una resposta de la web amb els
+//  noms vells encara es llegeix: GA-1000 = G1000; MAIN-32 = A320.)
+// Sense cap de les dues l'app entra en mode DEMO (finestra, 10 minuts). Amb només una, el mode de l'altra es pot provar
+// 10 minuts cada cop que s'obre l'app (Form1.Licence.cs) i després queda tapat amb l'avís de la llicència.
 //
 // Activació (Pere, 2026-12-17): la botiga (WordPress + WooCommerce) té el complement "panelAIR Licences"
 // (licencies/panelair-licences a l'arrel del repositori). En pagar, el client rep un codi per llicència al correu de la
@@ -44,7 +43,7 @@ internal static class Licence
 #endif
     /// <summary>Dies que l'app funciona sense poder parlar amb la web (amb l'última resposta bona).</summary>
     public const int OfflineDays = 14;
-    public static readonly string[] Names = { "GA-1000", "MAIN-32", "OVH-32", "PED-32" };
+    public static readonly string[] Names = { "G1000", "A320" };
 
     // clau pública de la web (la privada només és al complement de WordPress: licencies/panelair-licences/panelair-key.php)
     const string PublicKeyPem = @"-----BEGIN PUBLIC KEY-----
@@ -57,18 +56,21 @@ Xsj+lCpipGuBCjxVpntsM1BnaWDuK6r+cxcZwm+JVYoSv4SCbxb9kYDtEd7iOLx+
 BQIDAQAB
 -----END PUBLIC KEY-----";
 
-    static bool _ga, _main, _ovh, _ped;
-    /// <summary>GA-1000: G1000 + TBM 930.</summary>
+    static bool _ga, _a320;
+    /// <summary>Llicència G1000: modes G1000 i TBM 930.</summary>
     public static bool Ga => DevAllEnabled || _ga;
-    /// <summary>MAIN-32: panell principal de l'A320.</summary>
-    public static bool Main => DevAllEnabled || _main;
-    /// <summary>OVH-32: overhead de l'A320 (botó OVHD).</summary>
-    public static bool Ovh => Main && (DevAllEnabled || _ovh);
-    /// <summary>PED-32: pedestal de l'A320 (botó PED) i menú de mòduls del panell principal.</summary>
-    public static bool Ped => Main && (DevAllEnabled || _ped);
-    /// <summary>Alguna llicència que obre un mode (GA-1000 o MAIN-32): sense cap, l'app no s'obre.</summary>
-    public static bool Any => Ga || Main;
+    /// <summary>Llicència A320: l'A320 sencer (panell principal, overhead, pedestal i mòduls).</summary>
+    public static bool A320 => DevAllEnabled || _a320;
+    /// <summary>Alguna de les dues: sense cap, l'app entra en mode DEMO.</summary>
+    public static bool Any => Ga || A320;
     public static bool DevMode => DevAllEnabled;
+    /// <summary>(Pere 2026-12-24) L'app és en mode DEMO (la posa frmMain): s'hi pot provar tot l'A320.</summary>
+    public static bool Demo { get; set; }
+    /// <summary>(Pere 2026-12-24) Prova de 10 minuts de l'A320 sense la seva llicència (la posa frmMain).</summary>
+    public static bool A320Trial { get; set; }
+    /// <summary>L'A320 es pot fer servir sencer: amb la llicència, en DEMO o durant la prova (la finestra de llicències
+    /// continua mirant A320, la llicència activada de veritat).</summary>
+    public static bool UseA320 => Demo || A320Trial || A320;
 
     /// <summary>Han canviat les llicències (des d'un fil qualsevol: qui escolti ha de passar al fil de la interfície).</summary>
     public static event Action? Changed;
@@ -95,7 +97,7 @@ BQIDAQAB
     //    No es distribueix mai (compilació amb -p:DefineConstants=PANELAIR_LICTEST). Desa a licence-test.json.
     public const bool TestBuild = true;
     const string TestEmail = "pcasellasb@gmail.com";
-    static readonly Dictionary<string, string> TestCodes = new() { ["123"] = "GA-1000", ["124"] = "MAIN-32", ["125"] = "OVH-32", ["126"] = "PED-32" };
+    static readonly Dictionary<string, string> TestCodes = new() { ["123"] = "G1000", ["124"] = "A320" };
     static List<CodeState>? TestList() =>
         !string.Equals(_store.Email.Trim(), TestEmail, StringComparison.OrdinalIgnoreCase) ? null
         : _store.Codes.Where(TestCodes.ContainsKey).Select(c => new CodeState { Code = c, Licence = TestCodes[c], State = "ok" }).ToList();
@@ -104,8 +106,6 @@ BQIDAQAB
     public const bool TestBuild = false;
     static string StorePath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "panelAIR", "licence.json");
 #endif
-    /// <summary>OVH-32 i PED-32 són ampliacions de MAIN-32: sense MAIN-32 activa no s'accepten (Pere 2026-12-23).</summary>
-    public const string NeedsMainMsg = "Activate MAIN-32 first: OVH-32 and PED-32 only work together with MAIN-32.";
 
     /// <summary>Identificador d'aquest PC (no canvia en reinstal·lar l'app; sí en reinstal·lar Windows).</summary>
     public static string MachineId { get; } = BuildMachineId();
@@ -180,7 +180,7 @@ BQIDAQAB
 
     static void Apply(List<CodeState>? list, bool fromCache)
     {
-        bool ga = false, main = false, ovh = false, ped = false;
+        bool ga = false, a320 = false;
         DateTime? when = null;
         if (list != null)
         {
@@ -196,19 +196,14 @@ BQIDAQAB
             if (fresh)
                 foreach (var c in list.Where(c => c.State == "ok" && _store.Codes.Contains(c.Code)))
                 {
-                    if (c.Licence == "GA-1000") ga = true;
-                    else if (c.Licence == "MAIN-32") main = true;
-                    else if (c.Licence == "OVH-32") ovh = true;
-                    else if (c.Licence == "PED-32") ped = true;
+                    if (c.Licence is "G1000" or "GA-1000") ga = true;   // (GA-1000: nom d'abans del 2026-12-24)
+                    else if (c.Licence is "A320" or "MAIN-32") a320 = true;   // (MAIN-32: nom d'abans)
                 }
         }
-        bool changed = ga != _ga || main != _main || ovh != _ovh || ped != _ped;
-        lock (_lock) { _ga = ga; _main = main; _ovh = ovh; _ped = ped; Codes = list ?? new List<CodeState>(); LastCheck = when; }
+        bool changed = ga != _ga || a320 != _a320;
+        lock (_lock) { _ga = ga; _a320 = a320; Codes = list ?? new List<CodeState>(); LastCheck = when; }
         if (changed || !fromCache) Changed?.Invoke();
     }
-
-    /// <summary>Llicències llegides d'una altra manera (no es fa servir; queda per compatibilitat).</summary>
-    public static void Set(bool ga, bool main, bool ovh, bool ped) { _ga = ga; _main = main; _ovh = ovh; _ped = ped; Changed?.Invoke(); }
 
     // ── Consulta a la web ─────────────────────────────────────────────────────────────────────────────────────────
     static readonly HttpClient _http = BuildHttp();
@@ -239,9 +234,8 @@ BQIDAQAB
 #if PANELAIR_LICTEST
             if (activateCode != null)
             {
-                if (!string.Equals(mail, TestEmail, StringComparison.OrdinalIgnoreCase) || !TestCodes.TryGetValue(activateCode, out var lic))
+                if (!string.Equals(mail, TestEmail, StringComparison.OrdinalIgnoreCase) || !TestCodes.ContainsKey(activateCode))
                     return "This code does not exist for this e-mail address. Use the e-mail address of the order.";
-                if ((lic == "OVH-32" || lic == "PED-32") && !_main) return NeedsMainMsg;
             }
             _store.Email = mail;
             _store.Codes = codes.Where(TestCodes.ContainsKey).ToList();
@@ -288,14 +282,6 @@ BQIDAQAB
                 if (me == null || me.State == "unknown") return "This code does not exist for this e-mail address. Use the e-mail address of the order.";
                 if (me.State == "revoked") return "This code has been disabled (refunded or cancelled order).";
                 if (me.State != "ok") return "The code could not be activated on this PC.";
-                // (Pere 2026-12-23) OVH-32 / PED-32 sense MAIN-32: no es queda
-                if ((me.Licence == "OVH-32" || me.Licence == "PED-32") && !_main)
-                {
-                    _store.Codes.Remove(activateCode);
-                    Save();
-                    Apply(list, fromCache: false);
-                    return NeedsMainMsg;
-                }
             }
             return null;
 #endif

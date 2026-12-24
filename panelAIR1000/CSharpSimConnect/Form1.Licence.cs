@@ -7,7 +7,9 @@ using System.Windows.Forms;
 namespace SimConnect3
 {
     /// <summary>
-    /// (Pere 2026-12-15) Llicències per mode: G1000 i TBM 930 necessiten GA-1000; l'A320 necessita MAIN-32 (Licence.cs).
+    /// (Pere 2026-12-15) Llicències per mode: G1000 i TBM 930 necessiten la llicència G1000; l'A320, la llicència A320
+    /// (Licence.cs; fins al 2026-12-24 eren GA-1000 i MAIN-32). (Pere 2026-12-24) Abans de tapar-lo, el mode sense llicència
+    /// es pot provar 10 minuts (Form1.Trial.cs).
     /// Si el mode que toca (el de l'avió carregat o el triat a l'AUX) no té llicència, una capa fosca tapa tot el panell i
     /// diu quina llicència falta, amb l'enllaç a la botiga. Els forats de les pantalles es tanquen i no es col·loca cap
     /// pop-out. El ⚙ queda a sobre, per poder canviar de mode des de l'AUX. En DEMO no es bloqueja res.
@@ -103,7 +105,7 @@ namespace SimConnect3
             if (holes.Any(h => h.IntersectsWith(g))) g = new Rectangle(new Point(24, 24), g.Size);
             var gp = pbMain.PointToScreen(real(g.X, g.Y));
             _gearBtn.Bounds = new Rectangle(PointToClient(gp), new Size(Math.Max(20, (int)Math.Round(g.Width * k)), Math.Max(20, (int)Math.Round(g.Height * k))));
-            _gearBtn.Visible = true;
+            _gearBtn.Visible = !_a320Active;   // (mode A320: el ⚙ el dibuixa el panell, PlaceGearForA320)
             _gearBtn.BringToFront();
 
             // (2026-12-23) també quan la finestra canvia de pantalla (de DPI): Windows torna a escalar la pantalla AUX pel
@@ -138,14 +140,14 @@ namespace SimConnect3
         }
         private Font? _demoGearFont;
 
-        /// <summary>El mode actual no té llicència (fora del mode DEMO).</summary>
-        private bool LicLocked => !IsDemoMode && !calibrationMode
-                                  && (_a320Active ? !panelAIR1000.Licence.Main : !panelAIR1000.Licence.Ga);
+        /// <summary>El mode actual no té llicència (fora del mode DEMO) i ja s'ha acabat la seva prova de 10 minuts (Form1.Trial.cs).</summary>
+        private bool LicLocked => TrialApplies && !TrialRunning;
 
         /// <summary>Mostra o amaga la capa de llicència segons el mode actual (es crida a cada canvi de mode).</summary>
         private void UpdateLicenceLock()
         {
             if (_gearBtn == null || pbMain == null) return;   // (encara es construeix el Form)
+            UpdateTrial();
             bool locked = LicLocked;
             if (!locked)
             {
@@ -205,9 +207,10 @@ namespace SimConnect3
                 this.Controls.Add(_licLock);
             }
 
+            string ended = TrialEnded ? "The 10-minute trial has ended.\n" : "";
             _licLockText!.Text = _a320Active
-                ? "A320\n\nThis cockpit needs the MAIN-32 licence."
-                : (_g3000Active ? "TBM 930" : "G1000") + "\n\nThis cockpit needs the GA-1000 licence.";
+                ? "A320\n\n" + ended + "This cockpit needs the A320 licence."
+                : (_g3000Active ? "TBM 930" : "G1000") + "\n\n" + ended + "This cockpit needs the G1000 licence.";
             _licLock.Dock = pbMain.Dock;
             if (pbMain.Dock == DockStyle.None) _licLock.Bounds = pbMain.Bounds;
             _licLock.Visible = true;

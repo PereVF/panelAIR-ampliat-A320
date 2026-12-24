@@ -47,7 +47,7 @@
             }
             catch { }
 
-            // Llicències GA-1000 (G1000 + TBM 930) i MAIN-32 (A320). Primer l'última resposta guardada; si no n'obre cap, es
+            // Llicències G1000 (G1000 + TBM 930) i A320 (des del 2026-12-24; abans GA-1000 i MAIN-32). Primer l'última resposta guardada; si no n'obre cap, es
             // pregunta a la web (pot ser que la guardada sigui massa vella). (Pere 2026-12-23) Sense cap de les dues, encara
             // que hi hagi la pantalla 4K de SFS, l'app entra en mode DEMO (finestra, 10 minuts); la finestra de llicències
             // només s'obre amb ⚙ › LICENCE i, en activar-ne una, l'app es torna a obrir en mode complet.
@@ -64,6 +64,7 @@
                 }
             }
             panelAIR1000.Licence.StartBackgroundChecks();
+            panelAIR1000.Licence.Demo = frmMain.IsDemoMode;   // (Pere 2026-12-24: en DEMO s'hi pot provar tot l'A320)
 
             // En mode DEMO no hem detectat cap panell real: no té sentit donar la benvinguda com si
             // n'hi hagués un. No marquem WelcomeCompleted tampoc, perquè el dia que hi hagi panell

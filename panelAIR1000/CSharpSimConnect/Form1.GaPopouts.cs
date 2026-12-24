@@ -32,7 +32,7 @@ namespace SimConnect3
 
         /// <summary>G1000 / G3000 de l'MSFS (pantalla panelAIR o DEMO; no A320, no calibratge).</summary>
         private bool GaPopActive => !_a320Active && !calibrationMode && simconnect != null
-                                    && (_xp == null || !_xp.A320Loaded) && !LicLocked;   // (sense GA-1000 no es col·loca res)
+                                    && (_xp == null || !_xp.A320Loaded) && !LicLocked;   // (sense la llicència G1000 i acabada la prova, no es col·loca res)
 
         // títols de les finestres pop-out: AS1000_PFD / AS1000_MFD (C172 G1000, comprovat); variants amb _1 i prefixos d'altres avions
         private static readonly Regex s_gaPfd = new(@"(^|_)PFD(_1)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);

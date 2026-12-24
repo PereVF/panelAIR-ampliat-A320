@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
@@ -247,6 +248,75 @@ namespace SimConnect3
                 using var f = new Font(Font, s);
                 TextRenderer.DrawText(e.Graphics, w, f, new Point(x, y), ForeColor, F);
             });
+        }
+    }
+
+    /// <summary>
+    /// (Pere 2026-12-24) L'A320 dins la finestra DEMO: el panell al mateix rectangle 16:9 que el del G1000 (centrat, a
+    /// l'escala de la finestra) i les pantalles del simulador que segueixen la finestra (moure, canviar la mida, minimitzar).
+    /// </summary>
+    public partial class frmMain
+    {
+        /// <summary>DEMO minimitzada: les pantalles de l'A320 no es col·loquen (anirien a parar fora de la pantalla).</summary>
+        private bool A320DemoHidden => IsDemoMode && WindowState == FormWindowState.Minimized;
+
+        /// <summary>DEMO: lloc del panell a la pantalla, afegit a la clau de les pantalles assentades (si la finestra es
+        /// mou o canvia de mida, es tornen a col·locar). Fora del DEMO, buit (res no canvia).</summary>
+        private string A320DemoKey => IsDemoMode && _a320Overhead != null
+            ? "|" + _a320Overhead.RectangleToScreen(_a320Overhead.ClientRectangle) : "";
+
+        /// <summary>DEMO: el panell A320 al rectangle del panell dins la finestra (GetDemoTransform), com el fons del G1000.</summary>
+        private void DemoPlaceA320()
+        {
+            if (!IsDemoMode || _a320Overhead == null || A320DemoHidden || pbMain.Width <= 0 || pbMain.Height <= 0) return;
+            var (k, ox, oy) = GetDemoTransform();
+            var r = new Rectangle(pbMain.Left + (int)Math.Round(ox), pbMain.Top + (int)Math.Round(oy),
+                                  Math.Max(1, (int)Math.Round(3840 * k)), Math.Max(1, (int)Math.Round(2160 * k)));
+            if (_a320Overhead.Bounds != r) _a320Overhead.Bounds = r;
+        }
+
+        private System.Windows.Forms.Timer? _a320FollowTimer;
+
+        /// <summary>DEMO: la finestra s'ha mogut o ha canviat de mida; les pantalles de l'A320 la segueixen (com a molt 20
+        /// cops per segon). Minimitzada: es treuen de la vista fins que torni.</summary>
+        private void DemoFollowA320()
+        {
+            if (!IsDemoMode || !_a320Active || _a320Overhead == null) return;
+            if (A320DemoHidden) { ParkA320Screens(); UpdateTrialOverlays(); return; }
+            DemoPlaceA320();
+            UpdateTrialOverlays();   // (la marca d'aigua "DEMO" sobre el panell A320, Form1.Trial.cs)
+            if (_a320FollowTimer == null)
+            {
+                _a320FollowTimer = new System.Windows.Forms.Timer { Interval = 50 };
+                _a320FollowTimer.Tick += (s, e) =>
+                {
+                    _a320FollowTimer!.Stop();
+                    if (_a320Active && !A320DemoHidden) try { PlaceXPlanePfd(); } catch { }   // (també MSFS: FlyByWire, Fenix i v2)
+                };
+            }
+            if (!_a320FollowTimer.Enabled) _a320FollowTimer.Start();
+        }
+
+        /// <summary>DEMO minimitzada: les pantalles de l'A320 col·locades no es queden soles a l'escriptori (mai es tanquen:
+        /// a X-Plane, tancar-les el tancaria sencer); en restaurar es tornen a col·locar.</summary>
+        private void ParkA320Screens()
+        {
+            void park(IntPtr h) { if (h != IntPtr.Zero) try { XPlaneWindows.Park(h); } catch { } }
+            try
+            {
+                if (_xp != null && _xp.A320Loaded)
+                {
+                    foreach (var (_, t, _) in _xp.IsFf ? FfScreens : XpScreens) if (t != null) park(XPlaneWindows.Find(t));
+                    park(XPlaneWindows.Find(_xp.IsFf ? FfIsisTitle : XpIsisTitle));
+                }
+                else if (simconnect != null)
+                {
+                    if (IsA320Fenix() || IsA320Ini()) { foreach (var h in _fxSlots.Keys) park(h); foreach (var h in _iniMcduWin) park(h); }
+                    else foreach (var h in XPlaneWindows.FindEach(MsfsScreens.Select(s => s.title).Concat(FbwIsisTitles), MsfsProcesses).Values) park(h);
+                }
+            }
+            catch { }
+            _xpSettle.Title = null; _fbwSettle.Title = null; _fxSettled = false;
         }
     }
 

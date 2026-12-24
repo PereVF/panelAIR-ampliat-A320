@@ -2709,7 +2709,11 @@ namespace SimConnect3
             // (Pere 2026-12-23) ara sí que es veu en DEMO, a l'escala de la finestra: hi ha ⚙ › LICENCE per activar-ne
             if (IsDemoMode)
             {
-                _a320Btn.Visible = false;   // (l'A320 no funciona dins la finestra DEMO)
+                // (Pere 2026-12-24) l'A320 també funciona dins la finestra DEMO: el panell i les seves pantalles la segueixen
+                pbMain.SizeChanged += (s, e) => DemoFollowA320();
+                pbMain.LocationChanged += (s, e) => DemoFollowA320();
+                this.LocationChanged += (s, e) => DemoFollowA320();
+                this.Resize += (s, e) => DemoFollowA320();
                 this.Shown += (s, e) => DemoPlaceAux();
                 pbMain.SizeChanged += (s, e) => DemoPlaceAux();
                 this.LocationChanged += (s, e) => DemoPlaceAux();
@@ -6128,7 +6132,7 @@ namespace SimConnect3
             // (FF) forats de les pantalles amb la proporció de les seves finestres; amb els altres avions, el vidre sencer
             if (_a320Overhead != null) _a320Overhead.GlassAspect = _xp != null && _xp.A320Loaded && _xp.IsFf ? FfScreenAspect : 0;
             UpdateDdrmiVisible();
-            if (_xp == null || !_xp.A320Loaded || !_a320Active || _a320Overhead == null || !_a320Overhead.Visible) { _xpSettle.Title = null; return; }
+            if (_xp == null || !_xp.A320Loaded || !_a320Active || _a320Overhead == null || !_a320Overhead.Visible || A320DemoHidden) { _xpSettle.Title = null; return; }
             if (DateTime.UtcNow < _fxPauseUntil) return;   // s'està prement / animant la palanca del tren
             bool ff = _xp.IsFf;   // FlightFactor: altres títols, l'ISIS amb el marc i cap ordre per obrir les pantalles
             var screens = ff ? FfScreens : XpScreens;
@@ -6138,7 +6142,7 @@ namespace SimConnect3
             xpWins[isisTitle] = XPlaneWindows.Find(isisTitle);
             foreach (var (glass, title, _) in screens) _popHas[glass] = title == null || xpWins[title] != IntPtr.Zero;
             _popHas[4] = xpWins[isisTitle] != IntPtr.Zero;
-            if (SettleSkip(_xpSettle, xpWins.Values, ff ? "FF" : "ToLiss")) return;
+            if (SettleSkip(_xpSettle, xpWins.Values, (ff ? "FF" : "ToLiss") + A320DemoKey)) return;
             // ISIS: al forat 4, una mica més gran que el forat perquè el marc gris de la
             // finestra quedi amagat darrere del bisell de l'app
             try
@@ -6236,6 +6240,7 @@ namespace SimConnect3
         private Rectangle? SimWindowRect(int glass, int extraHeight = 0)
         {
             if (_a320Overhead?.GlassScreenRect(glass) is not Rectangle rc) return null;
+            if (IsDemoMode && extraHeight != 0) extraHeight = (int)Math.Round(extraHeight * _a320Overhead.Width / 3840f);   // (DEMO: a l'escala del panell)
             return PopoutRect(rc, extraHeight);
         }
 
@@ -6269,7 +6274,7 @@ namespace SimConnect3
             // (la imatge de les MCDU del v2 no s'ha de quedar a les d'un altre avió: sense finestra, StartIniMcduCapture la treu)
             if (!IsA320Ini() || (_xp != null && _xp.A320Loaded)) _iniMcduWin[0] = _iniMcduWin[1] = IntPtr.Zero;
             bool active = simconnect != null && IsA320Msfs() && _a320Active && (_xp == null || !_xp.A320Loaded)
-                          && _a320Overhead != null && _a320Overhead.Visible;
+                          && _a320Overhead != null && _a320Overhead.Visible && !A320DemoHidden;
             if (!active) { _msfsSince = DateTime.MinValue; _fbwSettle.Title = null; return; }
             // les instruccions de pop-out (forats buits) només surten amb el vol carregat i l'usuari dins de l'avió: amb el
             // MSFS als menús o carregant (CAMERA STATE 11 o més: espera, mapa, hangar, menú…) no; el compte de 3 s comença
@@ -6283,7 +6288,7 @@ namespace SimConnect3
             var found = XPlaneWindows.FindEach(MsfsScreens.Select(s => s.title).Concat(FbwIsisTitles), MsfsProcesses);   // una sola passada
             foreach (var (glass, title) in MsfsScreens) _popHas[glass] = found[title] != IntPtr.Zero;
             _popHas[4] = FbwIsisTitles.Any(t => found[t] != IntPtr.Zero);
-            if (SettleSkip(_fbwSettle, found.Values, _currentAircraftTitle)) return;
+            if (SettleSkip(_fbwSettle, found.Values, _currentAircraftTitle + A320DemoKey)) return;
             foreach (var (glass, title) in MsfsScreens)
             {
                 try
@@ -6536,23 +6541,23 @@ namespace SimConnect3
                         PlusLocation = _a320ZoomPlusPos,
                         MinusLocation = _a320ZoomMinusPos,
                         PageLocation = _a320PageBtnPos,
-                        AreasLocation = _a320AreasBtnPos,
+                        AreasLocation = IsDemoMode ? null : _a320AreasBtnPos,   // (DEMO: el calibrat és en píxels de la 4K)
                         ThLocation = _a320ThBtnPos,
                         PedLocation = _a320PedBtnPos,
-                        ThrottleVisible = panelAIR1000.Licence.Ped && AppSettings.Instance.A320ThrottleVisible,   // opció de l'usuari (per defecte no)
-                        FlapsVisible = panelAIR1000.Licence.Ped && AppSettings.Instance.A320FlapsVisible,
+                        ThrottleVisible = panelAIR1000.Licence.UseA320 && AppSettings.Instance.A320ThrottleVisible,   // opció de l'usuari (per defecte no)
+                        FlapsVisible = panelAIR1000.Licence.UseA320 && AppSettings.Instance.A320FlapsVisible,
                         FlapModuleBox = AppSettings.Instance.A320FlapsBox is { Length: 4 } fb ? new RectangleF(fb[0], fb[1], fb[2], fb[3]) : null,
-                        SpeedBrakeVisible = panelAIR1000.Licence.Ped && AppSettings.Instance.A320SpeedBrakeVisible,
+                        SpeedBrakeVisible = panelAIR1000.Licence.UseA320 && AppSettings.Instance.A320SpeedBrakeVisible,
                         SpeedBrakeModuleBox = AppSettings.Instance.A320SpeedBrakeBox is { Length: 4 } sbb ? new RectangleF(sbb[0], sbb[1], sbb[2], sbb[3]) : null,
-                        EngVisible = panelAIR1000.Licence.Ped && AppSettings.Instance.A320EngVisible,
+                        EngVisible = panelAIR1000.Licence.UseA320 && AppSettings.Instance.A320EngVisible,
                         EngModuleBox = AppSettings.Instance.A320EngBox is { Length: 4 } enb ? new RectangleF(enb[0], enb[1], enb[2], enb[3]) : null,
-                        EcpVisible = panelAIR1000.Licence.Ped && AppSettings.Instance.A320EcpVisible,
+                        EcpVisible = panelAIR1000.Licence.UseA320 && AppSettings.Instance.A320EcpVisible,
                         EcpModuleBox = AppSettings.Instance.A320EcpBox is { Length: 4 } ecb ? new RectangleF(ecb[0], ecb[1], ecb[2], ecb[3]) : null,
-                        ParkBrakeVisible = panelAIR1000.Licence.Ped && AppSettings.Instance.A320ParkBrakeVisible,
+                        ParkBrakeVisible = panelAIR1000.Licence.UseA320 && AppSettings.Instance.A320ParkBrakeVisible,
                         ParkBrakeModuleBox = AppSettings.Instance.A320ParkBrakeBox is { Length: 4 } pbb ? new RectangleF(pbb[0], pbb[1], pbb[2], pbb[3]) : null,
-                        Rmp1Visible = panelAIR1000.Licence.Ped && AppSettings.Instance.A320Rmp1Visible,
+                        Rmp1Visible = panelAIR1000.Licence.UseA320 && AppSettings.Instance.A320Rmp1Visible,
                         Rmp1ModuleBox = AppSettings.Instance.A320Rmp1Box is { Length: 4 } r1b ? new RectangleF(r1b[0], r1b[1], r1b[2], r1b[3]) : null,
-                        Rmp2Visible = panelAIR1000.Licence.Ped && AppSettings.Instance.A320Rmp2Visible,
+                        Rmp2Visible = panelAIR1000.Licence.UseA320 && AppSettings.Instance.A320Rmp2Visible,
                         Rmp2ModuleBox = AppSettings.Instance.A320Rmp2Box is { Length: 4 } r2b ? new RectangleF(r2b[0], r2b[1], r2b[2], r2b[3]) : null,
                         ThModuleBox = AppSettings.Instance.A320ThBox is { Length: 4 } thb ? new RectangleF(thb[0], thb[1], thb[2], thb[3]) : null
                     };
@@ -6631,11 +6636,21 @@ namespace SimConnect3
                 }
                 _a320Overhead.CalibrationMode = calibrationMode;
                 _a320Overhead.OpenAtBottom(); // la vora de baix de l'overhead coincideix amb la de la pantalla
-                _a320Overhead.Dock = pbMain.Dock;
-                if (pbMain.Dock == DockStyle.None) _a320Overhead.Bounds = pbMain.Bounds;
+                if (IsDemoMode)
+                {
+                    // (Pere 2026-12-24) DEMO: el panell A320 al mateix lloc i escala que el del G1000 dins la finestra (16:9,
+                    // centrat); pbMain es queda a sota, visible, per les franges negres i perquè continuï seguint la finestra
+                    _a320Overhead.Dock = DockStyle.None;
+                    DemoPlaceA320();
+                }
+                else
+                {
+                    _a320Overhead.Dock = pbMain.Dock;
+                    if (pbMain.Dock == DockStyle.None) _a320Overhead.Bounds = pbMain.Bounds;
+                }
                 this.Controls.SetChildIndex(_a320Overhead, this.Controls.GetChildIndex(pbMain));
                 _a320Overhead.Visible = true;
-                pbMain.Visible = false;
+                if (!IsDemoMode) pbMain.Visible = false;
                 PlaceGearForA320();
                 // els forats depenen de la mida i posició finals del panell: es tornen a calcular quan ja s'ha col·locat
                 BeginInvoke(new Action(() => { if (_a320Active) ApplyA320Region(); }));

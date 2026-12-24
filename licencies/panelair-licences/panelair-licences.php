@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name: panelAIR Licences
- * Description: Llicències de l'app panelAIR (GA-1000, MAIN-32, OVH-32, PED-32). En pagar una comanda genera un codi per llicència, l'envia al correu de la comanda i el mostra al compte del client. L'app l'activa amb el correu i el codi; cada codi val per a un sol PC (activar-lo en un PC nou bloqueja l'anterior).
+ * Description: Llicències de l'app panelAIR (G1000 i A320; abans eren 4: GA-1000, MAIN-32, OVH-32 i PED-32). En pagar una comanda genera un codi per llicència, l'envia al correu de la comanda i el mostra al compte del client. L'app l'activa amb el correu i el codi; cada codi val per a un sol PC (activar-lo en un PC nou bloqueja l'anterior).
  * Version: 1.0.0
  * Requires PHP: 7.4
  * Requires Plugins: woocommerce
@@ -13,9 +13,9 @@ if (!defined('ABSPATH')) exit;
 final class PanelAirLicences
 {
     const VERSION   = '1.0.0';
-    const LICENCES  = ['GA-1000', 'MAIN-32', 'OVH-32', 'PED-32'];
+    const LICENCES  = ['G1000', 'A320'];   // (Pere 2026-12-24: només 2 llicències)
     // prefix de cada codi (així el client i tu veieu de quina llicència és)
-    const PREFIX    = ['GA-1000' => 'GA10', 'MAIN-32' => 'MN32', 'OVH-32' => 'OV32', 'PED-32' => 'PD32'];
+    const PREFIX    = ['G1000' => 'G100', 'A320' => 'A320'];
     const ALPHABET  = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // sense 0/O, 1/I
     const OPT_MAP   = 'panelair_products';                    // [llicència => [id de producte, ...]]
     const RATE_MAX  = 30;                                     // consultes de l'app per IP cada 10 minuts

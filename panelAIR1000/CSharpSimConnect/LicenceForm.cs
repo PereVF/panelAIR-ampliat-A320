@@ -9,11 +9,10 @@ using panelAIR1000;
 namespace SimConnect3
 {
     /// <summary>
-    /// (Pere 2026-12-17) Finestra de llicències: les quatre llicències amb el seu estat en aquest PC. S'obre amb ⚙ › LICENCE
+    /// (Pere 2026-12-17) Finestra de llicències: les llicències (des del 2026-12-24 només dues, G1000 i A320) amb el seu estat en aquest PC. S'obre amb ⚙ › LICENCE
     /// i amb el botó ACTIVATE de la capa de llicència que falta. Mateix estil que la benvinguda (WelcomeForm).
     /// (Pere 2026-12-23) Cada llicència té el seu botó "Enter code", que obre a sota els seus camps (correu de la comanda +
-    /// codi). El correu que s'ha escrit en una surt ja posat a les altres (es pot canviar). Sense MAIN-32, OVH-32 i PED-32
-    /// surten apagats amb "Needs MAIN-32 first" i el botó no es pot prémer.
+    /// codi). El correu que s'ha escrit en una surt ja posat a l'altra (es pot canviar).
     /// Tots els controls es fan una sola vegada (al principi): després només se'ls canvia el text, el color i si es veuen,
     /// perquè Windows els escali bé a qualsevol DPI (els afegits després no s'escalaven).
     /// </summary>
@@ -59,7 +58,7 @@ namespace SimConnect3
             flow.Controls.Add(new Label { Text = "panelAIR licences", Font = new Font("Segoe UI", 22f, FontStyle.Bold), ForeColor = Ink, AutoSize = true, Margin = new Padding(0, 0, 0, 8) });
             flow.Controls.Add(Body("Each licence has its own code, sent to the e-mail address of your order. Press Enter code next to the licence."));
             if (Licence.TestBuild)
-                flow.Controls.Add(new Label { Text = "TEST BUILD (only for Pere): codes 123 GA-1000 · 124 MAIN-32 · 125 OVH-32 · 126 PED-32", Font = new Font("Segoe UI", 10f, FontStyle.Bold), ForeColor = Red, AutoSize = true, MaximumSize = new Size(640, 0), Margin = new Padding(0, 0, 0, 10) });
+                flow.Controls.Add(new Label { Text = "TEST BUILD (only for Pere): codes 123 G1000 · 124 A320", Font = new Font("Segoe UI", 10f, FontStyle.Bold), ForeColor = Red, AutoSize = true, MaximumSize = new Size(640, 0), Margin = new Padding(0, 0, 0, 10) });
             if (Licence.DevMode)
                 flow.Controls.Add(new Label { Text = "(development build: all enabled)", Font = new Font("Segoe UI", 9f, FontStyle.Italic), ForeColor = Grey, AutoSize = true, Margin = new Padding(0, 0, 0, 8) });
 
@@ -89,10 +88,8 @@ namespace SimConnect3
 
         static string What(string n) => n switch
         {
-            "GA-1000" => "G1000 + TBM 930",
-            "MAIN-32" => "A320 main panel",
-            "OVH-32" => "A320 overhead",
-            _ => "A320 pedestal",
+            "G1000" => "G1000 + TBM 930",
+            _ => "Main panel, overhead and pedestal",
         };
 
         /// <summary>Una llicència: nom, què és, estat, botó "Enter code" (i, a la versió de proves, "Remove"); a sota, els seus camps.</summary>
@@ -103,7 +100,7 @@ namespace SimConnect3
             var line = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = Padding.Empty };
             // (columnes alineades: amplada mínima a cada text)
             r.Title = new Label { Text = n, Font = new Font("Segoe UI", 12f, FontStyle.Bold), AutoSize = true, MinimumSize = new Size(112, 0), Margin = new Padding(0, 9, 8, 0) };
-            r.What = new Label { Text = What(n), Font = new Font("Segoe UI", 11f), AutoSize = true, MinimumSize = new Size(170, 0), Margin = new Padding(0, 10, 8, 0) };
+            r.What = new Label { Text = What(n), Font = new Font("Segoe UI", 11f), AutoSize = true, MinimumSize = new Size(330, 0), Margin = new Padding(0, 10, 8, 0) };
             r.State = new Label { Font = new Font("Segoe UI", 11f), AutoSize = true, MinimumSize = new Size(190, 0), MaximumSize = new Size(190, 0), Margin = new Padding(0, 10, 8, 0) };
             r.Enter = new Button { Text = "Enter code", Size = new Size(124, 36), FlatStyle = FlatStyle.Flat, BackColor = Orange, ForeColor = Color.White, Font = new Font("Segoe UI", 10f, FontStyle.Bold), Margin = new Padding(0, 4, 0, 4) };
             r.Enter.FlatAppearance.BorderSize = 0;
@@ -111,7 +108,7 @@ namespace SimConnect3
             line.Controls.AddRange(new Control[] { r.Title, r.What, r.State, r.Enter });
             if (Licence.TestBuild)
             {
-                // (versió de proves) treure la llicència d'aquest PC, per provar amb 0, 1, 2 o 3
+                // (versió de proves) treure la llicència d'aquest PC, per provar amb 0, 1 o 2
                 r.Remove = new Button { Text = "Remove", Size = new Size(90, 36), FlatStyle = FlatStyle.Flat, ForeColor = Ink, Font = new Font("Segoe UI", 9f), Margin = new Padding(8, 4, 0, 4) };
                 r.Remove.Click += (s, e) =>
                 {
@@ -246,24 +243,17 @@ namespace SimConnect3
                 string n = r.Name;
                 var c = Licence.Codes.FirstOrDefault(x => x.Licence == n && x.State == "ok")
                      ?? Licence.Codes.FirstOrDefault(x => x.Licence == n);
-                bool on = n switch { "GA-1000" => Licence.Ga, "MAIN-32" => Licence.Main, "OVH-32" => Licence.Ovh, _ => Licence.Ped };
-                // (Pere 2026-12-23) sense MAIN-32, OVH-32 i PED-32 surten apagats i ho diuen abans de posar cap codi
-                bool needsMain = (n == "OVH-32" || n == "PED-32") && !Licence.Main;
+                bool on = n == "G1000" ? Licence.Ga : Licence.A320;
                 r.State.Text = on ? "✔ Active" + (c != null ? "  ·  " + c.Code : "")
-                             : needsMain ? "Needs MAIN-32 first"
                              : c?.State == "other_pc" ? "Active on another PC"
                              : c?.State == "revoked" ? "Disabled"
                              : c?.State == "ok" ? $"Not confirmed for {Licence.OfflineDays} days: connect to the internet"
                              : "Not activated";
-                r.Title.ForeColor = needsMain ? Faded : on ? Ink : Grey;
-                r.What.ForeColor = needsMain ? Faded : Grey;
-                r.State.ForeColor = on ? Green : needsMain ? Faded : Grey;
+                r.Title.ForeColor = on ? Ink : Grey;
+                r.What.ForeColor = Grey;
+                r.State.ForeColor = on ? Green : Grey;
                 // botó: si ja és activa no cal (en un altre PC sí: tornar-la a activar aquí la mou)
                 r.Enter.Visible = !on && !Licence.DevMode;
-                r.Enter.Enabled = !needsMain;
-                r.Enter.BackColor = needsMain ? Color.FromArgb(226, 230, 234) : Orange;
-                r.Enter.ForeColor = needsMain ? Color.FromArgb(160, 167, 175) : Color.White;
-                if (needsMain) r.Editor.Visible = false;
                 if (r.Remove != null) r.Remove.Visible = Licence.Codes.Any(x => x.Licence == n);
             }
             ResumeLayout(true);

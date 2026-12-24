@@ -6123,7 +6123,7 @@ namespace panelAIR1000
             if (!overlay)
             {
                 _page = 1; _pages[1].Visited = true;
-                // (Pere 2026-12-23) en canviar les llicències, el menú de mòduls canvia (només MCDU sense PED-32)
+                // (Pere 2026-12-23) en canviar les llicències, el menú de mòduls canvia (sense la llicència A320 no hi és)
                 Action onLic = () => { if (IsHandleCreated && !IsDisposed) try { BeginInvoke(new Action(() => { _modulesWereHidden = ModulesHidden; Invalidate(Rectangle.Inflate(Rectangle.Union(PbRect, EcpRect), 30, 30)); HolesChanged?.Invoke(); })); } catch { } };
                 Licence.Changed += onLic;
                 Disposed += (s, e) => Licence.Changed -= onLic;
@@ -6167,7 +6167,7 @@ namespace panelAIR1000
 
         void ToggleOverlay()
         {
-            if (!Licence.Ovh) return;   // (llicència OVH: Licence.cs)
+            if (!Licence.UseA320) return;   // (llicència A320, DEMO o prova: Licence.cs)
             CreateOverlay();
             if (_ov == null) return;
             if (OverlayOpen) _ov.BeginClose();
@@ -6234,7 +6234,7 @@ namespace panelAIR1000
 
         void ToggleMcduMod()
         {
-            if (!Licence.Main && !McduModOpen) return;   // (Pere 2026-12-23: el mòdul MCDU va amb MAIN-32: Licence.cs)
+            if (!Licence.UseA320 && !McduModOpen) return;   // (llicència A320, DEMO o prova: Licence.cs)
             CreateMcduMod();
             if (_mcduMod == null) return;
             if (McduModOpen) _mcduMod.Visible = false;
@@ -6298,7 +6298,7 @@ namespace panelAIR1000
 
         void TogglePed()
         {
-            if (!Licence.Ped) return;   // (llicència PED: Licence.cs)
+            if (!Licence.UseA320) return;   // (llicència A320, DEMO o prova: Licence.cs)
             CreatePed();
             if (_ped == null) return;
             if (PedOpen) _ped.BeginClose();
@@ -6494,7 +6494,7 @@ namespace panelAIR1000
         /// (Pere 2026-12-07) botons de mòduls (PARK BRK, COM1 … ECAM CP) amagats: l'overhead és obert i desplegat més enllà del
         /// primer tram (la línia de tall, on només es veuen EXT LT, APU, INT LT, WIPER…)
         /// </summary>
-        bool ModulesHidden => !Licence.Main   // (sense MAIN-32 el menú no surt; sense PED-32 només hi ha la MCDU: Licence.cs)
+        bool ModulesHidden => !Licence.UseA320   // (sense la llicència A320 el menú no surt: Licence.cs)
             || _ov != null && _ov.Visible && !_ov._closing && _ov._scrollY < _ov.MaxScroll - 2;
         bool _modulesWereHidden;
         void OnOverlayMoved()
@@ -7107,6 +7107,22 @@ namespace panelAIR1000
         /// Amb stopAt, s'atura abans d'aquest element; lighting = false no hi posa la llum global.</summary>
         void DrawContent(Bitmap target, float s, Rectangle px, CancellationToken ct, OhElement? stopAt = null, bool lighting = true, bool staticLayer = true)
         {
+            // (2026-12-24) dibuix a la superfície viva: mentre dura, un canvi de mida no la pot alliberar (OnResize espera)
+            bool live = ReferenceEquals(target, _bmp);
+            if (live) _liveDraw++;
+            try { DrawContentCore(target, s, px, ct, stopAt, lighting, staticLayer); }
+            finally { if (live) _liveDraw--; }
+        }
+        /// <summary>
+        /// Dibuix a la superfície viva en curs. Els poms es calculen en paral·lel (Parallel.For) i, mentre el fil de la
+        /// interfície els espera, Windows hi pot fer arribar missatges enviats d'un altre fil o procés (p.ex. el canvi de
+        /// mida en passar la finestra DEMO a una pantalla d'un altre DPI): si aquell canvi alliberava la superfície, el dibuix
+        /// continuava sobre memòria alliberada i l'app petava (GDI+, GdipDrawImageRect).
+        /// </summary>
+        int _liveDraw;
+        bool _resizeLater;
+        void DrawContentCore(Bitmap target, float s, Rectangle px, CancellationToken ct, OhElement? stopAt, bool lighting, bool staticLayer)
+        {
             float sh = CurShift;
             // (també el desplaçament X de la pàgina: al pedestal, sense això, els elements de la dreta d'una zona repintada
             //  quedaven fora i el fons els esborrava — ratlletes i rètols de la dreta del SPEED BRAKE)
@@ -7486,8 +7502,8 @@ namespace panelAIR1000
         // botó ECAM CP (mòdul de les tecles de l'ECAM), a la dreta de l'ENG MASTER
         Point DefaultEcpPos => BtnPos(740, 2060);
         Rectangle EcpRect => new(DefaultEcpPos, new Size(ZoomBtnSize, ZoomBtnSize));
-        Rectangle ModulesGroupRect => Licence.Ped ? Rectangle.Inflate(Rectangle.Union(PbRect, EcpRect), 9, 9)   // (tots en una fila: del primer a l'últim)
-                                                  : Rectangle.Inflate(McduRect, 9, 9);   // (Pere 2026-12-23: sense PED-32, només la MCDU)
+        Rectangle ModulesGroupRect => Licence.UseA320 ? Rectangle.Inflate(Rectangle.Union(PbRect, EcpRect), 9, 9)   // (tots en una fila: del primer a l'últim)
+                                                  : Rectangle.Inflate(McduRect, 9, 9);   // (sense la llicència A320: només la MCDU)
         Rectangle LayersGroupRect => Rectangle.Inflate(Rectangle.Union(Rectangle.Union(PageRect, PedRect), Rectangle.Union(MinusRect, PlusRect)), 9, 9);
         /// <summary>Posició del botó TH (null = sota d'OVHD).</summary>
         public Point? ThLocation { get; set; }
@@ -8062,7 +8078,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                 g.DrawString(text, f, tb, r.X + r.Width / 2f, r.Y + r.Height / 2f, Oh.Center);
             }
             Module(McduRect, "MCDU", McduModOpen, _btnPressed == 7, 0.22f);
-            if (Licence.Ped)   // (Pere 2026-12-23: la resta de mòduls van amb PED-32)
+            if (Licence.UseA320)   // (llicència A320: Licence.cs)
             {
             Module(ThRect, "TH", _throttleShown, _btnPressed == 5, 0.30f);
             Module(FlapRect, "FLAP", _flapShown, _btnPressed == 9, 0.24f);
@@ -8116,7 +8132,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
         Rectangle AreasHit => Rectangle.FromLTRB(0, 0, AreasRect.Right + 8, AreasRect.Bottom + 4);
         int ZoomButtonAt(Point p) => _isOverlay ? 0 : AreasHit.Contains(p) ? 4 : AuxRect.Contains(p) ? 8 : PageRect.Contains(p) ? 3
             : ModulesHidden && ModulesGroupRect.Contains(p) ? 0   // (Pere 2026-12-07: amb l'overhead més enllà del primer tram, els botons de mòduls no hi són)
-            : !Licence.Ped && !McduRect.Contains(p) && Rectangle.Union(PbRect, EcpRect).Contains(p) ? 0   // (sense PED-32 només hi ha la MCDU)
+            : !Licence.UseA320 && !McduRect.Contains(p) && Rectangle.Union(PbRect, EcpRect).Contains(p) ? 0   // (sense la llicència A320 no hi ha mòduls)
             : ThRect.Contains(p) ? 5 : FlapRect.Contains(p) ? 9 : SbRect.Contains(p) ? 10 : EngRect.Contains(p) ? 11 : EcpRect.Contains(p) ? 12 : PbRect.Contains(p) ? 13 : Com1Rect.Contains(p) ? 14 : Com2Rect.Contains(p) ? 15 : PedHit.Contains(p) ? 6 : McduRect.Contains(p) ? 7 : !AnyOverlayOpen ? 0 : PlusRect.Contains(p) ? 1 : MinusRect.Contains(p) ? 2 : 0;
 
         void ToggleShowAreas()
@@ -8640,6 +8656,16 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
         protected override void OnResize(EventArgs e)
         {
             base.OnResize(e);
+            // (2026-12-24) arribat enmig d'un dibuix (vegeu _liveDraw): es fa quan s'acaba
+            if (_liveDraw > 0)
+            {
+                if (!_resizeLater && IsHandleCreated)
+                {
+                    _resizeLater = true;
+                    BeginInvoke(new Action(() => { _resizeLater = false; if (!IsDisposed) OnResize(EventArgs.Empty); }));
+                }
+                return;
+            }
             if (_ov != null) _ov.Bounds = ClientRectangle;
             if (_ped != null) _ped.Bounds = ClientRectangle;
             if (_bmp != null && _bmp.Width != ContentWidth) ReleaseCache();
