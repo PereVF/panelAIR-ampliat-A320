@@ -63,7 +63,7 @@ namespace SimConnect3
             closeButton.Name = "closeButton";
             closeButton.Size = new Size(363, 63);
             closeButton.TabIndex = 0;
-            closeButton.Text = "✕  EXIT pnanelAIR";
+            closeButton.Text = "✕  EXIT panelAIR";
             closeButton.UseVisualStyleBackColor = false;
             closeButton.Click += closeButton_Click;
             //

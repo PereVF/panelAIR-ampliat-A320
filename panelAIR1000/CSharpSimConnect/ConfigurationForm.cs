@@ -85,6 +85,7 @@ namespace SimConnect3
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom
             };
             Controls.Add(cardsRow);
+            _cardsRow = cardsRow;
 
             cardsRow.Controls.Add(BuildScreenPositionCard());
             cardsRow.Controls.Add(BuildTouchCard());
@@ -144,7 +145,7 @@ namespace SimConnect3
             {
                 _resetOverlayCard.Location = new Point(
                     (_resetOverlayBackdrop.Width - _resetOverlayCard.Width) / 2,
-                    80);
+                    S(80));
             }
             CenterResetCard();
             _resetOverlayBackdrop.Resize += (s, e) => CenterResetCard();
@@ -195,12 +196,12 @@ namespace SimConnect3
                     _resetOverlayMsgLbl.Text = "Setup reset. Restart panelAIR to see the first-run experience again.";
                     _resetOverlaySecondaryBtn.Visible = false;
                     _resetOverlayPrimaryBtn.Text = "OK";
-                    _resetOverlayPrimaryBtn.Location = new Point((_resetOverlayCard.Width - _resetOverlayPrimaryBtn.Width) / 2, 220);
+                    _resetOverlayPrimaryBtn.Location = new Point((_resetOverlayCard.Width - _resetOverlayPrimaryBtn.Width) / 2, S(220));
                 }
                 else
                 {
                     _resetOverlayBackdrop.Visible = false;
-                    _resetOverlayPrimaryBtn.Location = new Point(440, 220);
+                    _resetOverlayPrimaryBtn.Location = new Point(S(440), S(220));
                 }
             };
             _resetOverlayCard.Controls.Add(_resetOverlayPrimaryBtn);
@@ -229,7 +230,7 @@ namespace SimConnect3
             {
                 _dialogOverlayCard.Location = new Point(
                     (_dialogOverlayBackdrop.Width - _dialogOverlayCard.Width) / 2,
-                    80);
+                    S(80));
             }
             CenterDialogCard();
             _dialogOverlayBackdrop.Resize += (s, e) => CenterDialogCard();
@@ -286,6 +287,75 @@ namespace SimConnect3
             // configuració de pantalla de Windows)
             RefreshDone();
             Activated += (s, e) => RefreshDone();
+        }
+
+        // (Pere 2026-12-24) la finestra es fa a la mida de la pantalla 4K (3840 d'ample, píxels fixos). En una pantalla més
+        // petita (p. ex. Full HD al 150 %) se'n veia la meitat i els avisos sortien tallats: ara tot s'encongeix en la
+        // mateixa proporció fins que hi cap (a la 4K, k = 1 i no canvia res). Les posicions que es calculen més tard
+        // (avisos, botons de les confirmacions) passen per S().
+        private float _k = 1f;
+        private int S(int v) => (int)Math.Round(v * _k);
+        private FlowLayoutPanel _cardsRow = null!;
+
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+            var scr = Owner != null ? Screen.FromControl(Owner) : Screen.FromPoint(Cursor.Position);
+            var wa = scr.WorkingArea;
+            // (Pere 2026-12-24) ample just de les 6 targetes en fila i els marges: les 3840 de la 4K deixaven buit a la dreta
+            // el lloc de la targeta 7, que ja no hi és
+            int cards = 0;
+            foreach (Control c in _cardsRow.Controls) cards += c.Width + c.Margin.Horizontal;
+            int frame = Width - ClientSize.Width;
+            int needW = frame + 32 + cards + 32;
+            float k = Math.Min(1f, Math.Min(wa.Width / (float)needW, wa.Height / (float)Height));
+            if (k < 1f) k *= 0.99f;   // (marge per als arrodoniments de cada targeta)
+            if (k < 0.999f) FitScale(k);
+            // (amb les mides ja escalades: els arrodoniments de cada targeta feien sortir una barra de desplaçament)
+            cards = 0;
+            foreach (Control c in _cardsRow.Controls) cards += c.Width + c.Margin.Horizontal;
+            Width = Math.Min(wa.Width, frame + _cardsRow.Left + cards + _cardsRow.Left);
+            // al mig de la pantalla on és l'app (com feia CenterScreen a la 4K)
+            Location = new Point(wa.X + (wa.Width - Width) / 2, wa.Y + Math.Max(0, (wa.Height - Height) / 2));
+        }
+
+        /// <summary>Encongeix tota la finestra (mides, posicions, marges i lletres) en la proporció k.</summary>
+        private void FitScale(float k)
+        {
+            _k = k;
+            int Sc(int v) => v == 0 ? 0 : Math.Max(1, (int)Math.Round(v * k));
+            Size Sz(Size s) => new(Sc(s.Width), Sc(s.Height));
+            Padding Pd(Padding p) => new(Sc(p.Left), Sc(p.Top), Sc(p.Right), Sc(p.Bottom));
+            Font Fn(Font f) => new(f.FontFamily, Math.Max(8f, f.Size * k), f.Style, f.Unit);
+
+            // primer s'apunta tot tal com és (de pare a fill), després es canvia la finestra i s'hi torna a posar tot a escala:
+            // així els controls ancorats no es mouen pel seu compte
+            var orig = new List<(Control c, Rectangle b, Font f, Size max, Size min, Padding m, Padding p)>();
+            void rec(Control parent) { foreach (Control c in parent.Controls) { orig.Add((c, c.Bounds, c.Font, c.MaximumSize, c.MinimumSize, c.Margin, c.Padding)); rec(c); } }
+            rec(this);
+            var client = ClientSize;
+            var formFont = Font;
+
+            SuspendLayout();
+            Font = Fn(formFont);
+            ClientSize = Sz(client);
+            foreach (var (c, b, f, max, min, m, p) in orig)
+            {
+                c.SuspendLayout();
+                c.Font = Fn(f);
+                c.MaximumSize = Sz(max);
+                c.MinimumSize = Sz(min);
+                c.Margin = Pd(m);
+                c.Padding = Pd(p);
+                if (c.Dock == DockStyle.None)
+                {
+                    var loc = new Point((int)Math.Round(b.X * k), (int)Math.Round(b.Y * k));
+                    if (c.AutoSize && c is Label) c.Location = loc;   // (la mida la fa el text; un TextBox, en canvi, sí que s'ha d'estrènyer)
+                    else c.Bounds = new Rectangle(loc, Sz(b.Size));
+                }
+            }
+            foreach (var (c, _, _, _, _, _, _) in orig) c.ResumeLayout();
+            ResumeLayout(true);
         }
 
         private void OnTouchDetected()
@@ -556,7 +626,7 @@ namespace SimConnect3
                     statusLbl.ForeColor = Color.FromArgb(21, 115, 71);
                     statusLbl.Text = "Drag the box for your new panelAIR screen (3840×2160) to match where it physically sits next to your main screen. Click “Identify” if you're not sure which one it is.\n\nThen press Apply.";
                     dpiNoteLbl.Text = "Recommended: while positioning this screen, select it and scroll down to set Windows text size to 200% — pop-up windows and dialog titles follow this setting.";
-                    dpiNoteLbl.Location = new Point(0, statusLbl.Bottom + 16);
+                    dpiNoteLbl.Location = new Point(0, statusLbl.Bottom + S(16));
                 }
                 catch
                 {

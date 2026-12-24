@@ -2646,8 +2646,8 @@ namespace SimConnect3
             _overlayGearBtn.FlatAppearance.BorderColor = Color.White;
             _overlayGearBtn.Paint += (s, e) =>
             {
-                using var xPen = new Pen(Color.White, 3);
-                int m = 14;
+                using var xPen = new Pen(Color.White, Math.Max(1.5f, 3f * _overlayGearBtn.Width / 63f));   // (2026-12-24: a la mida del botó; en DEMO a 150 % la creu quedava en un punt)
+                int m = (int)Math.Round(_overlayGearBtn.Width * 14 / 63f);
                 e.Graphics.DrawLine(xPen, m, m, _overlayGearBtn.Width - m, _overlayGearBtn.Height - m);
                 e.Graphics.DrawLine(xPen, _overlayGearBtn.Width - m, m, m, _overlayGearBtn.Height - m);
             };
@@ -2679,8 +2679,8 @@ namespace SimConnect3
             _gearBtn.Paint += (s, e) =>
             {
                 if (!_panelVisible) return;
-                using var xPen = new Pen(Color.White, 3);
-                int m = 14;
+                using var xPen = new Pen(Color.White, Math.Max(1.5f, 3f * _gearBtn.Width / 63f));
+                int m = (int)Math.Round(_gearBtn.Width * 14 / 63f);
                 e.Graphics.DrawLine(xPen, m, m, _gearBtn.Width - m, _gearBtn.Height - m);
                 e.Graphics.DrawLine(xPen, _gearBtn.Width - m, m, m, _gearBtn.Height - m);
             };
