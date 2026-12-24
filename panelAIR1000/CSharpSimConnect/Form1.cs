@@ -4851,9 +4851,10 @@ namespace SimConnect3
                         paras.Add((new DemoText(("To activate your licence: ", R), ("⚙ › LICENCE", B), (".", R)), 16));
                     }
                     else
-                        paras.Add((new DemoText(("You're running ", R), ("panelAIR App", B), (" in DEMO mode (no ", R), ("panelAIR", B), (" panel detected).", R)), 16));
+                        paras.Add((new DemoText(("You're running ", R), ("panelAIR App", B), (" in DEMO mode (no ", R), ("panelAIR", B), (" 4K touchscreen detected).", R)), 16));
                     paras.Add((new DemoText(("You have 10 minutes to explore the app. This demo runs in a resizable window — resize it or move it to any monitor you like.", R)), 6));
-                    paras.Add((new DemoText(("The full version runs full-screen, fixed to your ", I), ("panelAIR", I | B), (" 4K touchscreen.", I)), 22));
+                    // (Pere 2026-12-24) el mode complet només demana dues coses: la pantalla i una llicència, G1000 o A320
+                    paras.Add((new DemoText(("The full version needs your ", I), ("panelAIR", I | B), (" 4K touchscreen and a G1000 or A320 licence.", I)), 22));
                     using var welcomeForm = BuildDemoDialog("panelAIR App — DEMO", paras.ToArray());
                     welcomeForm.StartPosition = FormStartPosition.Manual;
                     welcomeForm.Shown += (ws, we) => CenterOnWindow(welcomeForm, this.Bounds);
