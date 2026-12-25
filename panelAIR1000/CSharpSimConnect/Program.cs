@@ -20,6 +20,22 @@
             Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
+#if PANELAIR_LICTEST
+            // (versió de proves) dibuixa la finestra del plug & fly en una imatge, sense mostrar-la, i surt
+            var rr = Environment.GetCommandLineArgs().FirstOrDefault(a => a.StartsWith("--render-ready="));
+            if (rr != null)
+            {
+                using var f = new ReadyToFlyForm(null) { ShowInTaskbar = false };
+                _ = f.Handle;
+                var ch = typeof(Control).GetMethod("CreateHandle", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+                void mk(Control c) { foreach (Control k in c.Controls) { if (!k.IsHandleCreated) ch.Invoke(k, null); mk(k); } }
+                mk(f); f.PerformLayout();
+                using var bmp = new Bitmap(f.Width, f.Height);
+                f.DrawToBitmap(bmp, new Rectangle(Point.Empty, f.Size));
+                bmp.Save(rr.Substring("--render-ready=".Length));
+                return;
+            }
+#endif
             TouchDetector.Install();
 
             bool has4K = Screen.AllScreens.Any(s => s.Bounds.Width == 3840 && s.Bounds.Height == 2160);

@@ -2967,7 +2967,9 @@ namespace SimConnect3
                 if (AppSettings.Instance.FirstConfigShown) { StartSfsLinkCheck(); return; }   // (Form1.SfsLink.cs)
                 AppSettings.Instance.FirstConfigShown = true;
                 AppSettings.Instance.Save();
-                OpenConfigurationScreen();
+                // (Pere 2026-12-25, plug & fly) el primer cop, la finestra que ho deixa tot a punt amb un sol botó
+                // (ReadyToFlyForm.cs); el Setup Wizard es queda a l'AUX per refer qualsevol pas
+                new ReadyToFlyForm(this).Show(this);
             };
             //EnableFormDragging(this);
             // EnableFormDragging: pendent afegir icona de moviment sobre pbMain
@@ -8482,6 +8484,8 @@ namespace SimConnect3
         }
         private void ShowSfsWarning()
         {
+            // (Pere 2026-12-25) només si hi ha un rotAIR connectat: sense, l'SFSmonitor no fa res
+            if (RotairHw.Connected() == null) return;
             if (_sfsMissingForm != null && !_sfsMissingForm.IsDisposed) return;
             _sfsMissingForm = new Form
             {
