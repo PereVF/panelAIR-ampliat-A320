@@ -10,15 +10,16 @@ using HidSharp;
 
 namespace SimConnect3
 {
-    /// <summary>Mòduls rotAIR connectats (VID 0x16D0): el nom del primer que es troba, o null.</summary>
+    /// <summary>Mòduls rotAIR / pulsAIR connectats (VID 0x16D0): el nom del primer que es troba, o null.</summary>
     internal static class RotairHw
     {
         static readonly (int pid, string name)[] Models =
         {
             (0x128F, "rotAIR Type-1 GC"), (0x1290, "rotAIR Type-1 ANA"),
             (0x13E3, "rotAIR Type-2 GC"), (0x13E4, "rotAIR Type-2 ANA"), (0x13E5, "rotAIR Type-2 GC AM"),
+            // pulsAIR: mateixos PID que l'SFSmonitor (DeviceCommands.cs)
+            (0x14CA, "pulsAIR Type-1"), (0x14CB, "pulsAIR Type-2"),
         };
-        // (pulsAIR: falta el seu identificador USB; el Pere l'ha de connectar un cop per llegir-lo)
         public static string? Connected()
         {
             try
@@ -34,7 +35,7 @@ namespace SimConnect3
     /// <summary>
     /// (Pere 2026-12-25, plug &amp; fly) El primer cop que s'obre l'app en mode complet: una sola finestra que ho deixa tot a
     /// punt, com un mòbil nou, amb un sol botó. Fa sol el que es pot fer sol (gestos de Windows, SFS Link, SFSmonitor si
-    /// hi ha un rotAIR, la pantalla al seu lloc i al 200 %) i guia el que necessita el dit (el tàctil). El Setup Wizard es
+    /// hi ha un rotAIR o pulsAIR, la pantalla al seu lloc i al 200 %) i guia el que necessita el dit (el tàctil). El Setup Wizard es
     /// queda a l'AUX per refer qualsevol pas. Mateix estil que la finestra de l'SFS Link i la de llicències.
     /// Ordre: primer el que no tanca res (gestos, SFS Link, SFSmonitor), després el tàctil (cal tocar la pantalla) i al
     /// final la pantalla (canviar l'escala obliga a tornar a obrir l'app).
@@ -154,7 +155,7 @@ namespace SimConnect3
                     }
                 }, "Connects panelAIR to Microsoft Flight Simulator.");
 
-            // 3. SFSmonitor (només si hi ha un rotAIR connectat)
+            // 3. SFSmonitor (només si hi ha un rotAIR o pulsAIR connectat)
             if (RotairHw.Connected() is string hw)
                 AddStep(new Step
                 {
