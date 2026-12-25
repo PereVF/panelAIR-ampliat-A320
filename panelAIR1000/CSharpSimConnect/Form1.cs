@@ -2962,7 +2962,8 @@ namespace SimConnect3
                 // En mode DEMO no hem detectat panell real: no té sentit obrir el Setup Wizard
                 // (configura hardware que no hi és). No marquem FirstConfigShown tampoc, perquè
                 // s'obri de debò el dia que hi hagi panell real detectat en aquest mateix PC.
-                if (IsDemoMode) return;
+                // L'SFS Link sí (Pere 2026-12-25): sense ell la DEMO no pot fer res amb l'MSFS
+                if (IsDemoMode) { StartSfsLinkCheck(); return; }
                 if (AppSettings.Instance.FirstConfigShown) { StartSfsLinkCheck(); return; }   // (Form1.SfsLink.cs)
                 AppSettings.Instance.FirstConfigShown = true;
                 AppSettings.Instance.Save();
