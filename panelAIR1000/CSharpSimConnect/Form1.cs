@@ -4845,13 +4845,17 @@ namespace SimConnect3
                 {
                     const FontStyle R = FontStyle.Regular, B = FontStyle.Bold, I = FontStyle.Italic;
                     var paras = new System.Collections.Generic.List<(DemoText, int)>();
-                    if (DemoNoLicence)   // (Pere 2026-12-23: hi ha la pantalla, però cap llicència)
-                    {
-                        paras.Add((new DemoText(("You're running ", R), ("panelAIR App", B), (" in DEMO mode (no licence activated on this PC).", R)), 6));
-                        paras.Add((new DemoText(("To activate your licence: ", R), ("⚙ › LICENCE", B), (".", R)), 16));
-                    }
-                    else
-                        paras.Add((new DemoText(("You're running ", R), ("panelAIR App", B), (" in DEMO mode (no ", R), ("panelAIR", B), (" 4K touchscreen detected).", R)), 16));
+                    // (Pere 2026-12-25) diu per què és DEMO: falta la pantalla, falta la llicència o falten totes dues.
+                    // DemoNoLicence = hi ha la pantalla però cap llicència; si no, falta la pantalla (i potser també la llicència)
+                    bool noScreen = !DemoNoLicence;
+                    bool noLicence = DemoNoLicence || !panelAIR1000.Licence.Any;
+                    var why = new System.Collections.Generic.List<(string, FontStyle)> { ("You're running ", R), ("panelAIR App", B), (" in DEMO mode (", R) };
+                    if (noScreen) { why.Add(("no ", R)); why.Add(("panelAIR", B)); why.Add((" 4K touchscreen detected", R)); }
+                    if (noScreen && noLicence) why.Add((" and ", R));
+                    if (noLicence) why.Add(("no licence activated on this PC", R));
+                    why.Add((").", R));
+                    paras.Add((new DemoText(why.ToArray()), noLicence ? 6 : 16));
+                    if (noLicence) paras.Add((new DemoText(("To activate your licence: ", R), ("⚙ › LICENCE", B), (".", R)), 16));
                     paras.Add((new DemoText(("You have 10 minutes to explore the app. This demo runs in a resizable window — resize it or move it to any monitor you like.", R)), 6));
                     // (Pere 2026-12-24) el mode complet només demana dues coses: la pantalla i una llicència, G1000 o A320
                     paras.Add((new DemoText(("The full version needs your ", I), ("panelAIR", I | B), (" 4K touchscreen and a G1000 or A320 licence.", I)), 22));
