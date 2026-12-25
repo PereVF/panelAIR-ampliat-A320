@@ -48,8 +48,8 @@ namespace SimConnect3
             _body = new Label
             {
                 Text = items.Any(i => i.State == SfsLinkState.Missing)
-                    ? "Press the button and panelAIR will install SFS Link in your MSFS for you automatically."
-                    : "A new version of SFS Link is available. Press the button and panelAIR will update it for you automatically.",
+                    ? "panelAIR App needs SFS Link to work with MSFS. Press the button and panelAIR will install it in your MSFS for you automatically."
+                    : "panelAIR App needs SFS Link to work with MSFS, and a new version is available. Press the button and panelAIR will update it for you automatically.",
                 Font = new Font("Segoe UI", 11f), ForeColor = Grey, AutoSize = true, MaximumSize = new Size(560, 0), Margin = new Padding(0, 0, 0, 20)
             };
             flow.Controls.Add(_body);

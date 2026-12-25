@@ -153,7 +153,7 @@ namespace SimConnect3
                         }
                         return null;
                     }
-                }, "Connects panelAIR to Microsoft Flight Simulator.");
+                }, "panelAIR App needs SFS Link to work with Microsoft Flight Simulator.");
 
             // 3. SFSmonitor (només si hi ha un rotAIR o pulsAIR connectat)
             if (RotairHw.Connected() is string hw)
