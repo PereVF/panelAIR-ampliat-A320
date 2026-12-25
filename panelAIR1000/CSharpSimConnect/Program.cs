@@ -35,6 +35,16 @@
                 bmp.Save(rr.Substring("--render-ready=".Length));
                 return;
             }
+            // (versió de proves) instal·la l'SFSmonitor com ho fa el plug & fly, sense finestres, i escriu el resultat
+            var ts = Environment.GetCommandLineArgs().FirstOrDefault(a => a.StartsWith("--test-sfsmonitor="));
+            if (ts != null)
+            {
+                string res;
+                try { res = "OK " + (SfsMonitorInstaller.InstallAsync().GetAwaiter().GetResult() ?? "(no exe)"); }
+                catch (Exception ex) { res = "ERROR " + ex; }
+                File.WriteAllText(ts.Substring("--test-sfsmonitor=".Length), res);
+                return;
+            }
 #endif
             TouchDetector.Install();
 
@@ -55,8 +65,7 @@
             // panelAIR — mode demo directe (finestra a escala), encara que per casualitat es detecti
             // un xip tàctil (VID_0457/PID_0819, no exclusiu nostre). També mode demo si, per qualsevol
             // motiu, no hi ha cap pantalla 4K real (evita petar el codi que dona per fet que n'hi ha una).
-            // El cas "monitor sí, tàctil o RotAIR no" (propietari real amb un cable despenjat) NO és
-            // demo — es gestiona al Nivell 2 dins frmMain_Load (missatge "verification failed").
+            // (Pere 2026-12-25) No hi ha cap altra comprovació: ni el tàctil ni el rotAIR decideixen el mode.
             frmMain.IsDemoMode = !hasMonitor || !has4K;
             // PROVISIONAL (2026-11-27, Pere): l'app s'ha tornat a obrir sola perquè en mode DEMO ha detectat un A320
             // (FlyByWire, Fenix o ToLiss): mode complet, sense benvinguda (veure frmMain.MaybeLeaveDemoForA320)
