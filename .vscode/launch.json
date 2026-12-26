@@ -2,13 +2,24 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "panelAIR1000",
+      "name": "panelAIR App (normal)",
       "type": "coreclr",
       "request": "launch",
       "preLaunchTask": "build",
-      "program": "${workspaceFolder}/panelAIR1000/CSharpSimConnect/bin/x64/Debug/net6.0-windows7.0/panelAIR_App_v0-0.exe",
+      "program": "${workspaceFolder}/panelAIR1000/CSharpSimConnect/bin/x64/Debug/net6.0-windows7.0/panelAIR_App_v1-0.exe",
       "args": [],
       "cwd": "${workspaceFolder}/panelAIR1000/CSharpSimConnect/bin/x64/Debug/net6.0-windows7.0",
+      "stopAtEntry": false,
+      "console": "internalConsole"
+    },
+    {
+      "name": "panelAIR App (PROVES LLICENCIES)",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "build-proves",
+      "program": "${workspaceFolder}/panelAIR1000/CSharpSimConnect/bin/x64/LicTest/panelAIR_App_v1-0.exe",
+      "args": [],
+      "cwd": "${workspaceFolder}/panelAIR1000/CSharpSimConnect/bin/x64/LicTest",
       "stopAtEntry": false,
       "console": "internalConsole"
     }

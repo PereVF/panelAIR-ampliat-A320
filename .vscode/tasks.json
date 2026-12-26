@@ -12,6 +12,20 @@
         "-p:Platform=x64"
       ],
       "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "build-proves",
+      "command": "dotnet",
+      "type": "process",
+      "args": [
+        "build",
+        "${workspaceFolder}/panelAIR1000/CSharpSimConnect/panelAIR1000.csproj",
+        "-c", "Debug",
+        "-p:Platform=x64",
+        "-p:OutDir=${workspaceFolder}/panelAIR1000/CSharpSimConnect/bin/x64/LicTest/",
+        "-p:DefineConstants=PANELAIR_LICTEST%3BTRACE"
+      ],
+      "problemMatcher": "$msCompile"
     }
   ]
 }

@@ -8,7 +8,9 @@ using System.Drawing.Drawing2D;
 namespace panelAIR1000;
 
 /// <summary>Text d'un forat buit. Icon: al final de la segona línia hi va la icona de pop-out d'X-Plane.</summary>
-internal sealed record PopHint(int Num, string Name, string Line1, string Line2, bool Active, bool Icon = false)
+/// Detected: la finestra ja s'ha trobat i s'espera que es col·loqui (Pere 2026-12-26): sense número ni nom, i el missatge
+/// a dalt, on hi havia el nom, perquè es vegi d'un cop d'ull que ja l'ha detectada.
+internal sealed record PopHint(int Num, string Name, string Line1, string Line2, bool Active, bool Icon = false, bool Detected = false)
 {
     static readonly StringFormat s_sf = new(StringFormat.GenericTypographic) { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap };
 
@@ -42,12 +44,20 @@ internal sealed record PopHint(int Num, string Name, string Line1, string Line2,
             using (var bg = new SolidBrush(Color.FromArgb(6, 8, 11))) g.FillRectangle(bg, x, y0 + d, q, q);
             g.DrawRectangle(pe, x, y0 + d, q, q);
         }
-        float dc = u * 0.17f, yc = cy - u * 0.235f;
-        using (var pe = new Pen(cA, u * 0.010f)) g.DrawEllipse(pe, cx - dc / 2, yc - dc / 2, dc, dc);
-        T(Num.ToString(), u * 0.095f, cA, yc, true);
-        T(Name, u * (Name.Length > 6 ? 0.095f : 0.12f), cT, cy - u * 0.06f, true);
-        T(Line1, u * 0.050f, Active ? cA : cS, cy + u * 0.055f, true);
-        T(Line2, u * 0.050f, cS, cy + u * 0.135f, false, Icon);
+        if (Detected)
+        {
+            T(Line1, u * 0.070f, cA, cy - u * 0.06f, true);
+            T(Line2, u * 0.050f, cS, cy + u * 0.03f, false);
+        }
+        else
+        {
+            float dc = u * 0.17f, yc = cy - u * 0.235f;
+            using (var pe = new Pen(cA, u * 0.010f)) g.DrawEllipse(pe, cx - dc / 2, yc - dc / 2, dc, dc);
+            T(Num.ToString(), u * 0.095f, cA, yc, true);
+            T(Name, u * (Name.Length > 6 ? 0.095f : 0.12f), cT, cy - u * 0.06f, true);
+            T(Line1, u * 0.050f, Active ? cA : cS, cy + u * 0.055f, true);
+            T(Line2, u * 0.050f, cS, cy + u * 0.135f, false, Icon);
+        }
         if (Active)
             using (var pe = new Pen(Color.FromArgb(150, cA), u * 0.006f))
                 g.DrawRectangle(pe, r.X + u * 0.02f, r.Y + u * 0.02f, r.Width - u * 0.04f, r.Height - u * 0.04f);

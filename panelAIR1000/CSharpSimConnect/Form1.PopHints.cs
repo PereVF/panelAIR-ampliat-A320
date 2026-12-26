@@ -65,7 +65,7 @@ namespace SimConnect3
                 if (byImage ? _fxSlots.ContainsValue(i) : _popHas[i]) continue;
                 string n = PopNames[i];
                 hints[i] = next && byImage && _fxWaiting
-                    ? new panelAIR1000.PopHint(num, n, "WINDOW DETECTED", "PLEASE WAIT...", true)
+                    ? new panelAIR1000.PopHint(num, n, "WINDOW DETECTED", "PLEASE WAIT...", true, Detected: true)
                     : new panelAIR1000.PopHint(num, n, i == 6 ? "OPTIONAL" : "POP-OUT REQUIRED",
                         xp ? $"CLICK {n}, THEN" : (i == 4 ? "R ALT" : "RIGHT ALT") + " + CLICK " + n, next, xp);
                 next = false;
