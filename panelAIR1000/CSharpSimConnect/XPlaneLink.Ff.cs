@@ -33,7 +33,9 @@ namespace SimConnect3
         const double FfTapS = 0.2;
         /// <summary>(Pere 2026-12-11) Toc d'un rotatiu del FF (_switch+ / _switch-): mantenint el dit l'app n'envia 10 per segon i,
         /// amb 0,2 s, es trepitjaven (el FCU saltava de 10 a 270 en 2 s).</summary>
-        const double FfKnobTapS = 0.05;
+        /// (Pere 2026-12-26, mesurat a l'SFSmonitor amb el FF: amb 0,05 s, 6 tocs cada 30 ms = 1 sol pas, perquè les ordres actives
+        /// es trepitgen; amb 0, els 6 passos i a l'instant.) Els botons continuen amb FfTapS.
+        const double FfKnobTapS = 0;
 
         const string FO = "a320/Overhead/", FPn = "a320/Panel/", FPd = "a320/Pedestal/", FCK = "a320/Aircraft/Cockpit/";
         /// <summary>Llum del FF encès (expressió de TlEval).</summary>
@@ -527,11 +529,13 @@ namespace SimConnect3
             {
                 var denied = new List<(string file, string content)>();
                 int added = FfEnsurePublish(need, denied);
+                if (added > 0 || denied.Count > 0) _ffLateShown = true;   // (ja surt l'avís del publish.txt: no cal el de FfWatchLateAsync)
                 if (denied.Count > 0) Post(() => FfPublishNeedsAdmin?.Invoke(denied));
                 else if (added > 0) Post(() => FfPublishAdded?.Invoke());
             });
             // (el FF té milers de datarefs: una sola petició per a tots, i una altra per als commands)
-            using (var resp = await _http.GetAsync(RestBase + "datarefs?fields=id,name", ct))
+            _ffScalar.Clear();
+            using (var resp = await _http.GetAsync(RestBase + "datarefs?fields=id,name,value_type", ct))
             {
                 resp.EnsureSuccessStatusCode();
                 using var doc = JsonDocument.Parse(await resp.Content.ReadAsByteArrayAsync(ct));
@@ -539,6 +543,8 @@ namespace SimConnect3
                 {
                     string? name = e.TryGetProperty("name", out var n) ? n.GetString() : null;
                     if (name == null || !e.TryGetProperty("id", out var idEl) || !idEl.TryGetInt64(out long id)) continue;
+                    // (d'un sol número: es pot llegir per RREF, XPlaneLink.Rref.cs)
+                    if (reads.Contains(name) && e.TryGetProperty("value_type", out var vt) && vt.GetString() is "float" or "int" or "double") _ffScalar.Add(name);
                     if (reads.Contains(name)) { _drIds[name] = id; _drNames[id] = name; }
                     else if (writes.Contains(name)) _drIds[name] = id;
                 }
@@ -563,13 +569,25 @@ namespace SimConnect3
                 var gone = await SubscribeValidAsync(ws, ct);
                 if (gone.Count > 0)
                     try { System.IO.File.AppendAllText("ff_missing.txt", $"\r\n{DateTime.Now:HH:mm:ss}  {gone.Count} a la llista de l'API però ja no existeixen (no subscrits)\r\n" + string.Join("\r\n", gone)); } catch { }
+                // (Pere 2026-12-26) FCU, EFIS, RMP i ATC per UDP (RREF, ~41 ms) en lloc del WebSocket (~175 ms): un cop comprovat
+                // que existeixen (la subscripció de dalt treu els que no), es deixen de rebre pel WebSocket. Si X-Plane no respon
+                // per UDP, tot continua pel WebSocket (XPlaneLink.Rref.cs).
+                var fast = await StartRrefAsync(FfRrefCandidates().Where(_ffScalar.Contains), HandleFf, ct);
+                if (fast.Count > 0)
+                    await SendAsync(new { req_id = NextReq(), type = "dataref_unsubscribe_values", @params = new { datarefs = fast.Select(n => (object)new { id = _drIds[n] }).ToList() } });
                 SetLoaded(true);
+                RrefFeedOn();
                 using var sessionCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 // (moltes: el FF ha perdut el que publica; cal reiniciar X-Plane: avís)
                 if (gone.Count >= 20) Post(() => FfDataLost?.Invoke());
                 Task watch = WatchAircraftAsync(sessionCts.Token, FfProbe);
                 // (si n'hi ha que el FF ha deixat de publicar, quan tornin es torna a començar la sessió per subscriure-les)
                 if (gone.Count > 0) watch = Task.WhenAny(watch, FfWatchBackAsync(gone.Contains(FcuP + "Speed") ? FcuP + "Speed" : gone[0], sessionCts.Token));
+                // (Pere 2026-12-26, vist a l'SFSmonitor) canviant d'avió amb l'app oberta, les variables del FF (a320/Aircraft/…)
+                // poden arribar uns segons tard: si encara no hi són, es mira cada 2 s i, quan hi són, la sessió es refà per agafar-les.
+                // Si al cap de 20 s encara no hi són, l'avís de reiniciar X-Plane.
+                string? late = new[] { FcuP + "Speed", FSt("Panel", "FCU_AltitudeDigit1") }.FirstOrDefault(n => !_drIds.ContainsKey(n));
+                if (late != null) watch = Task.WhenAny(watch, FfWatchLateAsync(late, sessionCts.Token));
                 var buf = new byte[256 * 1024];
                 var msg = new System.IO.MemoryStream();
                 while (ws.State == WebSocketState.Open && !ct.IsCancellationRequested && !watch.IsCompleted)
@@ -580,13 +598,14 @@ namespace SimConnect3
                     if (r.MessageType == WebSocketMessageType.Close) break;
                     msg.Write(buf, 0, r.Count);
                     if (!r.EndOfMessage) continue;
-                    try { HandleFf(msg.ToArray()); } catch (Exception ex) { TolErr("FF_MSG", ex); }
+                    try { lock (_msgLock) HandleFf(msg.ToArray()); } catch (Exception ex) { TolErr("FF_MSG", ex); }
                     msg.SetLength(0);
                 }
                 sessionCts.Cancel();
             }
             finally
             {
+                StopRref();
                 _ws = null;
                 try { if (ws.State == WebSocketState.Open) await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "", CancellationToken.None); } catch { }
             }
@@ -701,6 +720,24 @@ namespace SimConnect3
                 catch { }
             }
         }
+
+        /// <summary>
+        /// (Pere 2026-12-26) Una variable del FF que encara no existia en començar la sessió: cada 2 s es mira si ja hi és i,
+        /// si és així, acaba (la sessió es refà). Si al cap de 20 s no hi és, l'avís de reiniciar X-Plane (FfDataLost, un cop).
+        /// </summary>
+        async Task FfWatchLateAsync(string name, CancellationToken ct)
+        {
+            long t0 = Environment.TickCount64;
+            while (!ct.IsCancellationRequested)
+            {
+                try { await Task.Delay(2000, ct); } catch { return; }
+                try { if (await LookupId("datarefs", name, ct) is long) return; }
+                catch (OperationCanceledException) { return; }
+                catch { }
+                if (!_ffLateShown && Environment.TickCount64 - t0 > 20000) { _ffLateShown = true; Post(() => FfDataLost?.Invoke()); }
+            }
+        }
+        bool _ffLateShown;
 
         /// <summary>(diagnosi) datarefs i commands del FF que no s'han trobat (p.ex. publish.txt sense carregar).</summary>
         void FfLogMissing(HashSet<string> reads, HashSet<string> cmds)

@@ -50,10 +50,32 @@ namespace SimConnect3
         /// <summary>A partir d'ara els valors de l'RREF van a l'app (tots, com si haguessin canviat).</summary>
         void RrefFeedOn() => _rrefFeed = true;
 
-        /// <summary>Comença la lectura per RREF dels datarefs de RrefCandidates que l'API ha trobat. Retorna els noms que llegeix (buit si X-Plane no respon).</summary>
-        async Task<HashSet<string>> StartRrefAsync(CancellationToken ct)
+        /// <summary>
+        /// (Pere 2026-12-26) FlightFactor: les cel·les de l'FCU, l'EFIS (baròmetre, llums, ND), l'RMP i l'ATC, i els valors de
+        /// l'FCU1. Només els d'un sol número (value_type float / int / double, a _ffScalar); les llistes i els textos, pel WebSocket.
+        /// </summary>
+        IEnumerable<string> FfRrefCandidates()
         {
-            var names = new HashSet<string>(RrefCandidates().Where(_drNames.ContainsValue));
+            static bool Fast(string n) => n.Contains("/FCU_") || n.Contains("/EFIS_") || n.Contains("/RMP") || n.Contains("/ATC_Code") || n.StartsWith(FcuP);
+            foreach (var n in FfDigitReads()) if (Fast(n)) yield return n;
+            foreach (var n in FfReadsExtra) if (Fast(n)) yield return n;
+            foreach (var (id, ex) in FfLights)
+                if (id.StartsWith("MIP_FCU_") || id.StartsWith("MIP_EFIS_") || id.StartsWith("PED_RMP") || id.StartsWith("RMP_"))
+                    foreach (var s in TlSpecs(ex)) yield return s;
+            foreach (var (id, dr, _) in FfPos) if (id.StartsWith("MIP_ND_") || id.StartsWith("MIP_EFIS_")) yield return dr;
+        }
+        /// <summary>Datarefs del FF d'un sol número (value_type de l'API).</summary>
+        readonly HashSet<string> _ffScalar = new();
+        Action<byte[]> _rrHandle = _ => { };
+
+        /// <summary>Comença la lectura per RREF dels datarefs de RrefCandidates que l'API ha trobat. Retorna els noms que llegeix (buit si X-Plane no respon).</summary>
+        Task<HashSet<string>> StartRrefAsync(CancellationToken ct) => StartRrefAsync(RrefCandidates(), HandleMessage, ct);
+
+        /// <summary>Comença la lectura per RREF dels candidats que l'API ha trobat; els valors van a handle (com un missatge del WebSocket).</summary>
+        async Task<HashSet<string>> StartRrefAsync(IEnumerable<string> cands, Action<byte[]> handle, CancellationToken ct)
+        {
+            var names = new HashSet<string>(cands.Where(n => n.IndexOf('[') < 0 && _drIds.ContainsKey(n) && _drNames.ContainsValue(n)));
+            _rrHandle = handle;
             if (names.Count == 0) return names;
             try
             {
@@ -136,7 +158,7 @@ namespace SimConnect3
                 try
                 {
                     var msg = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string, object> { ["type"] = "dataref_update_values", ["data"] = changed });
-                    lock (_msgLock) HandleMessage(msg);
+                    lock (_msgLock) _rrHandle(msg);
                 }
                 catch { }
             }
