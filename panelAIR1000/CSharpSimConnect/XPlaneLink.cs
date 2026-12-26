@@ -457,6 +457,7 @@ namespace SimConnect3
             yield return WxGainDr; yield return WxTiltDr;
             foreach (var a in AnalogPos) yield return a.dataref;
             yield return XpdrStrDr;
+            yield return string.Format(ComStbyDr, 1); yield return string.Format(ComStbyDr, 2);   // (COM escrit directament, XPlaneLink.Rref.cs)
             yield return RudTrimDr;
             foreach (var n in XpdrDiag) yield return n;
             for (int u = 0; u < 3; u++)   // (ACP3: overhead)
@@ -513,6 +514,7 @@ namespace SimConnect3
         {
             try { _cts?.Cancel(); } catch { }
             try { _ws?.Abort(); } catch { }
+            try { StopRref(); } catch { }
             _http.Dispose();
         }
 
@@ -573,8 +575,12 @@ namespace SimConnect3
             _ws = ws;
             try
             {
-                await SubscribeValidAsync(ws, ct);
+                // (Pere 2026-12-26) FCU, EFIS, ND i RMP per UDP (RREF, ~43 ms); la resta pel WebSocket (~175 ms).
+                // Si X-Plane no respon per UDP, tot pel WebSocket (XPlaneLink.Rref.cs).
+                var fast = await StartRrefAsync(ct);
+                await SubscribeValidAsync(ws, ct, fast);
                 SetLoaded(true);
+                RrefFeedOn();
 
                 using var sessionCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 var watch = WatchAircraftAsync(sessionCts.Token);
@@ -588,13 +594,14 @@ namespace SimConnect3
                     if (r.MessageType == WebSocketMessageType.Close) break;
                     msg.Write(buf, 0, r.Count);
                     if (!r.EndOfMessage) continue;
-                    HandleMessage(msg.ToArray());
+                    lock (_msgLock) HandleMessage(msg.ToArray());
                     msg.SetLength(0);
                 }
                 sessionCts.Cancel();
             }
             finally
             {
+                StopRref();
                 _ws = null;
                 try { if (ws.State == WebSocketState.Open) await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "", CancellationToken.None); } catch { }
             }
@@ -915,6 +922,7 @@ namespace SimConnect3
             }
             if (id == p + "ON_OFF" && cmd.StartsWith("POS:") && int.TryParse(cmd.AsSpan(4), out var pp)) { SetDr($"AirbusFBW/RMP{u}Switch", pp == 0 ? 1 : 0); return true; }
             if (id == p + "NAV_GUARD") { int o = cmd == "OPEN" ? 1 : 0; SetDr($"ckpt/radio/{u}/radioNavCover", o); return true; }
+            if (id == p + "TUNING_KNOB" && TolComWrite(u, cmd)) return true;   // (COM: s'escriu la freqüència, XPlaneLink.Rref.cs)
             if (RmpCmdMap.TryGetValue(id + "|" + cmd, out var c))
             {
                 if (_cmdIds.TryGetValue(c, out var cid))
@@ -1488,10 +1496,10 @@ namespace SimConnect3
         /// subscripció i l'app no rep res: es treu l'id dolent i es torna a provar. Retorna els noms que s'han tret.
         /// S'ha de cridar abans del bucle de lectura (llegeix ell mateix les respostes).
         /// </summary>
-        async Task<List<string>> SubscribeValidAsync(ClientWebSocket ws, CancellationToken ct)
+        async Task<List<string>> SubscribeValidAsync(ClientWebSocket ws, CancellationToken ct, HashSet<string>? skip = null)
         {
             var dropped = new List<string>();
-            var ids = _drNames.Keys.ToList();
+            var ids = _drNames.Where(kv => skip == null || !skip.Contains(kv.Value)).Select(kv => kv.Key).ToList();   // (skip: es llegeixen per RREF)
             var buf = new byte[64 * 1024];
             for (int round = 0; round < 3000 && ids.Count > 0; round++)
             {
