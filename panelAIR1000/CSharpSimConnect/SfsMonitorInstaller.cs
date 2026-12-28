@@ -9,7 +9,7 @@ namespace SimConnect3
     /// <summary>Descarrega i instal·la SFSmonitor en una carpeta fixa local, sense necessitar cap altra acció de l'usuari.</summary>
     public static class SfsMonitorInstaller
     {
-        private const string DownloadUrl = "https://simflightservices.com/wp-content/uploads/2026/07/SFSmonitor_v04.zip";
+        private const string DownloadUrl = "https://simflightservices.com/wp-content/uploads/2026/12/SFSmonitor_V7_0_beta.zip";
         private static readonly HttpClient _http = new HttpClient();
 
         /// <summary>Descarrega, desempaqueta i retorna la ruta completa de SFSmonitor.exe, o null si no s'ha trobat dins el paquet.</summary>
@@ -21,14 +21,6 @@ namespace SimConnect3
 
             string tempZip = Path.Combine(Path.GetTempPath(), "panelAIR_SFSmonitor_" + Guid.NewGuid() + ".zip");
 
-#if PANELAIR_LICTEST
-            // (versió de proves, Pere 2026-12-25) el zip nou (V7 amb .NET a dins) encara no és al web: si és a Baixades,
-            // s'agafa d'allà. La versió normal continua baixant-lo del web.
-            string testZip = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                "Downloads", "SFSmonitor_V7_amb_NET_v2.zip");
-            if (File.Exists(testZip)) File.Copy(testZip, tempZip, overwrite: true);
-            else
-#endif
             using (var response = await _http.GetAsync(DownloadUrl))
             {
                 response.EnsureSuccessStatusCode();
