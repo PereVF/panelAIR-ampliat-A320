@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name: panelAIR Licences
- * Description: Llicències de l'app panelAIR (G1000 i A320; abans eren 4: GA-1000, MAIN-32, OVH-32 i PED-32). En pagar una comanda genera un codi per llicència, l'envia al correu de la comanda i el mostra al compte del client. L'app l'activa amb el correu i el codi; cada codi val per a un sol PC (activar-lo en un PC nou bloqueja l'anterior). Interruptor de seguretat: si en 28 dies ningú no prem "I'm here", la web diu a les apps que les llicències són de per vida (fins que algú el torna a prémer); i cada dia deixa a GitHub una nota "estic viva": si la web desapareix, les apps ho veuen i també passen a per vida.
+ * Description: Llicències de l'app panelAIR (G1000 i A320; abans eren 4: GA-1000, MAIN-32, OVH-32 i PED-32). En pagar una comanda genera un codi per llicència, l'envia al correu de la comanda i el mostra al compte del client. L'app l'activa amb el correu i el codi; cada codi val per a un sol PC (activar-lo en un PC nou bloqueja l'anterior). Interruptor de seguretat: si en 28 dies ningú no prem "I'm here", la web diu a les apps que les llicències són de per vida (fins que algú el torna a prémer); i GitHub llegeix cada dia la seva nota "estic viva": si la web desapareix, les apps ho veuen i també passen a per vida.
  * Version: 1.2.0
  * Requires PHP: 7.4
  * Requires Plugins: woocommerce
@@ -14,8 +14,9 @@
 //    WordPress: un enllaç del correu sol no confirma res). Si passen 8 dies sense confirmar, el correu surt cada dia. Si en
 //    passen 28, la web respon a cada app "per vida" (l'app ho guarda i ja no necessita internet). Quan algú torna a prémer
 //    "I'm here", la web torna a respondre "14 dies" i cada app hi torna el pròxim cop que es connecta.
-//  · Cada dia la web deixa a GitHub (repositori públic) una nota signada "estic viva" amb la data. Si la web desapareix, la
-//    nota es queda vella: una app que no pot parlar amb la web però veu a GitHub que la nota té 7 dies o més, passa a per
+//  · Nota "estic viva": GitHub (repositori públic PereVF/panelair-status, un programa que corre allà dues vegades al dia)
+//    llegeix /wp-json/panelair/v1/alive (una nota signada amb la data) i la guarda. La web no necessita cap clau de GitHub.
+//    Si la web desapareix, la nota es queda vella: una app que no pot parlar amb la web però veu a GitHub que la nota té 7 dies o més, passa a per
 //    vida. (Bloquejar només la web no serveix: la nota és nova i l'app continua amb els 14 dies.)
 //  · Cada codi porta una comprovació lligada al correu (els 4 últims caràcters): sense la web, l'app sap si és de veritat.
 
@@ -33,7 +34,7 @@ final class PanelAirLicences
     // interruptor de seguretat
     const SWITCH_DAYS = 28;                                   // dies sense "I'm here": les llicències passen a ser de per vida
     const DAILY_DAYS  = 8;                                    // dies sense "I'm here": l'avís surt cada dia
-    const NOTE_FILE   = 'panelair-alive.json';               // la nota de GitHub (l'app la llegeix a raw.githubusercontent.com/<repo>/main/)
+    const NOTE_DAYS   = 2;                                    // dies sense que GitHub llegeixi la nota: avís
 
     static function table() { global $wpdb; return $wpdb->prefix . 'panelair_licences'; }
 
@@ -41,7 +42,7 @@ final class PanelAirLicences
     {
         register_activation_hook(__FILE__, [__CLASS__, 'install']);
         register_deactivation_hook(__FILE__, function () { wp_clear_scheduled_hook('panelair_tick'); });
-        // interruptor de seguretat: una passada cada hora (avisos, canvi a per vida, nota de GitHub)
+        // interruptor de seguretat: una passada cada hora (avisos i canvi a per vida)
         add_action('panelair_tick', function () { self::tick(); });   // (WordPress hi passaria un argument buit)
         add_action('init', function () { if (!wp_next_scheduled('panelair_tick')) wp_schedule_event(time() + 60, 'hourly', 'panelair_tick'); });
         // compatible amb les taules de comandes noves de WooCommerce (HPOS)
@@ -239,19 +240,16 @@ final class PanelAirLicences
         if (self::life_mode() || time() < self::switch_at()) return;
         if (!(int)$wpdb->get_var("SELECT COUNT(*) FROM " . self::table() . " WHERE revoked=0")) return;   // (encara no hi ha clients)
         update_option('panelair_life', time(), false);
-        update_option('panelair_gh_due', 1, false);   // (la nota ha de dir 'per vida' ja, no l'endemà)
         self::mail_alert('panelAIR: les llicències ja són de per vida',
             '<p>Ningú no ha premut <strong>I\'m here</strong> en ' . self::SWITCH_DAYS . ' dies. Des d\'avui la web diu a cada app panelAIR que la seva llicència és de per vida: l\'app ho guarda el pròxim cop que es connecta i ja no necessita internet.</p>'
           . '<p>Quan algú torni a prémer <strong>I\'m here</strong> (WooCommerce › panelAIR licences), tot torna a ser normal: cada app torna a necessitar internet cada 14 dies a partir del pròxim cop que es connecti.</p>');
-        wp_schedule_single_event(time() + 5, 'panelair_tick');   // (la nota de GitHub, de seguida, fora d'aquesta consulta)
     }
 
-    /** Cada hora: canvi a per vida, nota de GitHub (un cop al dia) i avisos a l'adreça d'avisos. */
-    static function tick($push = true)
+    /** Cada hora: canvi a per vida i avisos a l'adreça d'avisos. */
+    static function tick()
     {
         update_option('panelair_tick_ran', time(), false);
         self::check_switch();
-        if ($push) self::push_note();
         $since = time() - self::alive();
         $today = wp_date('Y-m-d');
         $link  = '<p><a href="' . esc_url(self::admin_url_page()) . '">' . esc_html(self::admin_url_page()) . '</a></p>';
@@ -278,10 +276,10 @@ final class PanelAirLicences
             self::mail_alert('panelAIR: confirma que segueixes al capdavant de SFS',
                 '<p>Com cada dilluns: entra al WordPress, a WooCommerce › panelAIR licences, i prem <strong>I\'m here</strong>:</p>' . $link
               . '<p>Si ningú no el prem en ' . self::SWITCH_DAYS . ' dies (fins al ' . esc_html(self::day(self::switch_at())) . '), la web dirà a totes les apps panelAIR que les llicències són de per vida. A partir de ' . self::DAILY_DAYS . ' dies sense resposta, aquest avís arriba cada dia.</p>' . $gh);
-        } elseif ($gh !== '' && get_option('panelair_ghmail_day') !== $today && time() - (int)get_option('panelair_gh_ok', 0) > 2 * DAY_IN_SECONDS) {
-            // (la nota de GitHub fa 2 dies que no s'actualitza: un avís al dia)
+        } elseif ($gh !== '' && get_option('panelair_ghmail_day') !== $today && (int)get_option('panelair_note_read', 0) > 0) {
+            // (fa 2 dies que GitHub no llegeix la nota: un avís al dia)
             update_option('panelair_ghmail_day', $today, false);
-            self::mail_alert('panelAIR: la nota de GitHub no s\'actualitza', $gh . '<p>Mira-ho a WooCommerce › panelAIR licences (apartat GitHub):</p>' . $link);
+            self::mail_alert('panelAIR: GitHub no llegeix la nota de la web', $gh . '<p>Digues-ho a Claude (projecte panelAIR App).</p>' . $link);
         }
     }
 
@@ -292,18 +290,13 @@ final class PanelAirLicences
         return $ok;
     }
 
-    // ── Nota "estic viva" a GitHub ────────────────────────────────────────────────────────────────────────────────
-    static function gh_repo()  { return (string)get_option('panelair_gh_repo', ''); }
-    static function gh_token() { return (string)get_option('panelair_gh_token', ''); }
-    static function gh_api()   { return apply_filters('panelair_gh_api', 'https://api.github.com'); }   // (proves: un servidor local)
-
-    /** Què no va amb la nota de GitHub ('' si tot va bé). */
+    // ── Nota "estic viva" (la llegeix GitHub) ─────────────────────────────────────────────────────────────────────
+    /** Què no va amb la nota ('' si tot va bé). Abans que GitHub la llegeixi per primer cop no diu res. */
     static function note_problem()
     {
-        if (self::gh_repo() === '' || self::gh_token() === '') return 'La nota de GitHub no està configurada: sense ella, qui bloquegi la web al seu PC podria tenir la llicència de per vida.';
-        $ok = (int)get_option('panelair_gh_ok', 0);
-        if (time() - $ok > 2 * DAY_IN_SECONDS)
-            return 'La nota de GitHub no s\'actualitza des de ' . ($ok ? self::day($ok) : 'mai') . ' (' . (string)get_option('panelair_gh_err', '') . '). Si passen 7 dies, les apps que no puguin parlar amb la web passaran a per vida.';
+        $r = (int)get_option('panelair_note_read', 0);
+        if ($r && time() - $r > self::NOTE_DAYS * DAY_IN_SECONDS)
+            return 'GitHub no llegeix la nota "estic viva" de la web des de ' . self::day($r) . '. Si passen 7 dies, les apps que no puguin parlar amb la web passaran a per vida.';
         return '';
     }
 
@@ -316,33 +309,6 @@ final class PanelAirLicences
         return wp_json_encode(['payload' => base64_encode($payload), 'sig' => base64_encode($sig)]);
     }
 
-    /** Puja la nota a GitHub (un cop cada 20 hores; $force: ara). Desa l'hora de l'última bona (panelair_gh_ok) o l'error. */
-    static function push_note($force = false)
-    {
-        $repo = self::gh_repo(); $tok = self::gh_token();
-        if ($repo === '' || $tok === '') { update_option('panelair_gh_err', 'not set up', false); return false; }
-        if (!$force && !get_option('panelair_gh_due') && time() - (int)get_option('panelair_gh_ok', 0) < 20 * HOUR_IN_SECONDS) return true;
-        $json = self::note_json();
-        if ($json === '') { update_option('panelair_gh_err', 'server key', false); return false; }
-        $url  = self::gh_api() . '/repos/' . $repo . '/contents/' . self::NOTE_FILE;
-        $head = ['Authorization' => 'Bearer ' . $tok, 'Accept' => 'application/vnd.github+json', 'User-Agent' => 'panelAIR-Licences', 'X-GitHub-Api-Version' => '2022-11-28'];
-        // (per canviar un fitxer cal el seu "sha" actual)
-        $sha = '';
-        $r = wp_remote_get($url . '?ref=main', ['headers' => $head, 'timeout' => 20]);
-        if (!is_wp_error($r) && wp_remote_retrieve_response_code($r) === 200) {
-            $j = json_decode(wp_remote_retrieve_body($r), true);
-            $sha = is_array($j) && isset($j['sha']) ? (string)$j['sha'] : '';
-        }
-        $body = ['message' => 'alive ' . gmdate('Y-m-d H:i'), 'content' => base64_encode($json), 'branch' => 'main'];
-        if ($sha !== '') $body['sha'] = $sha;
-        $r = wp_remote_request($url, ['method' => 'PUT', 'headers' => $head + ['Content-Type' => 'application/json'], 'body' => wp_json_encode($body), 'timeout' => 20]);
-        $code = is_wp_error($r) ? 0 : (int)wp_remote_retrieve_response_code($r);
-        if ($code === 200 || $code === 201) { update_option('panelair_gh_ok', time(), false); update_option('panelair_gh_err', '', false); delete_option('panelair_gh_due'); return true; }
-        $err = is_wp_error($r) ? $r->get_error_message() : ('GitHub ' . $code . ': ' . substr(wp_strip_all_tags(wp_remote_retrieve_body($r)), 0, 160));
-        update_option('panelair_gh_err', $err, false);
-        return false;
-    }
-
     // ── API de l'app ──────────────────────────────────────────────────────────────────────────────────────────────
     static function rest()
     {
@@ -351,6 +317,23 @@ final class PanelAirLicences
             'callback'            => [__CLASS__, 'api_status'],
             'permission_callback' => '__return_true',
         ]);
+        // la nota "estic viva" (la llegeix GitHub dues vegades al dia i la deixa on l'app la va a buscar)
+        register_rest_route('panelair/v1', '/alive', [
+            'methods'             => 'GET',
+            'callback'            => [__CLASS__, 'api_alive'],
+            'permission_callback' => '__return_true',
+        ]);
+    }
+
+    static function api_alive()
+    {
+        self::check_switch();
+        $j = self::note_json();
+        if ($j === '') return new WP_REST_Response(['error' => 'server_key'], 500);
+        update_option('panelair_note_read', time(), false);
+        $r = new WP_REST_Response(json_decode($j, true), 200);
+        $r->header('Cache-Control', 'no-store');
+        return $r;
     }
 
     /**
@@ -398,12 +381,9 @@ final class PanelAirLicences
             }
         }
 
-        // si les passades de cada hora no corren (WP-Cron aturat), aquesta consulta en fa una; la nota de GitHub, després
-        // d'haver respost a l'app (perquè l'app no hagi d'esperar GitHub)
-        if (time() - (int)get_option('panelair_tick_ran', 0) > 2 * HOUR_IN_SECONDS) {
-            self::tick(false);
-            add_action('shutdown', function () { if (function_exists('fastcgi_finish_request')) fastcgi_finish_request(); self::push_note(); });
-        } else self::check_switch();
+        // si les passades de cada hora no corren (WP-Cron aturat), aquesta consulta en fa una
+        if (time() - (int)get_option('panelair_tick_ran', 0) > 2 * HOUR_IN_SECONDS) self::tick();
+        else self::check_switch();
         $data = ['email' => $email, 'machine' => $machine, 'nonce' => $nonce, 'time' => time(), 'codes' => $out, 'life' => self::life_mode() ? 1 : 0];
         $payload = wp_json_encode($data);
         $sig = '';
@@ -465,21 +445,10 @@ final class PanelAirLicences
         echo '<p class="description">Last alert e-mail sent: ' . ($ok ? esc_html(wp_date('j M Y H:i', $ok)) : 'none yet') . '. '
            . 'Hourly check last ran: ' . ((int)get_option('panelair_tick_ran', 0) ? esc_html(wp_date('j M Y H:i', (int)get_option('panelair_tick_ran'))) : 'never') . '.</p>';
 
-        // 0b) nota de GitHub
-        $p = self::note_problem();
-        echo '<h3>GitHub note ("this web is alive")</h3>'
-           . '<p style="font-size:14px">Every day this web writes a signed note with the date to a public GitHub repository. When an app cannot reach this web, it reads the note: if it is ' . 7 . ' days old or more (the web is gone), the app works for life. If the note is recent, the app knows this web is alive (somebody blocked it) and keeps the 14-day rule.</p>';
-        echo $p !== '' ? '<div class="notice notice-error inline" style="padding:8px"><p><strong>' . esc_html($p) . '</strong></p></div>'
-                       : '<p style="color:#1e8c3c"><strong>OK.</strong> Last update: ' . esc_html(wp_date('j M Y H:i', (int)get_option('panelair_gh_ok'))) . '.</p>';
-        echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '" style="margin:6px 0 4px">';
-        wp_nonce_field('panelair_action');
-        echo '<input type="hidden" name="action" value="panelair_action"><input type="hidden" name="do" value="gh">'
-           . 'Repository <input type="text" name="gh_repo" value="' . esc_attr(self::gh_repo()) . '" placeholder="owner/name" style="width:220px"> '
-           . 'Token <input type="password" name="gh_token" value="" autocomplete="off" placeholder="' . (self::gh_token() !== '' ? '(saved: leave empty to keep it)' : 'GitHub token') . '" style="width:260px"> ';
-        submit_button('Save', 'secondary', 'submit', false);
-        echo '</form>';
-        echo $form('ghpush', 'Update the GitHub note now');
-        echo '<p class="description">The app reads https://raw.githubusercontent.com/<em>repository</em>/main/' . esc_html(self::NOTE_FILE) . ' (the repository name is also written in the app). Token: a GitHub token with no expiry date that can write to this repository only (contents: read and write).</p>';
+        $nr = (int)get_option('panelair_note_read', 0);
+        $p  = self::note_problem();
+        echo $p !== '' ? '<div class="notice notice-error inline" style="padding:8px"><p><strong>Status note not read since ' . esc_html(self::day($nr)) . '. Tell Pere.</strong></p></div>'
+                       : '<p class="description">Status note last read: ' . ($nr ? esc_html(wp_date('j M Y H:i', $nr)) : 'not yet') . '.</p>';
 
         // 1) quins productes donen cada llicència
         echo '<h2>1. Products that give each licence</h2><p>When an order with these products is paid, the customer gets one code per licence (and per unit) by e-mail.</p>';
@@ -577,7 +546,6 @@ final class PanelAirLicences
             update_option('panelair_alive', time(), false);
             update_option('panelair_life', 0, false);
             delete_option('panelair_daily_day');
-            self::push_note(true);   // (la nota de GitHub ha de dir que la web és viva i ja no diu "per vida")
             $msg = ($was ? 'Back to normal: each app needs the internet every 14 days again from the next time it connects. ' : 'Thank you. ')
                  . 'Next deadline: ' . self::day(self::switch_at()) . '.';
         } elseif ($do === 'alert_to') {
@@ -586,17 +554,6 @@ final class PanelAirLicences
         } elseif ($do === 'test') {
             $a = self::mail_alert('panelAIR: correu de prova', '<p>Això és una prova de l\'interruptor de seguretat de panelAIR. Si el reps, els avisos de cada dilluns arribaran bé.</p>');
             $msg = $a ? 'Test e-mail sent to ' . self::alert_to() . '.' : 'The web could not send the e-mail: check WP Mail SMTP.';
-        } elseif ($do === 'gh') {
-            $repo = isset($_POST['gh_repo']) ? trim(sanitize_text_field(wp_unslash($_POST['gh_repo']))) : '';
-            $tok  = isset($_POST['gh_token']) ? trim(sanitize_text_field(wp_unslash($_POST['gh_token']))) : '';
-            if ($repo !== '' && !preg_match('#^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$#', $repo)) $msg = 'The repository must be owner/name.';
-            else {
-                update_option('panelair_gh_repo', $repo, false);
-                if ($tok !== '') update_option('panelair_gh_token', $tok, false);
-                $msg = self::push_note(true) ? 'Saved. GitHub note updated.' : 'Saved, but the GitHub note could not be updated: ' . get_option('panelair_gh_err');
-            }
-        } elseif ($do === 'ghpush') {
-            $msg = self::push_note(true) ? 'GitHub note updated.' : 'The GitHub note could not be updated: ' . get_option('panelair_gh_err');
         }
         wp_safe_redirect(self::admin_url_page(['done' => $msg]));
         exit;
