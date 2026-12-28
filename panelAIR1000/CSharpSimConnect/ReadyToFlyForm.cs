@@ -54,6 +54,9 @@ namespace SimConnect3
             public Label State = null!;
             public string? Error;
             public Control Row = null!;
+            /// <summary>(2026-12-28) Pas que fa el client (no el "Set up everything"): text de l'estat quan està fet.</summary>
+            public bool Manual;
+            public Func<string>? DoneText;
         }
 
         readonly List<Step> _steps = new();
@@ -117,6 +120,21 @@ namespace SimConnect3
 
         void BuildSteps()
         {
+            // 0. (Pere 2026-12-28) Llicències: el client hi posa els codis del correu de la comanda (finestra de llicències).
+            //    En mode complet ja n'hi ha alguna (sense cap, l'app és en DEMO); aquí pot activar l'altra.
+            AddStep(new Step
+            {
+                Name = "Licences", Need = "Required",
+                Manual = true,
+                IsDone = () => panelAIR1000.Licence.Any,
+                DoneText = () => "✔ " + string.Join(", ", panelAIR1000.Licence.Names.Where(n => n == "G1000" ? panelAIR1000.Licence.Ga : panelAIR1000.Licence.A320)),
+            }, "Your licence codes are in the e-mail of your order (G1000, A320).", button: ("Enter a code", () =>
+            {
+                using var f = new LicenceForm();
+                f.ShowDialog(this);
+                Refresh2();
+            }));
+
             // 1. Gestos de Windows (lliscar des de la vora obre menús de Windows: la roda del trim és a la vora)
             AddStep(new Step
             {
@@ -240,7 +258,7 @@ namespace SimConnect3
             return AppSettings.Instance.TouchScreenConfigured ? null : "Touch the panelAIR screen to finish.";
         }
 
-        void AddStep(Step s, string note, bool italic = false, bool sidePicker = false)
+        void AddStep(Step s, string note, bool italic = false, bool sidePicker = false, (string text, Action click)? button = null)
         {
             var box = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, MinimumSize = new Size(RowW, 0), MaximumSize = new Size(RowW, 0), BackColor = RowBg, Padding = new Padding(16, 12, 16, 12), Margin = new Padding(0, 0, 0, 6) };
             var top = new TableLayoutPanel { ColumnCount = 2, RowCount = 1, AutoSize = true, MinimumSize = new Size(RowW - 32, 0), MaximumSize = new Size(RowW - 32, 0), Margin = new Padding(0) };
@@ -254,6 +272,13 @@ namespace SimConnect3
             top.Controls.Add(left, 0, 0); top.Controls.Add(s.State, 1, 0);
             box.Controls.Add(top);
             box.Controls.Add(new Label { Text = note, Font = new Font("Segoe UI", 10f, italic ? FontStyle.Italic : FontStyle.Regular), ForeColor = Grey, AutoSize = true, MaximumSize = new Size(RowW - 32, 0), Margin = new Padding(0, 6, 0, 0) });
+            if (button is (string bt, Action click))
+            {
+                var b = new Button { Text = bt, Size = new Size(160, 40), FlatStyle = FlatStyle.Flat, BackColor = Orange, ForeColor = Color.White, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold), Margin = new Padding(0, 10, 0, 0) };
+                b.FlatAppearance.BorderSize = 0;
+                b.Click += (o, e) => { if (!_busy) click(); };
+                box.Controls.Add(b);
+            }
             if (sidePicker && !s.IsDone())
             {
                 var picks = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, WrapContents = false, AutoSize = true, Margin = new Padding(0, 10, 0, 0) };
@@ -282,7 +307,7 @@ namespace SimConnect3
             foreach (var s in _steps)
             {
                 if (_busy) break;
-                if (s.IsDone()) { s.Error = null; SetState(s, "✔ Done", Green); }
+                if (s.IsDone()) { s.Error = null; SetState(s, s.DoneText?.Invoke() ?? "✔ Done", Green); }
                 else if (s.Error != null) SetState(s, s.Error, Red);
                 else SetState(s, "Not done", Grey);
             }
@@ -304,7 +329,8 @@ namespace SimConnect3
             {
                 foreach (var s in _steps)
                 {
-                    if (s.IsDone()) { SetState(s, "✔ Done", Green); continue; }
+                    if (s.IsDone()) { SetState(s, s.DoneText?.Invoke() ?? "✔ Done", Green); continue; }
+                    if (s.Manual) continue;   // (el fa el client: botó de la seva fila)
                     bool screen = s.Name.StartsWith("Screen");
                     SetState(s, "Working…", Orange);
                     string? err;

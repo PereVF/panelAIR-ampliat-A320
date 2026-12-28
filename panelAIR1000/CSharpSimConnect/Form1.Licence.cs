@@ -44,27 +44,50 @@ namespace SimConnect3
             panelAIR1000.Licence.Changed += () =>
             {
                 if (!IsHandleCreated || IsDisposed) return;
-                try { BeginInvoke(new Action(() => { UpdateLicenceLock(); pbMain?.Invalidate(); })); } catch { }
+                try
+                {
+                    BeginInvoke(new Action(() =>
+                    {
+                        // (Pere 2026-12-28) en DEMO perquè la llicència no s'havia pogut renovar: quan torna a funcionar (el PC
+                        // s'ha connectat a internet), l'app es torna a obrir sola en mode complet. Amb la finestra de
+                        // llicències oberta no: ho fa en tancar-la (OpenLicenceForm).
+                        if (!_licFormOpen && MaybeLeaveDemoLicensed()) return;
+                        UpdateLicenceLock(); pbMain?.Invalidate();
+                    }));
+                }
+                catch { }
+            };
+            // (Pere 2026-12-28) fa 10 dies que no es pot parlar amb la web: avís amb el dia que deixarà de funcionar
+            panelAIR1000.Licence.RenewSoon += by =>
+            {
+                if (!IsHandleCreated || IsDisposed) return;
+                try { BeginInvoke(new Action(() => LicenceForm.ShowRenewNotice(this, by))); } catch { }
             };
         }
+
+        private bool _licFormOpen;
 
         private void OpenLicenceForm()
         {
             using var f = new LicenceForm();
-            f.ShowDialog(this);
-            // (Pere 2026-12-23) en DEMO per falta de llicència: si se n'ha activat una, l'app es torna a obrir en mode complet
-            if (IsDemoMode && DemoNoLicence && panelAIR1000.Licence.Any && !_leavingDemo)
-            {
-                _leavingDemo = true;
-                try
-                {
-                    Process.Start(new ProcessStartInfo(Application.ExecutablePath) { UseShellExecute = false });
-                    BeginInvoke(new Action(() => { try { Application.Exit(); } catch { Environment.Exit(0); } }));
-                    return;
-                }
-                catch { _leavingDemo = false; }
-            }
+            _licFormOpen = true;
+            try { f.ShowDialog(this); } finally { _licFormOpen = false; }
+            if (MaybeLeaveDemoLicensed()) return;
             UpdateLicenceLock();
+        }
+
+        /// <summary>(Pere 2026-12-23) En DEMO per falta de llicència: si ara n'hi ha alguna, l'app es torna a obrir en mode complet.</summary>
+        private bool MaybeLeaveDemoLicensed()
+        {
+            if (!(IsDemoMode && DemoNoLicence && panelAIR1000.Licence.Any && !_leavingDemo)) return false;
+            _leavingDemo = true;
+            try
+            {
+                Process.Start(new ProcessStartInfo(Application.ExecutablePath) { UseShellExecute = false });
+                BeginInvoke(new Action(() => { try { Application.Exit(); } catch { Environment.Exit(0); } }));
+                return true;
+            }
+            catch { _leavingDemo = false; return false; }
         }
 
         // ── (Pere 2026-12-23) ⚙ i pantalla AUX dins la finestra DEMO, a la seva escala ──
@@ -208,9 +231,12 @@ namespace SimConnect3
             }
 
             string ended = TrialEnded ? "The 10-minute trial has ended.\n" : "";
+            // (Pere 2026-12-28) la llicència hi és però fa més de 14 dies que no es renova: només cal internet
+            string renew(string n) => panelAIR1000.Licence.NeedsInternet.Contains(n)
+                ? "\nConnect this PC to the internet to renew it:\nit works again by itself." : "";
             _licLockText!.Text = _a320Active
-                ? "A320\n\n" + ended + "This cockpit needs the A320 licence."
-                : (_g3000Active ? "TBM 930" : "G1000") + "\n\n" + ended + "This cockpit needs the G1000 licence.";
+                ? "A320\n\n" + ended + "This cockpit needs the A320 licence." + renew("A320")
+                : (_g3000Active ? "TBM 930" : "G1000") + "\n\n" + ended + "This cockpit needs the G1000 licence." + renew("G1000");
             _licLock.Dock = pbMain.Dock;
             if (pbMain.Dock == DockStyle.None) _licLock.Bounds = pbMain.Bounds;
             _licLock.Visible = true;

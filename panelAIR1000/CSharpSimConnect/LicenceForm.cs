@@ -63,12 +63,13 @@ namespace SimConnect3
                 flow.Controls.Add(new Label { Text = "(development build: all enabled)", Font = new Font("Segoe UI", 9f, FontStyle.Italic), ForeColor = Grey, AutoSize = true, Margin = new Padding(0, 0, 0, 8) });
 
             foreach (var n in Licence.Names) flow.Controls.Add(BuildRow(n));
+            flow.Controls.Add(BuildLifeRow());
             // avís de l'última activació (es crea visible i s'amaga a Load, perquè Windows l'escali bé)
             _note = new Label { Text = " ", Font = new Font("Segoe UI", 11f, FontStyle.Bold), ForeColor = Green, AutoSize = true, MaximumSize = new Size(640, 0), Margin = new Padding(0, 10, 0, 0) };
             flow.Controls.Add(_note);
 
-            flow.Controls.Add(Body("Each code works on one PC at a time. Activating it on another PC moves it there (this PC stops using it). "
-                                 + $"Without internet the app keeps working for {Licence.OfflineDays} days.", top: 14));
+            flow.Controls.Add(Body("Each code works on one PC at a time. Activating it on another PC moves it there (the other PC stops using it). "
+                                 + $"Without internet the app keeps working for {Licence.OfflineDays} days (it warns you after {Licence.WarnDays}).", top: 14));
             var shop = new LinkLabel { Text = "Buy licences: " + Licence.ShopUrl, AutoSize = true, Font = new Font("Segoe UI", 11f), LinkColor = Orange, Margin = new Padding(0, 0, 0, 16) };
             shop.LinkClicked += (s, e) => { try { Process.Start(new ProcessStartInfo { FileName = Licence.ShopUrl, UseShellExecute = true }); } catch { } };
             flow.Controls.Add(shop);
@@ -81,7 +82,7 @@ namespace SimConnect3
             CancelButton = close;
             // Els camps i els botons que comencen amagats es fan visibles i s'amaguen quan la finestra ja existeix: Windows
             // només escala bé (DPI) la lletra dels controls que es veuen en aquell moment (els amagats sortien a la meitat).
-            Load += (s, e) => { foreach (var r in _rows) r.Editor.Visible = false; _note.Visible = false; Fill(); };
+            Load += (s, e) => { foreach (var r in _rows) r.Editor.Visible = false; _lifeEd.Visible = false; _note.Visible = false; Fill(); };
             Licence.Changed += OnChanged;
             FormClosed += (s, e) => Licence.Changed -= OnChanged;
         }
@@ -155,6 +156,7 @@ namespace SimConnect3
             bool open = !r.Editor.Visible;
             SuspendLayout();
             foreach (var o in _rows) if (o != r) o.Editor.Visible = false;
+            _lifeEd.Visible = false;
             if (open)
             {
                 if (string.IsNullOrWhiteSpace(r.Mail.Text)) r.Mail.Text = _lastMail;
@@ -177,6 +179,15 @@ namespace SimConnect3
             string mail = r.Mail.Text.Trim(), code = r.Code.Text.Trim();
             if (mail == "" || code == "") { Say(r, "Enter the e-mail address of the order and the code.", Red); return; }
             _lastMail = mail;
+            // (2026-12-28) un codi de per vida enganxat aquí també val
+            if (Licence.LooksLikeLifeCode(code))
+            {
+                string? le = Licence.ActivateLife(code);
+                if (le != null) { Say(r, le, Red); return; }
+                r.Code.Text = ""; r.Msg.Text = "";
+                SuspendLayout(); r.Editor.Visible = false; AcceptButton = null; Fill(); LifeDone(); ResumeLayout(true);
+                return;
+            }
             r.Activate.Enabled = false;
             Say(r, "Checking…", Grey);
             string? err = await Licence.RefreshAsync(code, mail);
@@ -192,14 +203,115 @@ namespace SimConnect3
             AcceptButton = null;
             Fill();
             _note.ForeColor = Green;
-            _note.Text = got != null && got.Licence != r.Name
+            _note.Text = (got != null && got.Licence != r.Name
                 ? $"✔ That was a {got.Licence} code: {got.Licence} ({What(got.Licence)}) is now active on this PC."
-                : $"✔ {r.Name} ({What(r.Name)}) is now active on this PC.";
+                : $"✔ {r.Name} ({What(r.Name)}) is now active on this PC.")
+                + " If it was active on another PC, it stops working there.";
             _note.Visible = true;
             ResumeLayout(true);
         }
 
         static void Say(Row r, string text, Color c) { r.Msg.ForeColor = c; r.Msg.Text = text; }
+
+        // ── (Pere 2026-12-28) Codi de per vida ───────────────────────────────────────────────────────────────────────
+        Panel _lifeEd = null!;
+        TextBox _lifeText = null!;
+        Label _lifeState = null!, _lifeMsg = null!;
+        LinkLabel _lifeLink = null!;
+        Button _lifeCopy = null!;
+
+        /// <summary>A sota de les llicències: "I have a lifetime code" (obre un camp gran on enganxar-lo) o, si ja n'hi ha un,
+        /// "✔ Lifetime licence" i el botó per copiar-lo (per guardar-lo).</summary>
+        Control BuildLifeRow()
+        {
+            var box = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = new Padding(0, 6, 0, 2) };
+            var line = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = Padding.Empty };
+            _lifeState = new Label { Text = " ", Font = new Font("Segoe UI", 11f, FontStyle.Bold), ForeColor = Green, AutoSize = true, MaximumSize = new Size(500, 0), Margin = new Padding(0, 9, 10, 0) };
+            _lifeCopy = new Button { Text = "Copy code", Size = new Size(124, 36), FlatStyle = FlatStyle.Flat, ForeColor = Ink, Font = new Font("Segoe UI", 10f), Margin = new Padding(0, 4, 0, 4) };
+            _lifeCopy.Click += (s, e) =>
+            {
+                try { Clipboard.SetText(Licence.LifeCode); _note.ForeColor = Green; _note.Text = "✔ Lifetime code copied. Keep it somewhere safe (it works on any PC)."; _note.Visible = true; }
+                catch { }
+            };
+            _lifeLink = new LinkLabel { Text = "I have a lifetime code", AutoSize = true, Font = new Font("Segoe UI", 10.5f), LinkColor = Grey, ActiveLinkColor = Orange, Margin = new Padding(0, 10, 0, 0) };
+            _lifeLink.LinkClicked += (s, e) => ToggleLife();
+            line.Controls.AddRange(new Control[] { _lifeState, _lifeCopy, _lifeLink });
+            box.Controls.Add(line);
+
+            var ed = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                                           BackColor = Color.FromArgb(246, 247, 249), Padding = new Padding(18, 12, 18, 12), Margin = new Padding(0, 4, 0, 10) };
+            ed.Controls.Add(Caption("Lifetime code: paste the whole code from the e-mail"));
+            _lifeText = new TextBox { Font = new Font("Consolas", 10f), Width = 560, Height = 120, Multiline = true, WordWrap = true, ScrollBars = ScrollBars.Vertical, Margin = new Padding(0, 0, 0, 6) };
+            ed.Controls.Add(_lifeText);
+            var btns = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = new Padding(0, 6, 0, 0) };
+            var act = new Button { Text = "Activate on this PC", Size = new Size(220, 44), FlatStyle = FlatStyle.Flat, BackColor = Orange, ForeColor = Color.White, Font = new Font("Segoe UI", 11f, FontStyle.Bold), Margin = new Padding(0, 0, 10, 0) };
+            act.FlatAppearance.BorderSize = 0;
+            act.Click += (s, e) =>
+            {
+                string? err = Licence.ActivateLife(_lifeText.Text);
+                if (err != null) { _lifeMsg.ForeColor = Red; _lifeMsg.Text = err; return; }
+                SuspendLayout(); _lifeText.Text = ""; _lifeMsg.Text = ""; _lifeEd.Visible = false; Fill(); LifeDone(); ResumeLayout(true);
+            };
+            var cancel = new Button { Text = "Cancel", Size = new Size(110, 44), FlatStyle = FlatStyle.Flat, ForeColor = Ink, Font = new Font("Segoe UI", 11f), Margin = Padding.Empty };
+            cancel.Click += (s, e) => ToggleLife();
+            btns.Controls.Add(act);
+            btns.Controls.Add(cancel);
+            ed.Controls.Add(btns);
+            _lifeMsg = new Label { Text = "", Font = new Font("Segoe UI", 10.5f, FontStyle.Bold), AutoSize = true, MaximumSize = new Size(560, 0), Margin = new Padding(0, 8, 0, 0) };
+            ed.Controls.Add(_lifeMsg);
+            _lifeEd = ed;
+            box.Controls.Add(ed);
+            return box;
+        }
+
+        void ToggleLife()
+        {
+            bool open = !_lifeEd.Visible;
+            SuspendLayout();
+            foreach (var o in _rows) o.Editor.Visible = false;
+            if (open) { _lifeText.Text = ""; _lifeMsg.Text = ""; _note.Visible = false; }
+            _lifeEd.Visible = open;
+            AcceptButton = null;   // (Enter fa salt de línia dins el camp)
+            ResumeLayout(true);
+            if (open) _lifeText.Focus();
+        }
+
+        void LifeDone()
+        {
+            _note.ForeColor = Green;
+            _note.Text = "✔ Lifetime licence active on this PC (" + string.Join(", ", Licence.LifeLicences) + "): it works without internet, forever.";
+            _note.Visible = true;
+        }
+
+        static Form? _renew;
+        /// <summary>(Pere 2026-12-28) Avís: fa 10 dies que l'app no pot parlar amb la web. No bloqueja l'app (es pot continuar
+        /// volant); surt a la pantalla de la finestra que l'obre.</summary>
+        internal static void ShowRenewNotice(Form owner, DateTime by)
+        {
+            if (_renew != null && !_renew.IsDisposed) return;
+            var f = new Form
+            {
+                AutoScaleDimensions = new SizeF(96f, 96f), AutoScaleMode = AutoScaleMode.Dpi, Text = "panelAIR licence",
+                FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, ShowInTaskbar = false,
+                BackColor = Color.White, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(36, 28, 36, 28), TopMost = true, Owner = owner,
+            };
+            CenterOn4K(f);
+            var flow = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Fill };
+            flow.Controls.Add(new Label { Text = "LICENCE", Font = new Font("Segoe UI", 11f, FontStyle.Bold), ForeColor = Orange, AutoSize = true, Margin = new Padding(0, 0, 0, 6) });
+            flow.Controls.Add(new Label { Text = "Connect this PC to the internet", Font = new Font("Segoe UI", 22f, FontStyle.Bold), ForeColor = Ink, AutoSize = true, Margin = new Padding(0, 0, 0, 10) });
+            string when = by.ToString("d MMMM yyyy, HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+            flow.Controls.Add(Body($"Your panelAIR licence has not been renewed online for more than {Licence.WarnDays} days. Connect this PC to the internet before {when}: it renews by itself."));
+            flow.Controls.Add(Body("If not, the licence stops working on that day. It works again as soon as the PC connects."));
+            var ok = new Button { Text = "OK", Size = new Size(140, 40), FlatStyle = FlatStyle.Flat, BackColor = Orange, ForeColor = Color.White, Font = new Font("Segoe UI", 11f, FontStyle.Bold) };
+            ok.FlatAppearance.BorderSize = 0;
+            ok.Click += (s, e) => f.Close();
+            flow.Controls.Add(ok);
+            f.Controls.Add(flow);
+            f.AcceptButton = ok;
+            f.FormClosed += (s, e) => { _renew = null; f.Dispose(); };
+            _renew = f;
+            f.Show(owner);
+        }
 
         /// <summary>Al mig de la pantalla de la finestra que l'obre (la 4K del panelAIR; en DEMO, la de la finestra DEMO). Primer s'hi
         /// posa i després se centra: en entrar-hi, Windows la fa créixer (escala del 200 %), i centrar-la amb la mida d'abans la
@@ -244,7 +356,8 @@ namespace SimConnect3
                 var c = Licence.Codes.FirstOrDefault(x => x.Licence == n && x.State == "ok")
                      ?? Licence.Codes.FirstOrDefault(x => x.Licence == n);
                 bool on = n == "G1000" ? Licence.Ga : Licence.A320;
-                r.State.Text = on ? "✔ Active" + (c != null ? "  ·  " + c.Code : "")
+                r.State.Text = Licence.LifeLicences.Contains(n) && !Licence.DevMode ? "✔ Lifetime"
+                             : on ? "✔ Active" + (c != null ? "  ·  " + c.Code : "")
                              : c?.State == "other_pc" ? "Active on another PC"
                              : c?.State == "revoked" ? "Disabled"
                              : c?.State == "ok" ? $"Not confirmed for {Licence.OfflineDays} days: connect to the internet"
@@ -256,6 +369,12 @@ namespace SimConnect3
                 r.Enter.Visible = !on && !Licence.DevMode;
                 if (r.Remove != null) r.Remove.Visible = Licence.Codes.Any(x => x.Licence == n);
             }
+            // codi de per vida
+            bool life = Licence.Lifetime;
+            _lifeState.Text = life ? "✔ Lifetime licence on this PC: " + string.Join(", ", Licence.LifeLicences) : " ";
+            _lifeState.Visible = life;
+            _lifeCopy.Visible = life;
+            _lifeLink.Visible = !Licence.DevMode && !(Licence.LifeLicences.Contains("G1000") && Licence.LifeLicences.Contains("A320"));
             ResumeLayout(true);
         }
     }
