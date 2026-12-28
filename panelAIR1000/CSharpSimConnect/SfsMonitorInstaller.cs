@@ -9,7 +9,10 @@ namespace SimConnect3
     /// <summary>Descarrega i instal·la SFSmonitor en una carpeta fixa local, sense necessitar cap altra acció de l'usuari.</summary>
     public static class SfsMonitorInstaller
     {
-        private const string DownloadUrl = "https://simflightservices.com/wp-content/uploads/2026/12/SFSmonitor_V7_0_beta.zip";
+        // Adreça fixa (Pere 2026-12-28): cada versió nova es penja amb aquest mateix nom, i l'app no s'ha de tocar.
+        // Mentre no hi sigui, es baixa la V7 beta.
+        private const string DownloadUrl = "https://simflightservices.com/wp-content/uploads/sfs-downloads/SFSmonitor.zip";
+        private const string FallbackUrl = "https://simflightservices.com/wp-content/uploads/2026/12/SFSmonitor_V7_0_beta.zip";
         private static readonly HttpClient _http = new HttpClient();
 
         /// <summary>Descarrega, desempaqueta i retorna la ruta completa de SFSmonitor.exe, o null si no s'ha trobat dins el paquet.</summary>
@@ -21,7 +24,9 @@ namespace SimConnect3
 
             string tempZip = Path.Combine(Path.GetTempPath(), "panelAIR_SFSmonitor_" + Guid.NewGuid() + ".zip");
 
-            using (var response = await _http.GetAsync(DownloadUrl))
+            var response = await _http.GetAsync(DownloadUrl);
+            if (!response.IsSuccessStatusCode) { response.Dispose(); response = await _http.GetAsync(FallbackUrl); }
+            using (response)
             {
                 response.EnsureSuccessStatusCode();
                 using var fs = File.Create(tempZip);
