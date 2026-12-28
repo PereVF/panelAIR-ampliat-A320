@@ -69,9 +69,12 @@ namespace SimConnect3
 
             flow.Controls.Add(Body("Each code works on one PC at a time. Activating it on another PC moves it there (the other PC stops using it). "
                                  + $"Without internet the app keeps working for {Licence.OfflineDays} days (it warns you after {Licence.WarnDays}).", top: 14));
-            var shop = new LinkLabel { Text = "Buy licences: " + Licence.ShopUrl, AutoSize = true, Font = new Font("Segoe UI", 11f), LinkColor = Orange, Margin = new Padding(0, 0, 0, 16) };
+            var shop = new LinkLabel { Text = "Buy licences: " + Licence.ShopUrl, AutoSize = true, Font = new Font("Segoe UI", 11f), LinkColor = Orange, Margin = new Padding(0, 0, 0, 4) };
             shop.LinkClicked += (s, e) => { try { Process.Start(new ProcessStartInfo { FileName = Licence.ShopUrl, UseShellExecute = true }); } catch { } };
             flow.Controls.Add(shop);
+            var privacy = new LinkLabel { Text = "Privacy policy", AutoSize = true, Font = new Font("Segoe UI", 9f), LinkColor = Grey, Margin = new Padding(0, 0, 0, 16) };
+            privacy.LinkClicked += (s, e) => { try { Process.Start(new ProcessStartInfo { FileName = Licence.PrivacyUrl, UseShellExecute = true }); } catch { } };
+            flow.Controls.Add(privacy);
 
             var close = new Button { Text = "Close", Size = new Size(140, 40), FlatStyle = FlatStyle.Flat, ForeColor = Ink, Font = new Font("Segoe UI", 11f) };
             close.Click += (s, e) => { DialogResult = Licence.Any ? DialogResult.OK : DialogResult.Cancel; Close(); };

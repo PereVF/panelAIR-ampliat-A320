@@ -51,6 +51,7 @@ internal static class Licence
 #endif
 
     public const string ShopUrl = "https://simflightservices.com/shop/air-panels/";
+    public const string PrivacyUrl = "https://simflightservices.com/privacy-policy/";
     /// <summary>(Pere 2026-12-29) Repositori públic de GitHub on la web deixa cada dia la nota "estic viva".</summary>
     public const string NoteRepo = "PereVF/panelair-status";
 #if PANELAIR_LIC
