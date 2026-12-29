@@ -67,11 +67,11 @@ namespace SimConnect3
 
         private bool _licFormOpen;
 
-        private void OpenLicenceForm()
+        internal void OpenLicenceForm(IWin32Window? owner = null)
         {
             using var f = new LicenceForm();
             _licFormOpen = true;
-            try { f.ShowDialog(this); } finally { _licFormOpen = false; }
+            try { f.ShowDialog(owner ?? this); } finally { _licFormOpen = false; }
             if (MaybeLeaveDemoLicensed()) return;
             UpdateLicenceLock();
         }

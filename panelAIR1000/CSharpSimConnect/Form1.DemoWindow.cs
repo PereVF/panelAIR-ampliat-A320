@@ -385,10 +385,13 @@ namespace SimConnect3
                 ForeColor = Color.White,
                 Font = new Font("Segoe UI", 13f, FontStyle.Bold),
                 DialogResult = DialogResult.OK,
-                Margin = new Padding(0, 6, 0, 0),
+                Margin = new Padding(0, 0, 14, 0),
             };
             ok.FlatAppearance.BorderSize = 0;
-            flow.Controls.Add(ok);
+            // (Pere 2026-12-29) fila de botons: qui crida pot afegir-n'hi un altre al costat de l'OK (nom "demoButtons")
+            var buttons = new FlowLayoutPanel { Name = "demoButtons", FlowDirection = FlowDirection.LeftToRight, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = new Padding(0, 6, 0, 0) };
+            buttons.Controls.Add(ok);
+            flow.Controls.Add(buttons);
             form.Controls.Add(flow);
             form.AcceptButton = ok;
             return form;

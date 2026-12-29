@@ -4842,10 +4842,22 @@ namespace SimConnect3
 
         private void frmMain_Load(object sender, EventArgs e)
         {
+            // (Pere 2026-12-29) Hi ha la pantalla 4K de panelAIR però cap llicència (client nou): en lloc de l'avís de DEMO,
+            // la guia "Let's get you ready to fly" amb la llicència com a primer pas. En posar el codi l'app es torna a obrir
+            // en mode complet (MaybeLeaveDemoLicensed) i la guia hi continua; "Try DEMO" (o tancar-la) = DEMO de 10 minuts.
+            bool licenceGuide = IsDemoMode && DemoNoLicence && panelAIR1000.Licence.NeedsInternet.Count == 0;
+            if (licenceGuide)
+            {
+                using var guide = new ReadyToFlyForm(this, demo: true);
+                guide.ShowDialog(this);
+                if (_leavingDemo) return;
+            }
             if (IsDemoMode)
             {
                 // (Pere 2026-12-23) Quadre de benvinguda: paràgrafs que fan salts de línia a una amplada fixa, igual a
-                // qualsevol DPI, al mig de la finestra DEMO (BuildDemoDialog, Form1.DemoWindow.cs)
+                // qualsevol DPI, al mig de la finestra DEMO (BuildDemoDialog, Form1.DemoWindow.cs). (No surt si ja ha sortit la
+                // guia amb la llicència: allà ja diu el que és la DEMO.)
+                if (!licenceGuide)
                 {
                     const FontStyle R = FontStyle.Regular, B = FontStyle.Bold, I = FontStyle.Italic;
                     var paras = new System.Collections.Generic.List<(DemoText, int)>();
@@ -4867,9 +4879,17 @@ namespace SimConnect3
                     // (Pere 2026-12-24) el mode complet només demana dues coses: la pantalla i una llicència, G1000 o A320
                     paras.Add((new DemoText(("The full version needs your ", I), ("panelAIR", I | B), (" 4K touchscreen and a G1000 or A320 licence.", I)), 22));
                     using var welcomeForm = BuildDemoDialog("panelAIR App — DEMO", paras.ToArray());
+                    // (Pere 2026-12-29) qui ja té el codi (encara sense la pantalla) no l'ha d'anar a buscar a ⚙ › LICENCE
+                    if (noLicence && !renew && welcomeForm.Controls.Find("demoButtons", true).FirstOrDefault() is Control demoButtons)
+                    {
+                        var haveCode = new Button { Text = "I have a licence code", AutoSize = true, MinimumSize = new Size(0, 44), Padding = new Padding(12, 0, 12, 0), FlatStyle = FlatStyle.Flat, ForeColor = Color.FromArgb(22, 32, 42), Font = new Font("Segoe UI", 11f), Margin = Padding.Empty };
+                        haveCode.Click += (hs, he) => { welcomeForm.Hide(); OpenLicenceForm(); if (!_leavingDemo && !welcomeForm.IsDisposed) welcomeForm.Close(); };
+                        demoButtons.Controls.Add(haveCode);
+                    }
                     welcomeForm.StartPosition = FormStartPosition.Manual;
                     welcomeForm.Shown += (ws, we) => CenterOnWindow(welcomeForm, this.Bounds);
                     welcomeForm.ShowDialog(this);
+                    if (_leavingDemo) return;
                 }
 
                 _demoStartTime = DateTime.Now;

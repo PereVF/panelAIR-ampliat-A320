@@ -63,12 +63,14 @@ namespace SimConnect3
         readonly Label _title, _body;
         readonly Button _go, _later;
         readonly Form? _app;
+        readonly bool _demo;   // (Pere 2026-12-29) en DEMO perquè falta la llicència: primer pas, el codi
         DisplaySetup.Side? _side;
         bool _busy;
 
-        public ReadyToFlyForm(Form? app)
+        public ReadyToFlyForm(Form? app, bool demo = false)
         {
             _app = app;
+            _demo = demo;
             AutoScaleDimensions = new SizeF(96f, 96f);
             AutoScaleMode = AutoScaleMode.Dpi;
             Text = "panelAIR";
@@ -101,6 +103,15 @@ namespace SimConnect3
             _go.Click += async (s, e) => await RunAll();
             _later = new Button { Text = "Later", Size = new Size(140, 52), FlatStyle = FlatStyle.Flat, ForeColor = Ink, Font = new Font("Segoe UI", 11f), Margin = new Padding(0) };
             _later.Click += (s, e) => Close();
+            if (_demo)
+            {
+                // (Pere 2026-12-29) client nou amb la pantalla però sense llicència: primer el codi; si no en té, DEMO
+                _title.Text = "Welcome to panelAIR";
+                _body.Text = "Start with your licence code: it's in the e-mail of your order. Press Enter a code below.\n"
+                           + "No licence yet? Try panelAIR in DEMO mode for 10 minutes.";
+                _later.Text = "Try DEMO (10 minutes)";
+                _later.Size = new Size(250, 52);
+            }
             buttons.Controls.Add(_go); buttons.Controls.Add(_later);
             flow.Controls.Add(buttons);
             flow.Controls.Add(new Label
@@ -130,6 +141,8 @@ namespace SimConnect3
                 DoneText = () => "✔ " + string.Join(", ", panelAIR1000.Licence.Names.Where(n => n == "G1000" ? panelAIR1000.Licence.Ga : panelAIR1000.Licence.A320)),
             }, "Your licence codes are in the e-mail of your order (G1000, A320).", button: ("Enter a code", () =>
             {
+                // (en DEMO, per la finestra de l'app: en activar-ne una, l'app es torna a obrir en mode complet en tancar-la)
+                if (_demo && _app is frmMain m) { m.OpenLicenceForm(this); if (!IsDisposed) Refresh2(); return; }
                 using var f = new LicenceForm();
                 f.ShowDialog(this);
                 Refresh2();
