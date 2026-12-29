@@ -260,7 +260,7 @@ namespace SimConnect3
                 var c = Licence.Codes.FirstOrDefault(x => x.Licence == n && x.State == "ok")
                      ?? Licence.Codes.FirstOrDefault(x => x.Licence == n);
                 bool on = n == "G1000" ? Licence.Ga : Licence.A320;
-                r.State.Text = on ? "✔ Active" + (c != null ? "  ·  " + c.Code : "")
+                r.State.Text = on ? "✔ Active" + (c != null ? "  ·  ••••-" + c.Code.Substring(Math.Max(0, c.Code.Length - 4)) : "")
                              : c?.State == "other_pc" ? "Active on another PC"
                              : c?.State == "revoked" ? "Disabled"
                              : c?.State == "ok" ? $"Not confirmed for {Licence.OfflineDays} days: connect to the internet"
