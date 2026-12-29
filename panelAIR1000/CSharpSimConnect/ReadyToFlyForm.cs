@@ -33,39 +33,44 @@ namespace SimConnect3
     }
 
     /// <summary>
-    /// (Pere 2026-12-25, plug &amp; fly) El primer cop que s'obre l'app en mode complet: una sola finestra que ho deixa tot a
-    /// punt, com un mòbil nou, amb un sol botó. Fa sol el que es pot fer sol (gestos de Windows, SFS Link, SFSmonitor si
-    /// hi ha un rotAIR o pulsAIR, la pantalla al seu lloc i al 200 %) i guia el que necessita el dit (el tàctil). El Setup Wizard es
-    /// queda a l'AUX per refer qualsevol pas. Mateix estil que la finestra de l'SFS Link i la de llicències.
+    /// (Pere 2026-12-25, plug &amp; fly; 2026-12-29 pas a pas) Guia del primer cop. Un pas cada vegada ("Step 2 of 5"), cadascun
+    /// amb el seu botó i "Skip". Fa sol el que es pot fer sol (gestos de Windows, SFS Link, SFSmonitor si hi ha un rotAIR o
+    /// pulsAIR, la pantalla al seu lloc i al 200 %) i guia el que necessita el dit (el tàctil). Només hi surten els passos que
+    /// falten. El Setup Wizard es queda a l'AUX per refer qualsevol pas.
+    /// En DEMO perquè falta la llicència (hi ha la pantalla 4K): primer la tria "Try DEMO (10 minutes)" / "Full version";
+    /// en activar un codi l'app es torna a obrir en mode complet i la guia hi continua.
     /// Ordre: primer el que no tanca res (gestos, SFS Link, SFSmonitor), després el tàctil (cal tocar la pantalla) i al
     /// final la pantalla (canviar l'escala obliga a tornar a obrir l'app).
     /// </summary>
     public class ReadyToFlyForm : Form
     {
         static readonly Color Orange = Color.FromArgb(235, 91, 37), Ink = Color.FromArgb(22, 32, 42), Grey = Color.FromArgb(102, 114, 127),
-                              Green = Color.FromArgb(30, 140, 60), Red = Color.FromArgb(190, 40, 40), RowBg = Color.FromArgb(245, 247, 249);
-        const int RowW = 640;
+                              Green = Color.FromArgb(30, 140, 60), Red = Color.FromArgb(190, 40, 40), Line = Color.FromArgb(200, 205, 212);
+        const int RowW = 620;
 
         sealed class Step
         {
-            public string Name = "", Need = "";
+            public string Name = "", Need = "", Note = "", Action = "";
+            public bool Italic, SidePicker;
             public Func<bool> IsDone = () => false;
             public Func<Task<string?>> Run = () => Task.FromResult<string?>(null);   // (null = bé; si no, el text de l'error)
-            public Label State = null!;
-            public string? Error;
-            public Control Row = null!;
-            /// <summary>(2026-12-28) Pas que fa el client (no el "Set up everything"): text de l'estat quan està fet.</summary>
-            public bool Manual;
-            public Func<string>? DoneText;
+            public Control Page = null!;
+            public Label Error = null!;
+            public Button ActionBtn = null!, SkipBtn = null!;
         }
 
         readonly List<Step> _steps = new();
-        readonly Label _title, _body;
-        readonly Button _go, _later;
+        readonly List<Step> _skipped = new();
+        readonly FlowLayoutPanel _page;
         readonly Form? _app;
-        readonly bool _demo;   // (Pere 2026-12-29) en DEMO perquè falta la llicència: primer pas, el codi
+        readonly bool _demo;   // (Pere 2026-12-29) en DEMO perquè falta la llicència: primer, DEMO o versió completa
+        List<Step> _todo = new();
+        int _index = -1;       // (-1 = pàgina de la tria DEMO / versió completa)
         DisplaySetup.Side? _side;
         bool _busy;
+        Control? _choicePage, _donePage;
+        Label _doneTitle = null!, _doneBody = null!, _doneRestart = null!;
+        Button _doneClose = null!;
 
         public ReadyToFlyForm(Form? app, bool demo = false)
         {
@@ -83,75 +88,38 @@ namespace SimConnect3
             Padding = new Padding(40);
             TopMost = true;
 
-            var flow = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Fill };
-            flow.Controls.Add(new Label { Text = "PANELAIR SETUP", Font = new Font("Segoe UI", 11f, FontStyle.Bold), ForeColor = Orange, AutoSize = true, Margin = new Padding(0, 0, 0, 8) });
-            _title = new Label { Text = "Let's get you ready to fly", Font = new Font("Segoe UI", 22f, FontStyle.Bold), ForeColor = Ink, AutoSize = true, Margin = new Padding(0, 0, 0, 12) };
-            flow.Controls.Add(_title);
-            _body = new Label
-            {
-                Text = "Press the button and panelAIR will set everything up for you. You'll only need to touch the panelAIR screen once.",
-                Font = new Font("Segoe UI", 11f), ForeColor = Grey, AutoSize = true, MaximumSize = new Size(RowW, 0), Margin = new Padding(0, 0, 0, 20)
-            };
-            flow.Controls.Add(_body);
-
+            _page = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Fill, MinimumSize = new Size(RowW, 0) };
+            Controls.Add(_page);
             BuildSteps();
-            foreach (var s in _steps) flow.Controls.Add(s.Row);
-
-            var buttons = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, WrapContents = false, AutoSize = true, Margin = new Padding(0, 22, 0, 0) };
-            _go = new Button { Text = "Set up everything", Size = new Size(260, 52), FlatStyle = FlatStyle.Flat, BackColor = Orange, ForeColor = Color.White, Font = new Font("Segoe UI", 13f, FontStyle.Bold), Margin = new Padding(0, 0, 14, 0) };
-            _go.FlatAppearance.BorderSize = 0;
-            _go.Click += async (s, e) => await RunAll();
-            _later = new Button { Text = "Later", Size = new Size(140, 52), FlatStyle = FlatStyle.Flat, ForeColor = Ink, Font = new Font("Segoe UI", 11f), Margin = new Padding(0) };
-            _later.Click += (s, e) => Close();
-            if (_demo)
-            {
-                // (Pere 2026-12-29) client nou amb la pantalla però sense llicència: primer el codi; si no en té, DEMO
-                _title.Text = "Welcome to panelAIR";
-                _body.Text = "Start with your licence code: it's in the e-mail of your order. Press Enter a code below.\n"
-                           + "No licence yet? Try panelAIR in DEMO mode for 10 minutes.";
-                _later.Text = "Try DEMO (10 minutes)";
-                _later.Size = new Size(250, 52);
-            }
-            buttons.Controls.Add(_go); buttons.Controls.Add(_later);
-            flow.Controls.Add(buttons);
-            flow.Controls.Add(new Label
-            {
-                Text = "You can redo any step later from the Setup Wizard (AUX screen).",
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Italic), ForeColor = Grey, AutoSize = true, MaximumSize = new Size(RowW, 0), Margin = new Padding(0, 14, 0, 0)
-            });
-            Controls.Add(flow);
-            CancelButton = _later;
             FormClosing += (s, e) => { if (_busy && e.CloseReason == CloseReason.UserClosing) e.Cancel = true; };
-            // (el tàctil queda fet amb el primer toc de veritat al panell)
-            Action onTouch = () => { if (!IsDisposed && IsHandleCreated) BeginInvoke(new Action(Refresh2)); };
+            // (el tàctil queda fet amb el primer toc de veritat al panell: si és el pas que es veu, es passa al següent)
+            Action onTouch = () =>
+            {
+                if (IsDisposed || !IsHandleCreated) return;
+                BeginInvoke(new Action(() => { if (!_busy && Current is Step c && c.Name == "Touch screen" && c.IsDone()) Next(); }));
+            };
             TouchDetector.TouchDetected += onTouch;
             FormClosed += (s, e) => TouchDetector.TouchDetected -= onTouch;
-            Refresh2();
+
+            // (Pere 2026-12-29) totes les pàgines es fan ara, visibles, i s'amaguen a Load: Windows només escala bé (DPI) la
+            // lletra dels controls que es veuen quan es crea la finestra (les pàgines fetes després sortien més petites)
+            SuspendLayout();
+            if (_demo) BuildChoice();
+            else { _todo = _steps.Where(s => !s.IsDone()).ToList(); _index = 0; foreach (var s in _todo) BuildStepPage(s); }
+            BuildDone();
+            ResumeLayout(true);
+            Load += (s, e) => { if (_demo) Go(_choicePage!); else ShowPage(); };
         }
+
+        Step? Current => _index >= 0 && _index < _todo.Count ? _todo[_index] : null;
 
         void BuildSteps()
         {
-            // 0. (Pere 2026-12-28) Llicències: el client hi posa els codis del correu de la comanda (finestra de llicències).
-            //    En mode complet ja n'hi ha alguna (sense cap, l'app és en DEMO); aquí pot activar l'altra.
-            AddStep(new Step
-            {
-                Name = "Licences", Need = "Required",
-                Manual = true,
-                IsDone = () => panelAIR1000.Licence.Any,
-                DoneText = () => "✔ " + string.Join(", ", panelAIR1000.Licence.Names.Where(n => n == "G1000" ? panelAIR1000.Licence.Ga : panelAIR1000.Licence.A320)),
-            }, "Your licence codes are in the e-mail of your order (G1000, A320).", button: ("Enter a code", () =>
-            {
-                // (en DEMO, per la finestra de l'app: en activar-ne una, l'app es torna a obrir en mode complet en tancar-la)
-                if (_demo && _app is frmMain m) { m.OpenLicenceForm(this); if (!IsDisposed) Refresh2(); return; }
-                using var f = new LicenceForm();
-                f.ShowDialog(this);
-                Refresh2();
-            }));
-
             // 1. Gestos de Windows (lliscar des de la vora obre menús de Windows: la roda del trim és a la vora)
-            AddStep(new Step
+            _steps.Add(new Step
             {
-                Name = "Windows edge gestures", Need = "Recommended",
+                Name = "Windows edge gestures", Need = "Recommended", Action = "Turn them off",
+                Note = "Swiping from the screen edge opens Windows menus. panelAIR turns this off, so your fingers only move the panel.",
                 IsDone = () => EdgeSwipeConfig.IsDisabled() == true,
                 Run = async () =>
                 {
@@ -160,13 +128,14 @@ namespace SimConnect3
                     EdgeSwipeConfig.ApplyImmediately();
                     return null;
                 }
-            }, "Swiping from the screen edge won't open Windows menus.");
+            });
 
             // 2. SFS Link (només si hi ha algun MSFS al PC)
             if (MsfsInstallDetector.DetectAll().Count > 0)
-                AddStep(new Step
+                _steps.Add(new Step
                 {
-                    Name = "SFS Link", Need = "Required for MSFS",
+                    Name = "SFS Link", Need = "Required for MSFS", Action = "Install",
+                    Note = "panelAIR App needs SFS Link to work with Microsoft Flight Simulator.",
                     IsDone = SfsLinkUpdate.AllInstalled,
                     Run = async () =>
                     {
@@ -184,13 +153,14 @@ namespace SimConnect3
                         }
                         return null;
                     }
-                }, "panelAIR App needs SFS Link to work with Microsoft Flight Simulator.");
+                });
 
             // 3. SFSmonitor (només si hi ha un rotAIR o pulsAIR connectat)
             if (RotairHw.Connected() is string hw)
-                AddStep(new Step
+                _steps.Add(new Step
                 {
-                    Name = "SFSmonitor", Need = hw + " detected",
+                    Name = "SFSmonitor", Need = hw + " detected", Action = "Install", Italic = true,
+                    Note = "SFSmonitor is a small plugin that connects rotAIR / pulsAIR to MSFS.",
                     IsDone = () => !string.IsNullOrWhiteSpace(AppSettings.Instance.SfsMonitorPath) && File.Exists(AppSettings.Instance.SfsMonitorPath),
                     Run = async () =>
                     {
@@ -212,21 +182,23 @@ namespace SimConnect3
                         catch { }
                         return null;
                     }
-                }, "SFSmonitor is a small plugin that connects rotAIR / pulsAIR to MSFS.", italic: true);
+                });
 
             // 4. Tàctil: l'eina de Windows "toca aquesta pantalla" (MultiDigiMon -touch). L'app s'amaga mentre dura, perquè
             //    no tapi l'avís de Windows a la pantalla del panelAIR
-            AddStep(new Step
+            _steps.Add(new Step
             {
-                Name = "Touch screen", Need = "Required",
+                Name = "Touch screen", Need = "Required", Action = "Start",
+                Note = "Press Start. When a screen turns white, touch it if it is the panelAIR screen. On the other screens press Enter.",
                 IsDone = () => AppSettings.Instance.TouchScreenConfigured,
                 Run = RunTouch
-            }, "When the screen turns white, touch the panelAIR screen. On other screens press Enter.");
+            });
 
             // 5. Pantalla: al seu lloc i al 200 %. Cal saber on és: el client ho tria aquí
-            AddStep(new Step
+            _steps.Add(new Step
             {
-                Name = "Screen position and size", Need = "Recommended",
+                Name = "Screen position and size", Need = "Recommended", Action = "Apply", SidePicker = true,
+                Note = "Where is the panelAIR screen, next to your main screen? Choose it and press Apply.",
                 IsDone = ScreenDone,
                 Run = async () =>
                 {
@@ -235,7 +207,165 @@ namespace SimConnect3
                     if (!await Task.Run(DisplaySetup.SetScale200)) return OpenDisplaySettings("Windows didn't accept the change.");
                     return null;
                 }
-            }, "Where is the panelAIR screen, next to your main screen?", sidePicker: true);
+            });
+        }
+
+        // ── Pàgines ──
+
+        Label Small(string text, Color c, int bottom = 8) => new() { Text = text, Font = new Font("Segoe UI", 11f, FontStyle.Bold), ForeColor = c, AutoSize = true, Margin = new Padding(0, 0, 0, bottom) };
+        Label Title(string text) => new() { Text = text, Font = new Font("Segoe UI", 22f, FontStyle.Bold), ForeColor = Ink, AutoSize = true, MaximumSize = new Size(RowW, 0), Margin = new Padding(0, 0, 0, 12) };
+        Label Body(string text, bool italic = false, int bottom = 20) => new() { Text = text, Font = new Font("Segoe UI", 11.5f, italic ? FontStyle.Italic : FontStyle.Regular), ForeColor = Grey, AutoSize = true, MaximumSize = new Size(RowW, 0), Margin = new Padding(0, 0, 0, bottom) };
+
+        Button Big(string text, bool primary, int w = 300)
+        {
+            var b = new Button { Text = text, Size = new Size(w, 52), FlatStyle = FlatStyle.Flat, BackColor = primary ? Orange : Color.White, ForeColor = primary ? Color.White : Ink, Font = new Font("Segoe UI", primary ? 13f : 11.5f, primary ? FontStyle.Bold : FontStyle.Regular), Margin = new Padding(0, 0, 14, 0) };
+            b.FlatAppearance.BorderSize = primary ? 0 : 1;
+            b.FlatAppearance.BorderColor = Line;
+            return b;
+        }
+
+        FlowLayoutPanel NewPage()
+        {
+            var pg = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = Padding.Empty, MinimumSize = new Size(RowW, 0) };
+            _page.Controls.Add(pg);
+            return pg;
+        }
+
+        /// <summary>Ensenya una pàgina (les altres s'amaguen) i en posa els botons d'Enter i Esc.</summary>
+        void Go(Control page, IButtonControl? accept = null, IButtonControl? cancel = null)
+        {
+            SuspendLayout();
+            foreach (Control c in _page.Controls) c.Visible = c == page;
+            AcceptButton = accept; CancelButton = cancel;
+            ResumeLayout(true);
+        }
+
+        /// <summary>DEMO sense llicència: a dalt, provar la DEMO; a sota, la versió completa (posar el codi).</summary>
+        void BuildChoice()
+        {
+            var pg = NewPage();
+            _choicePage = pg;
+            pg.Controls.Add(Small("PANELAIR", Orange));
+            pg.Controls.Add(Title("Welcome to panelAIR"));
+            pg.Controls.Add(Body("How do you want to start?", bottom: 24));
+
+            var demo = Big("Try DEMO (10 minutes)", primary: false, w: RowW);
+            demo.Margin = new Padding(0, 0, 0, 6);
+            demo.Click += (s, e) => Close();
+            pg.Controls.Add(demo);
+            pg.Controls.Add(Body("Explore panelAIR App in a window, without a licence.", italic: true, bottom: 26));
+
+            var full = Big("Full version: enter your licence code", primary: true, w: RowW);
+            full.Margin = new Padding(0, 0, 0, 6);
+            full.Click += (s, e) =>
+            {
+                // (per la finestra de l'app: en activar-ne una, l'app es torna a obrir en mode complet en tancar-la)
+                if (_app is frmMain m) m.OpenLicenceForm(this);
+                else { using var f = new LicenceForm(); f.ShowDialog(this); }
+            };
+            pg.Controls.Add(full);
+            pg.Controls.Add(Body("Your licence codes (G1000, A320) are in the e-mail of your order.", italic: true, bottom: 0));
+        }
+
+        void BuildStepPage(Step s)
+        {
+            var pg = NewPage();
+            s.Page = pg;
+            pg.Controls.Add(Small($"STEP {_todo.IndexOf(s) + 1} OF {_todo.Count}", Orange));
+            pg.Controls.Add(Title(s.Name));
+            pg.Controls.Add(new Label { Text = s.Need, Font = new Font("Segoe UI", 10f), ForeColor = Grey, AutoSize = true, Margin = new Padding(0, 0, 0, 10) });
+            pg.Controls.Add(Body(s.Note, s.Italic));
+            if (s.SidePicker)
+            {
+                var picks = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, WrapContents = false, AutoSize = true, Margin = new Padding(0, 0, 0, 20) };
+                var all = new List<Button>();
+                foreach (var (side, label) in new[] { (DisplaySetup.Side.Left, "◀  Left"), (DisplaySetup.Side.Below, "▼  Below"), (DisplaySetup.Side.Right, "Right  ▶"), (DisplaySetup.Side.Above, "▲  Above") })
+                {
+                    var b = new Button { Text = label, Size = new Size(120, 44), FlatStyle = FlatStyle.Flat, BackColor = Color.White, ForeColor = Ink, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold), Margin = new Padding(0, 0, 8, 0), Tag = side };
+                    b.FlatAppearance.BorderColor = Line;
+                    b.Click += (o, e) =>
+                    {
+                        _side = (DisplaySetup.Side)((Button)o!).Tag!;
+                        foreach (var x in all) { bool on = x == o; x.BackColor = on ? Orange : Color.White; x.ForeColor = on ? Color.White : Ink; x.FlatAppearance.BorderColor = on ? Orange : Line; }
+                    };
+                    all.Add(b); picks.Controls.Add(b);
+                }
+                pg.Controls.Add(picks);
+            }
+            // (l'error es crea amb un text, visible, perquè s'escali bé; es buida a Load)
+            s.Error = new Label { Text = " ", Font = new Font("Segoe UI", 11f, FontStyle.Bold), ForeColor = Red, AutoSize = true, MaximumSize = new Size(RowW, 0), Margin = new Padding(0, 0, 0, 14) };
+            pg.Controls.Add(s.Error);
+
+            var buttons = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, WrapContents = false, AutoSize = true, Margin = new Padding(0, 6, 0, 0) };
+            s.ActionBtn = Big(s.Action, primary: true, w: 240);
+            s.ActionBtn.Click += async (o, e) => await RunCurrent();
+            s.SkipBtn = Big("Skip", primary: false, w: 140);
+            s.SkipBtn.Click += (o, e) => { if (_busy) return; _skipped.Add(s); Next(); };
+            buttons.Controls.Add(s.ActionBtn); buttons.Controls.Add(s.SkipBtn);
+            pg.Controls.Add(buttons);
+            pg.Controls.Add(new Label { Text = "You can do any step later from the Setup Wizard (AUX screen).", Font = new Font("Segoe UI", 9.5f, FontStyle.Italic), ForeColor = Grey, AutoSize = true, MaximumSize = new Size(RowW, 0), Margin = new Padding(0, 18, 0, 0) });
+        }
+
+        void BuildDone()
+        {
+            var pg = NewPage();
+            _donePage = pg;
+            pg.Controls.Add(Small("PANELAIR", Orange));
+            _doneTitle = Title("You're ready to fly");
+            pg.Controls.Add(_doneTitle);
+            _doneBody = Body("Everything is set up. Enjoy your flight!");
+            pg.Controls.Add(_doneBody);
+            _doneRestart = Body("The panelAIR screen has changed. panelAIR will restart now.", bottom: 0);
+            pg.Controls.Add(_doneRestart);
+            _doneClose = Big("Close", primary: true, w: 160);
+            _doneClose.Click += (s, e) => Close();
+            pg.Controls.Add(_doneClose);
+        }
+
+        void ShowPage()
+        {
+            if (Current is not Step s) { ShowDone(); return; }
+            s.Error.Text = ""; s.Error.Visible = false;
+            Go(s.Page, s.ActionBtn, null);
+        }
+
+        void ShowDone(bool restarting = false)
+        {
+            _doneTitle.Text = _skipped.Count == 0 ? "You're ready to fly" : "Almost ready";
+            _doneBody.Text = _skipped.Count == 0 ? "Everything is set up. Enjoy your flight!"
+                : "Skipped: " + string.Join(", ", _skipped.Select(x => x.Name)) + ". You can do them later from the Setup Wizard (AUX screen).";
+            _doneRestart.Visible = restarting;
+            _doneClose.Visible = !restarting;
+            Go(_donePage!, restarting ? null : _doneClose, restarting ? null : _doneClose);
+        }
+
+        void Next() { _index++; ShowPage(); }
+
+        async Task RunCurrent()
+        {
+            if (_busy || Current is not Step s) return;
+            _busy = true;
+            s.ActionBtn.Enabled = s.SkipBtn.Enabled = false;
+            string text = s.ActionBtn.Text;
+            s.ActionBtn.Text = "Working…";
+            s.Error.Visible = false;
+            string? err;
+            try { err = await s.Run(); } catch { err = "Something went wrong. Please try again."; }
+            _busy = false;
+            if (IsDisposed) return;
+            s.ActionBtn.Text = text; s.ActionBtn.Enabled = s.SkipBtn.Enabled = true;
+            if (err != null) { s.Error.Text = err; s.Error.Visible = true; return; }
+            if (s.Name.StartsWith("Screen"))
+            {
+                // (l'escala nova de la pantalla 4K: l'app es torna a obrir per dibuixar-se bé; és l'últim pas)
+                _index = _todo.Count;
+                ShowDone(restarting: true);
+                await Task.Delay(2500);
+                try { Process.Start(new ProcessStartInfo(Application.ExecutablePath) { UseShellExecute = false }); } catch { }
+                Application.Exit();
+                return;
+            }
+            Next();
         }
 
         static bool ScreenDone()
@@ -268,101 +398,7 @@ namespace SimConnect3
                 Show(); Activate();
             }
             // (es dona per fet quan arriba el primer toc de veritat al panell: TouchDetector)
-            return AppSettings.Instance.TouchScreenConfigured ? null : "Touch the panelAIR screen to finish.";
-        }
-
-        void AddStep(Step s, string note, bool italic = false, bool sidePicker = false, (string text, Action click)? button = null)
-        {
-            var box = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, MinimumSize = new Size(RowW, 0), MaximumSize = new Size(RowW, 0), BackColor = RowBg, Padding = new Padding(16, 12, 16, 12), Margin = new Padding(0, 0, 0, 6) };
-            var top = new TableLayoutPanel { ColumnCount = 2, RowCount = 1, AutoSize = true, MinimumSize = new Size(RowW - 32, 0), MaximumSize = new Size(RowW - 32, 0), Margin = new Padding(0) };
-            top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            var name = new Label { Text = s.Name, Font = new Font("Segoe UI", 12f, FontStyle.Bold), ForeColor = Ink, AutoSize = true, Margin = new Padding(0) };
-            var need = new Label { Text = "  " + s.Need, Font = new Font("Segoe UI", 9.5f), ForeColor = Grey, AutoSize = true, Margin = new Padding(0, 4, 0, 0) };
-            var left = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, WrapContents = false, AutoSize = true, Margin = new Padding(0) };
-            left.Controls.Add(name); left.Controls.Add(need);
-            s.State = new Label { Font = new Font("Segoe UI", 11f, FontStyle.Bold), AutoSize = true, MaximumSize = new Size(300, 0), TextAlign = ContentAlignment.TopRight, Anchor = AnchorStyles.Right, Margin = new Padding(0, 2, 0, 0) };
-            top.Controls.Add(left, 0, 0); top.Controls.Add(s.State, 1, 0);
-            box.Controls.Add(top);
-            box.Controls.Add(new Label { Text = note, Font = new Font("Segoe UI", 10f, italic ? FontStyle.Italic : FontStyle.Regular), ForeColor = Grey, AutoSize = true, MaximumSize = new Size(RowW - 32, 0), Margin = new Padding(0, 6, 0, 0) });
-            if (button is (string bt, Action click))
-            {
-                var b = new Button { Text = bt, Size = new Size(160, 40), FlatStyle = FlatStyle.Flat, BackColor = Orange, ForeColor = Color.White, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold), Margin = new Padding(0, 10, 0, 0) };
-                b.FlatAppearance.BorderSize = 0;
-                b.Click += (o, e) => { if (!_busy) click(); };
-                box.Controls.Add(b);
-            }
-            if (sidePicker && !s.IsDone())
-            {
-                var picks = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, WrapContents = false, AutoSize = true, Margin = new Padding(0, 10, 0, 0) };
-                var all = new List<Button>();
-                foreach (var (side, label) in new[] { (DisplaySetup.Side.Left, "◀  Left"), (DisplaySetup.Side.Below, "▼  Below"), (DisplaySetup.Side.Right, "Right  ▶"), (DisplaySetup.Side.Above, "▲  Above") })
-                {
-                    var b = new Button { Text = label, Size = new Size(110, 40), FlatStyle = FlatStyle.Flat, BackColor = Color.White, ForeColor = Ink, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold), Margin = new Padding(0, 0, 8, 0), Tag = side };
-                    b.FlatAppearance.BorderColor = Color.FromArgb(200, 205, 212);
-                    b.Click += (o, e) =>
-                    {
-                        _side = (DisplaySetup.Side)((Button)o!).Tag!;
-                        foreach (var x in all) { bool on = x == o; x.BackColor = on ? Orange : Color.White; x.ForeColor = on ? Color.White : Ink; x.FlatAppearance.BorderColor = on ? Orange : Color.FromArgb(200, 205, 212); }
-                    };
-                    all.Add(b); picks.Controls.Add(b);
-                }
-                box.Controls.Add(picks);
-            }
-            s.Row = box;
-            _steps.Add(s);
-        }
-
-        void SetState(Step s, string text, Color c) { s.State.Text = text; s.State.ForeColor = c; }
-
-        void Refresh2()
-        {
-            foreach (var s in _steps)
-            {
-                if (_busy) break;
-                if (s.IsDone()) { s.Error = null; SetState(s, s.DoneText?.Invoke() ?? "✔ Done", Green); }
-                else if (s.Error != null) SetState(s, s.Error, Red);
-                else SetState(s, "Not done", Grey);
-            }
-            if (_steps.All(s => s.IsDone()))
-            {
-                _title.Text = "You're ready to fly";
-                _body.Text = "Everything is set up. Enjoy your flight!";
-                _go.Visible = false;
-                _later.Text = "Close";
-            }
-        }
-
-        async Task RunAll()
-        {
-            if (_busy) return;
-            _busy = true; _go.Enabled = false; _later.Enabled = false;
-            bool restart = false;
-            try
-            {
-                foreach (var s in _steps)
-                {
-                    if (s.IsDone()) { SetState(s, s.DoneText?.Invoke() ?? "✔ Done", Green); continue; }
-                    if (s.Manual) continue;   // (el fa el client: botó de la seva fila)
-                    bool screen = s.Name.StartsWith("Screen");
-                    SetState(s, "Working…", Orange);
-                    string? err;
-                    try { err = await s.Run(); } catch { err = "Something went wrong. Please try again."; }
-                    s.Error = err;
-                    if (err == null) { SetState(s, "✔ Done", Green); if (screen) restart = true; }
-                    else SetState(s, err, Red);
-                }
-            }
-            finally { _busy = false; _go.Enabled = true; _later.Enabled = true; }
-            Refresh2();
-            if (restart)
-            {
-                // (l'escala nova de la pantalla 4K: l'app es torna a obrir per dibuixar-se bé)
-                _body.Text = "The panelAIR screen has changed. panelAIR will restart now.";
-                await Task.Delay(2500);
-                try { Process.Start(new ProcessStartInfo(Application.ExecutablePath) { UseShellExecute = false }); } catch { }
-                Application.Exit();
-            }
+            return AppSettings.Instance.TouchScreenConfigured ? null : "Now touch the panelAIR screen once to finish.";
         }
     }
 }
