@@ -42,13 +42,6 @@ namespace panelAIR1000;
 
 internal static class Licence
 {
-    /// <summary>true mentre es desenvolupa: totes les llicències actives. Abans de vendre, false.
-    /// (Una compilació amb -p:DefineConstants=PANELAIR_LIC fa servir les llicències de debò, per provar-les.)</summary>
-#if PANELAIR_LIC || PANELAIR_LICTEST
-    const bool DevAllEnabled = false;
-#else
-    const bool DevAllEnabled = true;
-#endif
 
     public const string ShopUrl = "https://simflightservices.com/shop/air-panels/";
     public const string PrivacyUrl = "https://simflightservices.com/privacy-policy/";
@@ -86,12 +79,11 @@ BQIDAQAB
 
     static bool _ga, _a320;
     /// <summary>Llicència G1000: modes G1000 i TBM 930.</summary>
-    public static bool Ga => DevAllEnabled || _ga;
+    public static bool Ga => _ga;
     /// <summary>Llicència A320: l'A320 sencer (panell principal, overhead, pedestal i mòduls).</summary>
-    public static bool A320 => DevAllEnabled || _a320;
+    public static bool A320 => _a320;
     /// <summary>Alguna de les dues: sense cap, l'app entra en mode DEMO.</summary>
     public static bool Any => Ga || A320;
-    public static bool DevMode => DevAllEnabled;
     /// <summary>(Pere 2026-12-24) L'app és en mode DEMO (la posa frmMain): s'hi pot provar tot l'A320.</summary>
     public static bool Demo { get; set; }
     /// <summary>(Pere 2026-12-24) Prova de 10 minuts de l'A320 sense la seva llicència (la posa frmMain).</summary>
@@ -136,20 +128,7 @@ BQIDAQAB
     /// llicència deixarà de funcionar si no es connecta. Surt com a molt un cop cada 20 hores (des d'un fil qualsevol).</summary>
     public static event Action<DateTime>? RenewSoon;
 
-#if PANELAIR_LICTEST
-    // ── Versió de proves de Pere (2026-12-23), només per a ell: sense web, un codi per llicència.
-    //    No es distribueix mai (compilació amb -p:DefineConstants=PANELAIR_LICTEST). Desa a licence-test.json.
-    public const bool TestBuild = true;
-    // (2026-12-29) amb qualsevol correu (abans, només el de Pere: ja no és al codi)
-    static readonly Dictionary<string, string> TestCodes = new() { ["123"] = "G1000", ["124"] = "A320" };
-    static List<CodeState>? TestList() =>
-        _store.Email.Trim() == "" ? null
-        : _store.Codes.Where(TestCodes.ContainsKey).Select(c => new CodeState { Code = c, Licence = TestCodes[c], State = "ok" }).ToList();
-    static string StorePath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "panelAIR", "licence-test.json");
-#else
-    public const bool TestBuild = false;
     static string StorePath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "panelAIR", "licence.json");
-#endif
 
     // ── Identificador d'aquest PC ─────────────────────────────────────────────────────────────────────────────────
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -237,13 +216,9 @@ BQIDAQAB
         Apply(Current(), fromCache: true);
     }
 
-    /// <summary>Estat dels codis guardats (a la versió de proves, sense signatura).</summary>
+    /// <summary>Estat dels codis guardats.</summary>
     static List<CodeState>? Current() =>
-#if PANELAIR_LICTEST
-        TestList();
-#else
         Verify(_store.Payload, _store.Sig, null, out _, out _);
-#endif
 
     static void Save()
     {
@@ -333,9 +308,6 @@ BQIDAQAB
         DateTime? when = null;
         var stale = new List<string>();
         void On(string n) { if (n == "G1000") ga = true; else if (n == "A320") a320 = true; }
-#if PANELAIR_LICTEST
-        if (list != null) { when = DateTime.UtcNow; foreach (var c in list.Where(c => c.State == "ok")) On(c.Licence); }
-#else
         Verify(_store.Payload, _store.Sig, null, out var w, out bool webLife);
         long webTime = list != null ? new DateTimeOffset(w, TimeSpan.Zero).ToUnixTimeSeconds() : 0;
         // web morta (o la nota de GitHub diu "per vida"): tots els codis bons d'aquest correu, sense mirar res més
@@ -360,7 +332,6 @@ BQIDAQAB
             }
         }
         stale.RemoveAll(n => n == "G1000" ? ga : n == "A320" && a320);
-#endif
         bool changed = ga != _ga || a320 != _a320;
         lock (_lock)
         {
@@ -391,30 +362,14 @@ BQIDAQAB
             string mail = (email ?? _store.Email).Trim();
             if (activateCode != null)
             {
-#if PANELAIR_LICTEST
-                activateCode = activateCode.Trim().ToUpperInvariant().Replace(" ", "");
-#else
                 activateCode = NormCode(activateCode);
                 // (sense preguntar a ningú) el codi ha de ser de veritat i d'aquest correu
                 if (mail != "" && CodeLicence(mail, activateCode) == null)
                     return "This code is not valid for this e-mail address. Copy both from the e-mail of your order (use the e-mail address of the order).";
-#endif
                 if (!codes.Contains(activateCode)) codes.Add(activateCode);
             }
             if (mail == "" || codes.Count == 0) return "Enter the e-mail address and the code.";
 
-#if PANELAIR_LICTEST
-            if (activateCode != null)
-            {
-                if (!TestCodes.ContainsKey(activateCode))
-                    return "This code does not exist for this e-mail address. Use the e-mail address of the order.";
-            }
-            _store.Email = mail;
-            _store.Codes = codes.Where(TestCodes.ContainsKey).ToList();
-            Save();
-            Apply(TestList(), fromCache: false);
-            return null;
-#else
             string nonce = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
             var body = JsonSerializer.Serialize(new
             {
@@ -488,7 +443,6 @@ BQIDAQAB
                 if (me.State != "ok") return "The code could not be activated on this PC.";
             }
             return null;
-#endif
         }
         finally { _busy.Release(); }
     }
@@ -553,7 +507,7 @@ BQIDAQAB
     /// <summary>Sense resposta de la web: si fa WarnDays dies (o més) de l'última bona i la llicència encara funciona, avisa.</summary>
     static void MaybeWarn()
     {
-        if (DevAllEnabled || TestBuild || Lifetime || LastCheck is not DateTime last) return;
+        if (Lifetime || LastCheck is not DateTime last) return;
         if (!(_ga || _a320)) return;   // (si ja no funciona, ho diu la capa de llicència)
         if (DateTime.UtcNow - last < TimeSpan.FromDays(WarnDays) || DateTime.UtcNow - _lastWarn < TimeSpan.FromHours(20)) return;
         _lastWarn = DateTime.UtcNow;

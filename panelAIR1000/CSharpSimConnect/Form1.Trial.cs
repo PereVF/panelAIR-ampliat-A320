@@ -18,12 +18,7 @@ namespace SimConnect3
     /// </summary>
     public partial class frmMain
     {
-#if PANELAIR_LICTEST
-        // (versió de proves: PANELAIR_TRIAL_SECONDS escurça la prova, per veure com s'acaba sense esperar 10 minuts)
-        private static readonly double TrialSeconds = double.TryParse(Environment.GetEnvironmentVariable("PANELAIR_TRIAL_SECONDS"), out var ts) && ts > 0 ? ts : 600;
-#else
         private const double TrialSeconds = 600;
-#endif
         private DateTime? _gaTrialStart, _a320TrialStart;
         private System.Windows.Forms.Timer? _trialTick;
         private LayeredOverlay? _trialMark, _trialClock;

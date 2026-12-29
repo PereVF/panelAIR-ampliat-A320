@@ -26,7 +26,6 @@ namespace SimConnect3
             public string Name = "";
             public Label Title = null!, What = null!, State = null!;
             public Button Enter = null!;
-            public Button? Remove;
             public Panel Editor = null!;
             public TextBox Mail = null!, Code = null!;
             public Button Activate = null!;
@@ -57,10 +56,6 @@ namespace SimConnect3
             flow.Controls.Add(new Label { Text = "LICENCES", Font = new Font("Segoe UI", 11f, FontStyle.Bold), ForeColor = Orange, AutoSize = true, Margin = new Padding(0, 0, 0, 6) });
             flow.Controls.Add(new Label { Text = "panelAIR licences", Font = new Font("Segoe UI", 22f, FontStyle.Bold), ForeColor = Ink, AutoSize = true, Margin = new Padding(0, 0, 0, 8) });
             flow.Controls.Add(Body("Each licence has its own code, sent to the e-mail address of your order. Press Enter code next to the licence."));
-            if (Licence.TestBuild)
-                flow.Controls.Add(new Label { Text = "TEST BUILD (only for Pere): codes 123 G1000 · 124 A320", Font = new Font("Segoe UI", 10f, FontStyle.Bold), ForeColor = Red, AutoSize = true, MaximumSize = new Size(640, 0), Margin = new Padding(0, 0, 0, 10) });
-            if (Licence.DevMode)
-                flow.Controls.Add(new Label { Text = "(development build: all enabled)", Font = new Font("Segoe UI", 9f, FontStyle.Italic), ForeColor = Grey, AutoSize = true, Margin = new Padding(0, 0, 0, 8) });
 
             foreach (var n in Licence.Names) flow.Controls.Add(BuildRow(n));
             // avís de l'última activació (es crea visible i s'amaga a Load, perquè Windows l'escali bé)
@@ -95,7 +90,7 @@ namespace SimConnect3
             _ => "Main panel, overhead and pedestal",
         };
 
-        /// <summary>Una llicència: nom, què és, estat, botó "Enter code" (i, a la versió de proves, "Remove"); a sota, els seus camps.</summary>
+        /// <summary>Una llicència: nom, què és, estat i botó "Enter code"; a sota, els seus camps.</summary>
         Control BuildRow(string n)
         {
             var r = new Row { Name = n };
@@ -109,19 +104,6 @@ namespace SimConnect3
             r.Enter.FlatAppearance.BorderSize = 0;
             r.Enter.Click += (s, e) => ToggleEditor(r);
             line.Controls.AddRange(new Control[] { r.Title, r.What, r.State, r.Enter });
-            if (Licence.TestBuild)
-            {
-                // (versió de proves) treure la llicència d'aquest PC, per provar amb 0, 1 o 2
-                r.Remove = new Button { Text = "Remove", Size = new Size(90, 36), FlatStyle = FlatStyle.Flat, ForeColor = Ink, Font = new Font("Segoe UI", 9f), Margin = new Padding(8, 4, 0, 4) };
-                r.Remove.Click += (s, e) =>
-                {
-                    var mine = Licence.Codes.FirstOrDefault(x => x.Licence == n);
-                    if (mine != null) Licence.Forget(mine.Code);
-                    Fill();
-                    _note.ForeColor = Grey; _note.Text = n + " removed from this PC (test build)."; _note.Visible = true;
-                };
-                line.Controls.Add(r.Remove);
-            }
             box.Controls.Add(line);
 
             // camps de la llicència (amagats fins que es prem "Enter code")
@@ -287,8 +269,7 @@ namespace SimConnect3
                 r.What.ForeColor = Grey;
                 r.State.ForeColor = on ? Green : Grey;
                 // botó: si ja és activa no cal (en un altre PC sí: tornar-la a activar aquí la mou)
-                r.Enter.Visible = !on && !Licence.DevMode;
-                if (r.Remove != null) r.Remove.Visible = Licence.Codes.Any(x => x.Licence == n);
+                r.Enter.Visible = !on;
             }
             ResumeLayout(true);
         }

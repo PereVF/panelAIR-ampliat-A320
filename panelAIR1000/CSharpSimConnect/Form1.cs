@@ -2964,12 +2964,7 @@ namespace SimConnect3
                 // s'obri de debò el dia que hi hagi panell real detectat en aquest mateix PC.
                 // L'SFS Link sí (Pere 2026-12-25): sense ell la DEMO no pot fer res amb l'MSFS
                 if (IsDemoMode) { StartSfsLinkCheck(); return; }
-#if PANELAIR_LICTEST
-                // (versió de proves, Pere 2026-12-25) la finestra del plug & fly surt cada cop, per poder-la provar sempre
-                if (false)
-#else
                 if (AppSettings.Instance.FirstConfigShown)
-#endif
                 { StartSfsLinkCheck(); return; }   // (Form1.SfsLink.cs)
                 AppSettings.Instance.FirstConfigShown = true;
                 AppSettings.Instance.Save();

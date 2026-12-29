@@ -20,48 +20,6 @@
             Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-#if PANELAIR_LICTEST
-            // (versió de proves) dibuixa la finestra del plug & fly en una imatge, sense mostrar-la, i surt
-            var rr = Environment.GetCommandLineArgs().FirstOrDefault(a => a.StartsWith("--render-ready="));
-            if (rr != null)
-            {
-                using var f = new ReadyToFlyForm(null) { ShowInTaskbar = false };
-                _ = f.Handle;
-                var ch = typeof(Control).GetMethod("CreateHandle", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
-                void mk(Control c) { foreach (Control k in c.Controls) { if (!k.IsHandleCreated) ch.Invoke(k, null); mk(k); } }
-                mk(f); f.PerformLayout();
-                using var bmp = new Bitmap(f.Width, f.Height);
-                f.DrawToBitmap(bmp, new Rectangle(Point.Empty, f.Size));
-                bmp.Save(rr.Substring("--render-ready=".Length));
-                return;
-            }
-            // (versió de proves) dibuixa el rètol d'un forat buit, normal i "window detected", en una imatge
-            var rp = Environment.GetCommandLineArgs().FirstOrDefault(a => a.StartsWith("--render-pophint="));
-            if (rp != null)
-            {
-                using var bmp = new Bitmap(860, 340);
-                using (var g = Graphics.FromImage(bmp))
-                {
-                    g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                    g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias;
-                    g.Clear(Color.DimGray);
-                    new panelAIR1000.PopHint(1, "PFD", "POP-OUT REQUIRED", "RIGHT ALT + CLICK PFD", true).Draw(g, new RectangleF(10, 10, 410, 320));
-                    new panelAIR1000.PopHint(1, "PFD", "WINDOW DETECTED", "PLEASE WAIT...", true, Detected: true).Draw(g, new RectangleF(440, 10, 410, 320));
-                }
-                bmp.Save(rp.Substring("--render-pophint=".Length));
-                return;
-            }
-            // (versió de proves) instal·la l'SFSmonitor com ho fa el plug & fly, sense finestres, i escriu el resultat
-            var ts = Environment.GetCommandLineArgs().FirstOrDefault(a => a.StartsWith("--test-sfsmonitor="));
-            if (ts != null)
-            {
-                string res;
-                try { res = "OK " + (SfsMonitorInstaller.InstallAsync().GetAwaiter().GetResult() ?? "(no exe)"); }
-                catch (Exception ex) { res = "ERROR " + ex; }
-                File.WriteAllText(ts.Substring("--test-sfsmonitor=".Length), res);
-                return;
-            }
-#endif
             TouchDetector.Install();
 
             bool has4K = Screen.AllScreens.Any(s => s.Bounds.Width == 3840 && s.Bounds.Height == 2160);
