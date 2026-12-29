@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: panelAIR Licences
- * Description: Llicències de l'app panelAIR (G1000 i A320; abans eren 4: GA-1000, MAIN-32, OVH-32 i PED-32). En pagar una comanda genera un codi per llicència, l'envia al correu de la comanda i el mostra al compte del client. L'app l'activa amb el correu i el codi; cada codi val per a un sol PC (activar-lo en un PC nou bloqueja l'anterior). Interruptor de seguretat: si en 28 dies ningú no prem "I'm here", la web diu a les apps que les llicències són de per vida (fins que algú el torna a prémer); i GitHub llegeix cada dia la seva nota "estic viva": si la web desapareix, les apps ho veuen i també passen a per vida.
- * Version: 1.2.0
+ * Description: Llicències de l'app panelAIR (G1000 i A320; abans eren 4: GA-1000, MAIN-32, OVH-32 i PED-32). En pagar una comanda genera un codi per llicència, l'envia al correu de la comanda i el mostra al compte del client. L'app l'activa amb el correu i el codi; cada codi val per a un sol PC (activar-lo en un PC nou bloqueja l'anterior). Interruptor de seguretat: si en 28 dies ningú no prem "I'm here", la web diu a les apps que les llicències són de per vida (fins que algú el torna a prémer); i una nota "estic viva" de la web es llegeix cada dia des de fora: si la web desapareix, les apps ho veuen i també passen a per vida.
+ * Version: 1.2.1
  * Requires PHP: 7.4
  * Requires Plugins: woocommerce
  * Author: Sim Flight Services
@@ -24,7 +24,7 @@ if (!defined('ABSPATH')) exit;
 
 final class PanelAirLicences
 {
-    const VERSION   = '1.2.0';
+    const VERSION   = '1.2.1';
     const LICENCES  = ['G1000', 'A320'];   // (Pere 2026-12-24: només 2 llicències)
     // prefix de cada codi (així el client i tu veieu de quina llicència és)
     const PREFIX    = ['G1000' => 'G100', 'A320' => 'A320'];
@@ -279,7 +279,7 @@ final class PanelAirLicences
         } elseif ($gh !== '' && get_option('panelair_ghmail_day') !== $today && (int)get_option('panelair_note_read', 0) > 0) {
             // (fa 2 dies que GitHub no llegeix la nota: un avís al dia)
             update_option('panelair_ghmail_day', $today, false);
-            self::mail_alert('panelAIR: GitHub no llegeix la nota de la web', $gh . '<p>Digues-ho a Claude (projecte panelAIR App).</p>' . $link);
+            self::mail_alert('panelAIR: la nota d\'estat de la web no es llegeix', $gh . '<p>Digues-ho al Pere.</p>' . $link);
         }
     }
 
@@ -296,7 +296,7 @@ final class PanelAirLicences
     {
         $r = (int)get_option('panelair_note_read', 0);
         if ($r && time() - $r > self::NOTE_DAYS * DAY_IN_SECONDS)
-            return 'GitHub no llegeix la nota "estic viva" de la web des de ' . self::day($r) . '. Si passen 7 dies, les apps que no puguin parlar amb la web passaran a per vida.';
+            return 'La nota "estic viva" de la web no es llegeix des de ' . self::day($r) . '. Si passen 7 dies, les apps que no puguin parlar amb la web passaran a per vida.';
         return '';
     }
 
