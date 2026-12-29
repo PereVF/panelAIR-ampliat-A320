@@ -86,6 +86,17 @@
                     frmMain.DemoChoiceShown = false;
                     panelAIR1000.Licence.Demo = false;
                 }
+                // (Pere 2026-12-29) ha triat la DEMO amb la pantalla 4K: també li cal el tàctil, la pantalla i els gestos.
+                // La guia pas a pas surt el primer cop (no a cada DEMO); el dia que posi un codi, hi surt el que falti.
+                else if (!AppSettings.Instance.DemoGuideShown)
+                {
+                    AppSettings.Instance.DemoGuideShown = true;
+                    AppSettings.Instance.Save();
+                    frmMain.GuideShown = true;
+                    using var demoGuide = new ReadyToFlyForm(null);
+                    demoGuide.ShowDialog();
+                    if (demoGuide.Restarting) return;
+                }
             }
             // el primer cop en mode complet: la guia pas a pas (només els passos que falten). En DEMO no es marca, perquè
             // surti el dia que hi hagi la pantalla i la llicència.
