@@ -92,6 +92,10 @@ namespace SimConnect3
         internal static bool IsDemoMode = false;
         /// <summary>(Pere 2026-12-23) DEMO perquè no hi ha cap llicència (hi ha la pantalla de SFS): ⚙ › LICENCE per activar-ne.</summary>
         internal static bool DemoNoLicence = false;
+        /// <summary>(Pere 2026-12-29) Abans d'obrir l'app (Program.cs) ja ha sortit la tria DEMO / versió completa: no cal l'avís de DEMO.</summary>
+        internal static bool DemoChoiceShown = false;
+        /// <summary>(Pere 2026-12-29) Abans d'obrir l'app ja ha sortit la guia pas a pas (s'hi ha fet o saltat el SFS Link).</summary>
+        internal static bool GuideShown = false;
         /// <summary>Argument amb què l'app es torna a obrir en mode complet en detectar un A320 (provisional).</summary>
         internal const string A320FullArg = "--a320-full";
         /// <summary>L'app s'ha obert en mode complet perquè en DEMO s'havia detectat un A320 (provisional).</summary>
@@ -2963,14 +2967,10 @@ namespace SimConnect3
                 // (configura hardware que no hi és). No marquem FirstConfigShown tampoc, perquè
                 // s'obri de debò el dia que hi hagi panell real detectat en aquest mateix PC.
                 // L'SFS Link sí (Pere 2026-12-25): sense ell la DEMO no pot fer res amb l'MSFS
-                if (IsDemoMode) { StartSfsLinkCheck(); return; }
-                if (AppSettings.Instance.FirstConfigShown)
-                { StartSfsLinkCheck(); return; }   // (Form1.SfsLink.cs)
-                AppSettings.Instance.FirstConfigShown = true;
-                AppSettings.Instance.Save();
-                // (Pere 2026-12-25, plug & fly) el primer cop, la finestra que ho deixa tot a punt amb un sol botó
-                // (ReadyToFlyForm.cs); el Setup Wizard es queda a l'AUX per refer qualsevol pas
-                new ReadyToFlyForm(this).Show(this);
+                // (Pere 2026-12-29) la guia del primer cop (ReadyToFlyForm.cs) ja ha sortit abans d'obrir l'app (Program.cs);
+                // si s'hi ha saltat el SFS Link, no es torna a demanar ara mateix. El Setup Wizard es queda a l'AUX.
+                if (GuideShown) return;
+                StartSfsLinkCheck();   // (Form1.SfsLink.cs)
             };
             //EnableFormDragging(this);
             // EnableFormDragging: pendent afegir icona de moviment sobre pbMain
@@ -4842,16 +4842,9 @@ namespace SimConnect3
 
         private void frmMain_Load(object sender, EventArgs e)
         {
-            // (Pere 2026-12-29) Hi ha la pantalla 4K de panelAIR però cap llicència (client nou): en lloc de l'avís de DEMO,
-            // la guia "Let's get you ready to fly" amb la llicència com a primer pas. En posar el codi l'app es torna a obrir
-            // en mode complet (MaybeLeaveDemoLicensed) i la guia hi continua; "Try DEMO" (o tancar-la) = DEMO de 10 minuts.
-            bool licenceGuide = IsDemoMode && DemoNoLicence && panelAIR1000.Licence.NeedsInternet.Count == 0;
-            if (licenceGuide)
-            {
-                using var guide = new ReadyToFlyForm(this, demo: true);
-                guide.ShowDialog(this);
-                if (_leavingDemo) return;
-            }
+            // (Pere 2026-12-29) Hi ha la pantalla 4K de panelAIR però cap llicència (client nou): abans d'obrir l'app ja ha
+            // sortit la tria "Try DEMO (10 minutes)" / "Full version" (Program.cs). Si ha triat la DEMO, no cal l'avís de DEMO.
+            bool licenceGuide = IsDemoMode && DemoChoiceShown;
             if (IsDemoMode)
             {
                 // (Pere 2026-12-23) Quadre de benvinguda: paràgrafs que fan salts de línia a una amplada fixa, igual a

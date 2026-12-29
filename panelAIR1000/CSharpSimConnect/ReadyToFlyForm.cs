@@ -68,6 +68,8 @@ namespace SimConnect3
         int _index = -1;       // (-1 = pàgina de la tria DEMO / versió completa)
         DisplaySetup.Side? _side;
         bool _busy;
+        /// <summary>(Pere 2026-12-29) L'escala de la pantalla ha canviat: l'app ja s'ha tornat a obrir (Program.cs no l'obre).</summary>
+        public bool Restarting { get; private set; }
         Control? _choicePage, _donePage;
         Label _doneTitle = null!, _doneBody = null!, _doneRestart = null!;
         Button _doneClose = null!;
@@ -81,7 +83,7 @@ namespace SimConnect3
             Text = "panelAIR";
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false; MinimizeBox = false;
-            ShowInTaskbar = false;
+            ShowInTaskbar = app == null;   // (abans d'obrir l'app, Program.cs: a la barra de tasques)
             BackColor = Color.White;
             LicenceForm.CenterOn4K(this);
             AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink;
@@ -261,7 +263,7 @@ namespace SimConnect3
             {
                 // (per la finestra de l'app: en activar-ne una, l'app es torna a obrir en mode complet en tancar-la)
                 if (_app is frmMain m) m.OpenLicenceForm(this);
-                else { using var f = new LicenceForm(); f.ShowDialog(this); }
+                else { using var f = new LicenceForm(); f.ShowDialog(this); if (panelAIR1000.Licence.Any) Close(); }   // (Program.cs continua en mode complet)
             };
             pg.Controls.Add(full);
             pg.Controls.Add(Body("Your licence codes (G1000, A320) are in the e-mail of your order.", italic: true, bottom: 0));
@@ -362,7 +364,8 @@ namespace SimConnect3
                 ShowDone(restarting: true);
                 await Task.Delay(2500);
                 try { Process.Start(new ProcessStartInfo(Application.ExecutablePath) { UseShellExecute = false }); } catch { }
-                Application.Exit();
+                Restarting = true;
+                if (_app == null) Close(); else Application.Exit();
                 return;
             }
             Next();

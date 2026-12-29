@@ -72,17 +72,31 @@
             panelAIR1000.Licence.StartBackgroundChecks();
             panelAIR1000.Licence.Demo = frmMain.IsDemoMode;   // (Pere 2026-12-24: en DEMO s'hi pot provar tot l'A320)
 
-            // En mode DEMO no hem detectat cap panell real: no té sentit donar la benvinguda com si
-            // n'hi hagués un. No marquem WelcomeCompleted tampoc, perquè el dia que hi hagi panell
-            // real detectat en aquest mateix PC, la benvinguda de debò encara s'ha de poder mostrar.
-            if (!frmMain.IsDemoMode && !a320Full && !AppSettings.Instance.WelcomeCompleted)
+            // (Pere 2026-12-29) Primer la guia i després l'app. Hi ha la pantalla 4K però cap llicència (client nou): la tria
+            // "Try DEMO (10 minutes)" / "Full version". Si hi posa un codi, l'app continua en mode complet aquí mateix.
+            // (L'antiga benvinguda WelcomeForm ja no surt: parlava de la Configuració de 6 passos; ara ho fa la guia.)
+            if (frmMain.IsDemoMode && frmMain.DemoNoLicence && panelAIR1000.Licence.NeedsInternet.Count == 0)
             {
-                using var welcome = new WelcomeForm();
-                if (welcome.ShowDialog() != DialogResult.OK)
-                    return;
-
-                AppSettings.Instance.WelcomeCompleted = true;
+                frmMain.DemoChoiceShown = true;
+                using (var choice = new ReadyToFlyForm(null, demo: true)) choice.ShowDialog();
+                if (panelAIR1000.Licence.Any)
+                {
+                    frmMain.IsDemoMode = false;
+                    frmMain.DemoNoLicence = false;
+                    frmMain.DemoChoiceShown = false;
+                    panelAIR1000.Licence.Demo = false;
+                }
+            }
+            // el primer cop en mode complet: la guia pas a pas (només els passos que falten). En DEMO no es marca, perquè
+            // surti el dia que hi hagi la pantalla i la llicència.
+            if (!frmMain.IsDemoMode && !a320Full && !AppSettings.Instance.FirstConfigShown)
+            {
+                AppSettings.Instance.FirstConfigShown = true;
                 AppSettings.Instance.Save();
+                frmMain.GuideShown = true;
+                using var guide = new ReadyToFlyForm(null);
+                guide.ShowDialog();
+                if (guide.Restarting) return;   // (l'escala de la pantalla ha canviat: ja s'ha obert l'app de nou)
             }
 
             Application.Run(new frmMain());
