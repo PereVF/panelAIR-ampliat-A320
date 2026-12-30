@@ -269,6 +269,82 @@ namespace SimConnect3
     }
 
     /// <summary>
+    /// (Pere 2026-12-30) Dibuix de les connexions de la pantalla panelAIR (copiat del manual, sense la nota del DisplayPort):
+    /// a l'esquerra el lateral de la pantalla amb els 3 connectors, a la dreta què va a cada lloc. Mida de disseny 600 × 250
+    /// (a 96 ppp); es dibuixa a l'escala de la pantalla on és.
+    /// </summary>
+    internal sealed class ConnectionsDiagram : Control
+    {
+        public ConnectionsDiagram()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+            BackColor = Color.White;
+            Size = new Size(600, 250);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            float s = DeviceDpi / 96f;
+            int S(float v) => (int)Math.Round(v * s);
+            RectangleF R(float x, float y, float w, float h) => new RectangleF(x * s, y * s, w * s, h * s);
+            var ink = Color.Black;
+            using var pen = new Pen(ink, Math.Max(1f, 1.5f * s));
+            using var thin = new Pen(ink, Math.Max(1f, 1f * s));
+            using var title = new Font("Segoe UI", 10f, FontStyle.Bold);
+            using var label = new Font("Segoe UI", 13f);
+            using var head = new Font("Segoe UI", 11f, FontStyle.Bold);
+            using var body = new Font("Segoe UI", 11f);
+            const TextFormatFlags One = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter;
+            const TextFormatFlags Wrap = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak;
+
+            TextRenderer.DrawText(g, "DISPLAY CONNECTORS", title, new Point(0, 0), ink, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+
+            // lateral de la pantalla i caixa dels connectors
+            using (var side = new SolidBrush(Color.FromArgb(242, 244, 246))) g.FillRectangle(side, R(10, 30, 18, 220));
+            g.DrawRectangle(pen, S(10), S(30), S(18), S(220));
+            g.FillRectangle(Brushes.White, R(28, 60, 34, 180));
+            g.DrawRectangle(pen, S(28), S(60), S(34), S(180));
+            g.DrawEllipse(thin, R(40, 72, 9, 9));   // (cargol)
+
+            // connectors, de dalt a baix: 3 vídeo, 2 tàctil, 1 alimentació
+            var ports = new (float y, float h, string text)[] { (118, 32, "3. Mini-HDMI video"), (166, 26, "2. USB-C touch"), (210, 26, "1. USB-C power") };
+            foreach (var (y, h, text) in ports)
+            {
+                var r = R(38, y - h / 2, 14, h);
+                using (var path = new GraphicsPath())
+                {
+                    float rad = 6 * s;
+                    path.AddArc(r.X, r.Y, rad, rad, 180, 90); path.AddArc(r.Right - rad, r.Y, rad, rad, 270, 90);
+                    path.AddArc(r.Right - rad, r.Bottom - rad, rad, rad, 0, 90); path.AddArc(r.X, r.Bottom - rad, rad, rad, 90, 90);
+                    path.CloseFigure();
+                    g.DrawPath(pen, path);
+                }
+                g.DrawLine(thin, S(52), S(y), S(84), S(y));
+                TextRenderer.DrawText(g, text, label, new Rectangle(S(90), S(y - 15), S(230), S(30)), ink, One);
+            }
+
+            // què va a cada lloc
+            var items = new (string head, string text)[]
+            {
+                ("1. POWER", "Lower USB-C to power supply."),
+                ("2. TOUCH", "Center USB-C to a USB port of your computer."),
+                ("3. VIDEO", "Mini-HDMI to the video output of your computer."),
+            };
+            int x = S(340), w = Width - x, yy = S(28);
+            foreach (var (h, t) in items)
+            {
+                TextRenderer.DrawText(g, h, head, new Point(x, yy), ink, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+                yy += TextRenderer.MeasureText(g, h, head, Size.Empty, TextFormatFlags.NoPadding).Height;
+                var sz = TextRenderer.MeasureText(g, t, body, new Size(w, 0), Wrap);
+                TextRenderer.DrawText(g, t, body, new Rectangle(x, yy, w, sz.Height), ink, Wrap);
+                yy += sz.Height + S(14);
+            }
+        }
+    }
+
+    /// <summary>
     /// (Pere 2026-12-24) L'A320 dins la finestra DEMO: el panell al mateix rectangle 16:9 que el del G1000 (centrat, a
     /// l'escala de la finestra) i les pantalles del simulador que segueixen la finestra (moure, canviar la mida, minimitzar).
     /// </summary>
@@ -467,7 +543,13 @@ namespace SimConnect3
             const FontStyle R = FontStyle.Regular, B = FontStyle.Bold;
             using var f = BuildDemoDialog("panelAIR",
                 (new DemoText(("The touch part of your ", R), ("panelAIR screen", B), (" was not detected.", R)), 12),
-                (new DemoText(("Check that the screen's USB cable is connected to this PC.", R)), 22));
+                (new DemoText(("Check that the screen's USB cable is connected to this PC.", R)), 18));
+            // (Pere 2026-12-30) el dibuix de les connexions, abans del botó OK
+            if (f.Controls.Find("demoButtons", true).FirstOrDefault() is Control btns && btns.Parent is Control flow)
+            {
+                flow.Controls.Add(new ConnectionsDiagram { Margin = new Padding(0, 0, 0, 22) });
+                flow.Controls.SetChildIndex(flow.Controls[flow.Controls.Count - 1], flow.Controls.GetChildIndex(btns));
+            }
             f.StartPosition = FormStartPosition.Manual;
             f.TopMost = true;
             f.Shown += (s, e) => CenterOnWindow(f, Screen.PrimaryScreen!.WorkingArea);
