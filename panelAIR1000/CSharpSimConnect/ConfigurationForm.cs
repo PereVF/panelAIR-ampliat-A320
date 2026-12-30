@@ -476,11 +476,12 @@ namespace SimConnect3
 
             (string text, Color color) = need switch
             {
+                // (Pere 2026-12-30) totes del mateix color (parlen de la importància): vermell fort si cal, el mateix més suau si no
                 Need.Required => ("Required", Color.FromArgb(153, 27, 27)),
                 Need.RequiredMsfs => ("Required for MSFS", Color.FromArgb(153, 27, 27)),
-                Need.Recommended => ("Optional · Recommended", Color.FromArgb(60, 90, 130)),
-                Need.OnlyIfRotair => ("Only if you use rotAIR or pulsAIR", Color.FromArgb(102, 114, 127)),
-                _ => ("Only if you fly the TBM 930 in MSFS 2020", Color.FromArgb(102, 114, 127)),
+                Need.Recommended => ("Optional · Recommended", Color.FromArgb(196, 110, 110)),
+                Need.OnlyIfRotair => ("Only if you use rotAIR or pulsAIR", Color.FromArgb(196, 110, 110)),
+                _ => ("Only if you fly the TBM 930 in MSFS 2020", Color.FromArgb(196, 110, 110)),
             };
             card.Controls.Add(new Label
             {
