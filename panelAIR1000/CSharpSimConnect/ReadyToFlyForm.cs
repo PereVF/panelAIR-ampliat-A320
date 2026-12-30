@@ -72,6 +72,8 @@ namespace SimConnect3
             public string Name = "", Need = "", Note = "", Action = "", Devices = "", Info = "";   // (Info: text en negre quan Run torna "")
             public string _unused = "";   // (Devices: "DETECTED DEVICES:" i la llista)
             public bool Italic, Notice;   // (Notice: només un avís amb OK, sense Skip ni casella)
+            public string Result = "";    // (Pere 2026-12-30) què s'ha fet, en verd; després el client prem Next
+            public bool Finished;
             public Func<bool> IsDone = () => false;
             public Func<Task<string?>> Run = () => Task.FromResult<string?>(null);   // (null = bé; si no, el text de l'error)
             public Control Page = null!;
@@ -135,6 +137,9 @@ namespace SimConnect3
                 // (Pere 2026-12-30) els passos per fer, menys els marcats amb "Don't show this step again"
                 var dismissed = AppSettings.Instance.GuideDismissed ?? new List<string>();
                 _todo = _steps.Where(s => !s.IsDone() && !dismissed.Contains(s.Name)).ToList(); _index = 0;
+                // (en tornar de l'eina del tàctil, els passos d'abans del tàctil ja s'han vist en aquesta tanda)
+                if (_resumed && _steps.FirstOrDefault(x => x.Name == "Touch screen") is Step t)
+                    _todo.RemoveAll(x => _steps.IndexOf(x) < _steps.IndexOf(t));
                 foreach (var s in _todo) BuildStepPage(s);
             }
             BuildDone();
@@ -149,9 +154,10 @@ namespace SimConnect3
 
         void BuildSteps()
         {
-            // (Pere 2026-12-30) Els 6 passos del Setup Wizard. Primer el tàctil: a partir d'aquí ja es fa tot amb el dit.
-            // Al final la pantalla (canviar l'escala de la 4K torna a escalar la finestra). Els que no toquen no surten
+            // (Pere 2026-12-30) Els 6 passos del Setup Wizard. Primer la pantalla (al 150 % la lletra és massa petita per
+            // llegir-la bé), després el tàctil (a partir d'aquí ja es fa tot amb el dit). Els que no toquen no surten
             // (SFSmonitor sense rotAIR / pulsAIR, SFS Link sense MSFS, TBM 930 sense MSFS 2020).
+            // Cada pas, en acabar bé, diu en verd què ha fet i el client prem Next.
 
             // 1. Tàctil: l'eina de Windows "toca aquesta pantalla" (MultiDigiMon -touch). L'app es tanca: res no ha de tapar
             //    els missatges de Windows. En tornar-la a obrir, la guia continua aquí: "Confirm" amb el dit a la pantalla.
@@ -162,6 +168,7 @@ namespace SimConnect3
                 Note = _resumed ? "Press Confirm with your finger on the panelAIR screen."
                     : "panelAIR App will close and Windows' touch setup will open. Follow the Windows instructions: panelAIR App will open again by itself.",
                 IsDone = () => AppSettings.Instance.TouchScreenConfigured,
+                Result = "Touch screen configured: panelAIR App responds to your finger.",
                 Run = async () =>
                 {
                     // (el toc del dit arriba abans que el clic: TouchDetector ja l'ha marcat)
@@ -175,14 +182,17 @@ namespace SimConnect3
             // (Pere 2026-12-30) si ja és en aquest PC (obert, o instal·lat abans per l'app), es fa servir aquell i el pas ja
             // està fet. Abans es tornava a baixar; amb l'SFSmonitor obert no es podia sobreescriure i deia "No internet".
             if (RotairHw.Connected() is string hw)
-                _steps.Add(new Step
+            {
+                Step mon = null!;
+                mon = new Step
                 {
                     Name = "SFSmonitor", Devices = hw, Action = "Install", Italic = true,
                     Note = "SFSmonitor is a small plugin that connects rotAIR / pulsAIR to MSFS.",
                     IsDone = SfsMonitorReady,
+                    Result = "SFSmonitor installed and started. Its window is on your main screen.",
                     Run = async () =>
                     {
-                        if (SfsMonitorReady()) return null;
+                        if (SfsMonitorReady()) { mon.Result = "SFSmonitor is already installed on this PC."; return null; }
                         string? exe;
                         try { exe = await SfsMonitorInstaller.InstallAsync(); }
                         catch (Exception ex) when (ex is System.Net.Http.HttpRequestException || ex is TaskCanceledException) { return "No internet connection. Try again later."; }
@@ -201,12 +211,16 @@ namespace SimConnect3
                         catch { }
                         return null;
                     }
-                });
+                };
+                _steps.Add(mon);
+            }
 
             // 3. SFS Link (només si hi ha algun MSFS al PC)
             var sims = MsfsInstallDetector.DetectAll();
             if (sims.Count > 0)
-                _steps.Add(new Step
+            {
+                Step link = null!;
+                link = new Step
                 {
                     Name = "SFS Link", Need = "Required for MSFS", Action = "Install",
                     Note = "panelAIR App needs SFS Link to work with Microsoft Flight Simulator.",
@@ -215,6 +229,8 @@ namespace SimConnect3
                     {
                         var p = await SfsLinkUpdate.GetPackageAsync(true);
                         if (p == null) return "No internet connection. Try again later.";
+                        var done = new List<string>();
+                        var open = new List<string>();
                         foreach (var it in SfsLinkUpdate.Scan(p).Where(i => i.State != SfsLinkState.Ok))
                         {
                             try { await Task.Run(() => SfsLinkUpdate.Install(it.Folder, p)); }
@@ -224,12 +240,19 @@ namespace SimConnect3
                                     : ex is UnauthorizedAccessException ? "Windows didn't allow writing to the Community folder."
                                     : "It could not be installed. Please try again.";
                             }
-                            // (Pere 2026-12-30) el simulador obert no veu el link nou fins que es reinicia: es diu a la pàgina final
-                            if (it.SimRunning && !_restartSims.Contains(it.Name)) _restartSims.Add(it.Name);
+                            done.Add(it.Name);
+                            // (Pere 2026-12-30) el simulador obert no veu el link nou fins que es reinicia: es diu aquí mateix
+                            // i també a la pàgina final
+                            if (it.SimRunning) { open.Add(it.Name); if (!_restartSims.Contains(it.Name)) _restartSims.Add(it.Name); }
                         }
+                        link.Result = done.Count == 0 ? "SFS Link is already installed."
+                            : "SFS Link installed in " + string.Join(" and ", done) + "."
+                              + (open.Count == 0 ? "" : "\n" + string.Join(" and ", open) + (open.Count == 1 ? " is" : " are") + " open: restart " + (open.Count == 1 ? "it" : "them") + " to use SFS Link.");
                         return null;
                     }
-                });
+                };
+                _steps.Add(link);
+            }
 
             // 4. Gestos de Windows (lliscar des de la vora obre menús de Windows: la roda del trim és a la vora)
             _steps.Add(new Step
@@ -237,6 +260,7 @@ namespace SimConnect3
                 Name = "Windows edge gestures", Need = "Recommended", Action = "Turn them off",
                 Note = "Swiping from the screen edge opens Windows menus. panelAIR App turns this off, so your fingers only move the panel.",
                 IsDone = () => EdgeSwipeConfig.IsDisabled() == true,
+                Result = "Windows edge gestures turned off.",
                 Run = async () =>
                 {
                     bool ok = await Task.Run(EdgeSwipeConfig.Disable);
@@ -266,8 +290,9 @@ namespace SimConnect3
                     }
                 });
 
-            // 6. Pantalla: al seu lloc i al 200 %, a la configuració de pantalla de Windows (Pere 2026-12-30: el menú de
-            //    Windows, no uns botons propis). Primer "Open Display Settings"; després "Continue" (fet si la 4K és al 200 %).
+            // 0. Pantalla (va la primera, Insert(0)): al seu lloc i al 200 %, a la configuració de pantalla de Windows (Pere
+            //    2026-12-30: el menú de Windows, no uns botons propis). Primer "Open Display Settings"; després "Continue"
+            //    (fet si la 4K és al 200 %).
             bool opened = false;
             Step screen = null!;
             screen = new Step
@@ -276,6 +301,7 @@ namespace SimConnect3
                 Note = "Windows Display Settings will open on your main screen. Select the panelAIR screen (press Identify if you're not sure which one it is), drag it to where it sits next to your main screen and set its Scale to 200 %.",
                 Info = "Windows Display Settings is open on your main screen. When you're done, press Continue.",
                 IsDone = ScreenDone,
+                Result = "The panelAIR screen is set to 200 %.",
                 Run = () =>
                 {
                     if (!opened)
@@ -289,7 +315,7 @@ namespace SimConnect3
                     return Task.FromResult<string?>(ScreenDone() ? null : "Set the Scale of the panelAIR screen to 200 % in Windows Display Settings, then press Continue.");
                 }
             };
-            _steps.Add(screen);
+            _steps.Insert(0, screen);
         }
 
         // ── Pàgines ──
@@ -383,11 +409,12 @@ namespace SimConnect3
                 Next();
             };
             buttons.Controls.Add(s.ActionBtn);
-            s.Dismiss = new CheckBox { Text = "Don't show this step again", Font = new Font("Segoe UI", 10.5f), ForeColor = Ink, AutoSize = true, Margin = new Padding(0, 14, 0, 0) };
+            // (Pere 2026-12-30) la casella al costat de Skip: només compta en fer Skip
+            s.Dismiss = new CheckBox { Text = "Don't show this step again", Font = new Font("Segoe UI", 10.5f), ForeColor = Ink, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(4, 0, 0, 0) };
             if (s.Notice) { pg.Controls.Add(buttons); return; }
             buttons.Controls.Add(s.SkipBtn);
+            buttons.Controls.Add(s.Dismiss);
             pg.Controls.Add(buttons);
-            pg.Controls.Add(s.Dismiss);
             pg.Controls.Add(new Label { Text = "You can do any step later: ⚙ › SETUP WIZARD.", Font = new Font("Segoe UI", 9.5f, FontStyle.Italic), ForeColor = Grey, AutoSize = true, MaximumSize = new Size(RowW, 0), Margin = new Padding(0, 8, 0, 0) });
         }
 
@@ -434,6 +461,7 @@ namespace SimConnect3
         async Task RunCurrent()
         {
             if (_busy || Current is not Step s) return;
+            if (s.Finished) { Next(); return; }   // (ja ha dit en verd què ha fet: el botó és Next)
             _busy = true;
             s.ActionBtn.Enabled = s.SkipBtn.Enabled = false;
             s.ActionBtn.Text = "Working…";
@@ -448,7 +476,16 @@ namespace SimConnect3
             s.Error.ForeColor = Red;
             if (err != null) { s.Error.Text = err; s.Error.Visible = true; return; }
             // (la pantalla ja no torna a obrir l'app: la guia surt abans d'obrir-la, i l'app s'obre ja amb l'escala nova)
-            Next();
+            if (s.Notice) { Next(); return; }
+            // (Pere 2026-12-30) sempre es diu què s'ha fet, i el client prem Next
+            s.Finished = true;
+            s.Error.ForeColor = Green;
+            s.Error.Text = "✔ " + (s.Result != "" ? s.Result : "Done.");
+            s.Error.Visible = true;
+            s.ActionBtn.Text = "Next";
+            s.SkipBtn.Visible = false;
+            s.Dismiss.Visible = false;
+            s.ActionBtn.Focus();
         }
 
         static bool ScreenDone()

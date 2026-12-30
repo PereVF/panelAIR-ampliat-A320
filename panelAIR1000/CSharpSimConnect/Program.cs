@@ -53,6 +53,15 @@
             }
             catch { }
 
+            // (Pere 2026-12-30) amb la pantalla panelAIR, primer la guia (el primer pas és la pantalla al 200 %: al 150 % la
+            // lletra és massa petita per llegir-la bé) i després les llicències. Només un cop per arrencada.
+            bool guideRan = false;
+            if (!frmMain.IsDemoMode && !a320Full)
+            {
+                if (!RunGuide()) return;
+                guideRan = true;
+            }
+
             // Llicències G1000 (G1000 + TBM 930) i A320 (des del 2026-12-24; abans GA-1000 i MAIN-32). Primer l'última resposta guardada; si no n'obre cap, es
             // pregunta a la web (pot ser que la guardada sigui massa vella). (Pere 2026-12-23) Sense cap de les dues, encara
             // que hi hagi la pantalla 4K de SFS, l'app entra en mode DEMO (finestra, 10 minuts); la finestra de llicències
@@ -87,12 +96,12 @@
                     panelAIR1000.Licence.Demo = false;
                 }
                 // (Pere 2026-12-29) ha triat la DEMO amb la pantalla 4K: també li cal la guia (tàctil, pantalla, gestos...)
-                else if (!RunGuide()) return;
+                else if (!guideRan && !RunGuide()) return;
             }
             // (Pere 2026-12-30) la guia surt a cada arrencada mentre hi hagi algun pas per fer que no s'hagi marcat amb
             // "Don't show this step again" (abans només el primer cop). Si no n'hi ha cap, no surt res.
             // (també si s'acaba de posar el codi a la tria)
-            if (!frmMain.IsDemoMode && !a320Full && !RunGuide()) return;
+            if (!frmMain.IsDemoMode && !a320Full && !guideRan && !RunGuide()) return;
 
             Application.Run(new frmMain());
         }
