@@ -4859,18 +4859,18 @@ namespace SimConnect3
                     bool noScreen = !DemoNoLicence;
                     bool noLicence = DemoNoLicence || !panelAIR1000.Licence.Any;
                     var why = new System.Collections.Generic.List<(string, FontStyle)> { ("You're running ", R), ("panelAIR App", B), (" in DEMO mode (", R) };
-                    if (noScreen) { why.Add(("no ", R)); why.Add(("panelAIR", B)); why.Add((" 4K touchscreen detected", R)); }
+                    if (noScreen) { why.Add(("panelAIR screen", B)); why.Add((" not detected", R)); }   // (Pere 2026-12-30)
                     if (noScreen && noLicence) why.Add((" and ", R));
                     // (Pere 2026-12-28) la llicència hi és però fa més de 14 dies que no es pot renovar: només cal internet
                     bool renew = noLicence && panelAIR1000.Licence.NeedsInternet.Count > 0;
-                    if (noLicence) why.Add((renew ? "your licence could not be renewed: no internet for 14 days" : "no licence activated on this PC", R));
+                    if (noLicence) why.Add((renew ? "your licence could not be renewed: no internet for 14 days" : "no ", R)); if (noLicence && !renew) { why.Add(("licence", B)); why.Add((" activated on this PC", R)); }
                     why.Add((").", R));
                     paras.Add((new DemoText(why.ToArray()), noLicence ? 6 : 16));
                     if (renew) paras.Add((new DemoText(("Connect this PC to the internet: the full version opens again by itself.", B)), 16));
                     else if (noLicence && !noScreen) paras.Add((new DemoText(("To activate your licence: ", R), ("⚙ › LICENCE", B), (".", R)), 16));
                     paras.Add((new DemoText(("You have 10 minutes to explore the app. This demo runs in a resizable window — resize it or move it to any monitor you like.", R)), 6));
                     // (Pere 2026-12-24) el mode complet només demana dues coses: la pantalla i una llicència, G1000 o A320
-                    paras.Add((new DemoText(("The full version needs your ", I), ("panelAIR", I | B), (" 4K touchscreen and a ", I), ("G1000 licence", I | B), (" or ", I), ("A320 licence", I | B), (", or both.", I)), 22));
+                    paras.Add((new DemoText(("The full version works only with the ", I), ("panelAIR screen", I | B), (" from SimFlight Services, plus a ", I), ("G1000 licence", I | B), (" or ", I), ("A320 licence", I | B), (", or both.", I)), 22));
                     using var welcomeForm = BuildDemoDialog("panelAIR App — DEMO", paras.ToArray());
                     // (Pere 2026-12-29/30) botó per posar el codi; sense la pantalla no surt (el codi no faria res: ⚙ › LICENCE per als casos rars)
                     if (noLicence && !renew && !noScreen && welcomeForm.Controls.Find("demoButtons", true).FirstOrDefault() is Control demoButtons)
