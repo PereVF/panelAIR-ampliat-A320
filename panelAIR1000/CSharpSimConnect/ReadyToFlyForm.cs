@@ -69,7 +69,7 @@ namespace SimConnect3
 
         sealed class Step
         {
-            public string Name = "", Need = "", Note = "", Action = "";
+            public string Name = "", Need = "", Note = "", Action = "", Devices = "";   // (Devices: "DETECTED DEVICES:" i la llista)
             public bool Italic, SidePicker;
             public Func<bool> IsDone = () => false;
             public Func<Task<string?>> Run = () => Task.FromResult<string?>(null);   // (null = bé; si no, el text de l'error)
@@ -188,21 +188,24 @@ namespace SimConnect3
                 });
 
             // 3. SFSmonitor (només si hi ha un rotAIR o pulsAIR connectat)
+            // (Pere 2026-12-30) si ja és en aquest PC (obert, o instal·lat abans per l'app), es fa servir aquell i el pas ja
+            // està fet. Abans es tornava a baixar; amb l'SFSmonitor obert no es podia sobreescriure i deia "No internet".
             if (RotairHw.Connected() is string hw)
                 _steps.Add(new Step
                 {
-                    Name = "SFSmonitor", Need = hw + " detected", Action = "Install", Italic = true,
+                    Name = "SFSmonitor", Devices = hw, Action = "Install", Italic = true,
                     Note = "SFSmonitor is a small plugin that connects rotAIR / pulsAIR to MSFS.",
-                    IsDone = () => !string.IsNullOrWhiteSpace(AppSettings.Instance.SfsMonitorPath) && File.Exists(AppSettings.Instance.SfsMonitorPath),
+                    IsDone = SfsMonitorReady,
                     Run = async () =>
                     {
+                        if (SfsMonitorReady()) return null;
                         string? exe;
                         try { exe = await SfsMonitorInstaller.InstallAsync(); }
-                        catch { return "No internet connection. Try again later."; }
+                        catch (Exception ex) when (ex is System.Net.Http.HttpRequestException || ex is TaskCanceledException) { return "No internet connection. Try again later."; }
+                        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { return "SFSmonitor could not be installed: close SFSmonitor and press Install again."; }
+                        catch { return "It could not be installed. Please try again."; }
                         if (exe == null) return "It could not be installed. Please try again.";
-                        AppSettings.Instance.SfsMonitorPath = exe;
-                        AppSettings.Instance.SfsMonitorAutoLaunch = true;
-                        AppSettings.Instance.Save();
+                        UseSfsMonitor(exe);
                         try
                         {
                             if (!Process.GetProcesses().Any(x => x.ProcessName.StartsWith("SFSmonitor")))
@@ -306,7 +309,12 @@ namespace SimConnect3
             s.Page = pg;
             pg.Controls.Add(Small($"STEP {_todo.IndexOf(s) + 1} OF {_todo.Count}", Orange));
             pg.Controls.Add(Title(s.Name));
-            pg.Controls.Add(new Label { Text = s.Need, Font = new Font("Segoe UI", 10f), ForeColor = Grey, AutoSize = true, Margin = new Padding(0, 0, 0, 10) });
+            if (s.Need != "") pg.Controls.Add(new Label { Text = s.Need, Font = new Font("Segoe UI", 10f), ForeColor = Grey, AutoSize = true, Margin = new Padding(0, 0, 0, 10) });
+            if (s.Devices != "")   // (Pere 2026-12-30) un títol petit i, a sota, la llista
+            {
+                pg.Controls.Add(new Label { Text = "DETECTED DEVICES:", Font = new Font("Segoe UI", 9.5f, FontStyle.Bold), ForeColor = Grey, AutoSize = true, Margin = new Padding(0, 0, 0, 2) });
+                pg.Controls.Add(new Label { Text = s.Devices, Font = new Font("Segoe UI", 11f), ForeColor = Ink, AutoSize = true, MaximumSize = new Size(RowW, 0), Margin = new Padding(0, 0, 0, 12) });
+            }
             pg.Controls.Add(Body(s.Note, s.Italic));
             if (s.SidePicker)
             {
@@ -409,6 +417,23 @@ namespace SimConnect3
         {
             var sc = DisplaySetup.Panel4K();
             return sc != null && DisplaySetup.CurrentScale(sc) >= 200;
+        }
+
+        /// <summary>SFSmonitor a punt: el de la configuració existeix, o n'hi ha un en aquest PC (Pere 2026-12-30), que es fa servir.</summary>
+        static bool SfsMonitorReady()
+        {
+            var cur = AppSettings.Instance.SfsMonitorPath;
+            if (!string.IsNullOrWhiteSpace(cur) && File.Exists(cur)) return true;
+            if (SfsMonitorInstaller.FindInstalled() is not string exe) return false;
+            UseSfsMonitor(exe);
+            return true;
+        }
+
+        static void UseSfsMonitor(string exe)
+        {
+            AppSettings.Instance.SfsMonitorPath = exe;
+            AppSettings.Instance.SfsMonitorAutoLaunch = true;
+            AppSettings.Instance.Save();
         }
 
         string OpenDisplaySettings(string why)
