@@ -8186,7 +8186,7 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
         {
             var t = el.GetType();
             if (!s_tappable.TryGetValue(t, out bool ok))
-                s_tappable[t] = ok = t.GetMethod(nameof(OhElement.Tap))!.DeclaringType != typeof(OhElement);
+                s_tappable[t] = ok = new Action<PointF>(el.Tap).Method.DeclaringType != typeof(OhElement);   // sense buscar pel nom: el zip té els noms canviats
             return ok;
         }
 
