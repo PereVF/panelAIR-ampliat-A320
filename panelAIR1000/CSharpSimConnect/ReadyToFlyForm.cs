@@ -69,7 +69,8 @@ namespace SimConnect3
 
         sealed class Step
         {
-            public string Name = "", Need = "", Note = "", Action = "", Devices = "";   // (Devices: "DETECTED DEVICES:" i la llista)
+            public string Name = "", Need = "", Note = "", Action = "", Devices = "", Info = "";   // (Info: text en negre quan Run torna "")
+            public string _unused = "";   // (Devices: "DETECTED DEVICES:" i la llista)
             public bool Italic;
             public Func<bool> IsDone = () => false;
             public Func<Task<string?>> Run = () => Task.FromResult<string?>(null);   // (null = bé; si no, el text de l'error)
@@ -159,13 +160,13 @@ namespace SimConnect3
             {
                 Name = "Touch screen", Need = "Required", Action = _resumed ? "Confirm" : "Start",
                 Note = _resumed ? "Press Confirm with your finger on the panelAIR screen."
-                    : "panelAIR App will close and Windows' touch setup will open. Follow the Windows instructions, then start panelAIR App again.",
+                    : "panelAIR App will close and Windows' touch setup will open. Follow the Windows instructions: panelAIR App will open again by itself.",
                 IsDone = () => AppSettings.Instance.TouchScreenConfigured,
                 Run = async () =>
                 {
                     // (el toc del dit arriba abans que el clic: TouchDetector ja l'ha marcat)
                     if (AppSettings.Instance.TouchScreenConfigured) return null;
-                    if (_resumed) return "Press Confirm with your finger on the panelAIR screen. If the screen doesn't respond, close panelAIR App and start it again to repeat the touch setup.";
+                    if (_resumed) return "Press Confirm with your finger on the panelAIR screen. If the screen doesn't respond, close panelAIR App and open it again to repeat the touch setup.";
                     return await RunTouch();
                 }
             });
@@ -246,19 +247,37 @@ namespace SimConnect3
             });
 
             // 5. TBM 930 (només si hi ha l'MSFS 2020): el mod de les LVARs, que es baixa de flightsim.to
-            if (sims.Any(i => i.Label.StartsWith("MSFS 2020")))
-                _steps.Add(new Step
+            //    (Pere 2026-12-30, prova com a client nou) abans saltava al pas següent en obrir la web i el client es quedava
+            //    amb el zip sense saber on posar-lo. Ara obre també la carpeta Community i espera "Continue" (fet si hi és).
+            var c2020 = sims.FirstOrDefault(i => i.Label.StartsWith("MSFS 2020"));
+            if (c2020 != null)
+            {
+                bool tbmOpened = false;
+                Step tbm = null!;
+                tbm = new Step
                 {
                     Name = "TBM 930 LVARs", Need = "Only if you fly the TBM 930 in MSFS 2020", Action = "Open download page",
-                    Note = "A free add-on that adds the variables panelAIR App needs for the TBM 930 systems. Install it in your MSFS 2020 Community folder.",
+                    Note = "A free add-on that adds the variables panelAIR App needs for the TBM 930 systems.",
+                    Info = "The download page is open in your browser and the MSFS 2020 Community folder is open on your main screen. Download the add-on, unzip it into that folder, then press Continue.",
                     IsDone = ConfigurationForm.Tbm930LvarsInstalled,
                     Run = () =>
                     {
-                        try { Process.Start(new ProcessStartInfo { FileName = "https://flightsim.to/addon/57918/tbm930-lvars-for-bleed-inert-and-cabin-lights", UseShellExecute = true }); }
-                        catch { return Task.FromResult<string?>("The download page could not be opened."); }
-                        return Task.FromResult<string?>(null);
+                        if (!tbmOpened)
+                        {
+                            try { Process.Start(new ProcessStartInfo { FileName = "https://flightsim.to/addon/57918/tbm930-lvars-for-bleed-inert-and-cabin-lights", UseShellExecute = true }); }
+                            catch { return Task.FromResult<string?>("The download page could not be opened."); }
+                            try { if (Directory.Exists(c2020.CommunityPath)) Process.Start(new ProcessStartInfo { FileName = c2020.CommunityPath, UseShellExecute = true }); }
+                            catch { }
+                            tbmOpened = true;
+                            tbm.Action = "Continue";
+                            return Task.FromResult<string?>("");
+                        }
+                        return Task.FromResult<string?>(ConfigurationForm.Tbm930LvarsInstalled() ? null
+                            : "The add-on is not in the MSFS 2020 Community folder yet. Unzip it there and press Continue, or press Skip.");
                     }
-                });
+                };
+                _steps.Add(tbm);
+            }
 
             // 6. Pantalla: al seu lloc i al 200 %, a la configuració de pantalla de Windows (Pere 2026-12-30: el menú de
             //    Windows, no uns botons propis). Primer "Open Display Settings"; després "Continue" (fet si la 4K és al 200 %).
@@ -267,7 +286,8 @@ namespace SimConnect3
             screen = new Step
             {
                 Name = "Screen position", Need = "Recommended", Action = "Open Display Settings",
-                Note = "Windows Display Settings will open. Place the panelAIR screen where it sits next to your main screen and set its Scale to 200 %.",
+                Note = "Windows Display Settings will open on your main screen. Select the panelAIR screen (press Identify if you're not sure which one it is), drag it to where it sits next to your main screen and set its Scale to 200 %.",
+                Info = "Windows Display Settings is open on your main screen. When you're done, press Continue.",
                 IsDone = ScreenDone,
                 Run = () =>
                 {
@@ -379,7 +399,7 @@ namespace SimConnect3
             pg.Controls.Add(buttons);
             s.Dismiss = new CheckBox { Text = "Don't show this step again", Font = new Font("Segoe UI", 10.5f), ForeColor = Ink, AutoSize = true, Margin = new Padding(0, 14, 0, 0) };
             pg.Controls.Add(s.Dismiss);
-            pg.Controls.Add(new Label { Text = "You can do any step later from the Setup Wizard (AUX screen).", Font = new Font("Segoe UI", 9.5f, FontStyle.Italic), ForeColor = Grey, AutoSize = true, MaximumSize = new Size(RowW, 0), Margin = new Padding(0, 8, 0, 0) });
+            pg.Controls.Add(new Label { Text = "You can do any step later: ⚙ › SETUP WIZARD.", Font = new Font("Segoe UI", 9.5f, FontStyle.Italic), ForeColor = Grey, AutoSize = true, MaximumSize = new Size(RowW, 0), Margin = new Padding(0, 8, 0, 0) });
         }
 
         void BuildDone()
@@ -403,15 +423,17 @@ namespace SimConnect3
             if (Current is not Step s) { ShowDone(); return; }
             // (Pere 2026-12-30) al pas del tàctil, si el cable USB no hi és, ja es diu abans de prémer Start
             bool noUsb = s.Name == "Touch screen" && !TouchUsb.Connected();
-            s.Error.Text = noUsb ? TouchUsb.NotConnected : ""; s.Error.Visible = noUsb;
+            s.Error.ForeColor = Red; s.Error.Text = noUsb ? TouchUsb.NotConnected : ""; s.Error.Visible = noUsb;
             Go(s.Page, s.ActionBtn, null);
         }
 
         void ShowDone(bool restarting = false)
         {
-            _doneTitle.Text = _skipped.Count == 0 ? "You're ready to fly" : "Almost ready";
-            _doneBody.Text = _skipped.Count == 0 ? "Everything is set up. Enjoy your flight!"
-                : "Skipped: " + string.Join(", ", _skipped.Select(x => x.Name)) + ". You can do them later from the Setup Wizard (AUX screen).";
+            // (Pere 2026-12-30) "Everything is set up" només si de debò tot està fet: també compta el que no s'ha acabat
+            var left = _todo.Where(x => _skipped.Contains(x) || !x.IsDone()).ToList();
+            _doneTitle.Text = left.Count == 0 ? "You're ready to fly" : "Almost ready";
+            _doneBody.Text = left.Count == 0 ? "Everything is set up. Enjoy your flight!"
+                : "Not done yet: " + string.Join(", ", left.Select(x => x.Name)) + ". You can do them later: ⚙ › SETUP WIZARD.";
             if (_restartSims.Count > 0) _doneBody.Text += "\n\nRestart " + string.Join(" and ", _restartSims) + " to use SFS Link.";
             _doneRestart.Visible = restarting;
             _doneClose.Visible = !restarting;
@@ -432,7 +454,10 @@ namespace SimConnect3
             _busy = false;
             if (IsDisposed || Restarting) return;
             s.ActionBtn.Text = s.Action; s.ActionBtn.Enabled = s.SkipBtn.Enabled = true;   // (Action pot canviar: "Continue")
-            if (err != null) { s.Error.Text = err; s.Error.Visible = err != ""; return; }   // ("": el pas continua obert, sense error)
+            // ("": el pas continua obert, sense error; si té Info, es diu en negre)
+            if (err == "") { s.Error.ForeColor = Ink; s.Error.Text = s.Info; s.Error.Visible = s.Info != ""; return; }
+            s.Error.ForeColor = Red;
+            if (err != null) { s.Error.Text = err; s.Error.Visible = true; return; }
             // (la pantalla ja no torna a obrir l'app: la guia surt abans d'obrir-la, i l'app s'obre ja amb l'escala nova)
             Next();
         }
@@ -483,8 +508,14 @@ namespace SimConnect3
         /// <summary>Obre l'eina de Windows "toca aquesta pantalla" (MultiDigiMon -touch), sense esperar-la.</summary>
         public static void StartTouchTool()
         {
+            // (Pere 2026-12-30, mirada de principiant) quan l'eina de Windows es tanca, l'app es torna a obrir sola: un client
+            // nou no sabria que l'ha d'obrir ell. Mentrestant no es veu res de l'app (aquest procés només espera).
             try { Process.Start(new ProcessStartInfo { FileName = Path.Combine(Environment.SystemDirectory, "MultiDigiMon.exe"), Arguments = "-touch", UseShellExecute = true }); }
-            catch { }
+            catch { return; }
+            var until = DateTime.UtcNow.AddMinutes(20);
+            System.Threading.Thread.Sleep(2000);
+            while (DateTime.UtcNow < until && Process.GetProcessesByName("MultiDigiMon").Length > 0) System.Threading.Thread.Sleep(500);
+            try { Process.Start(new ProcessStartInfo(Application.ExecutablePath) { UseShellExecute = false, WorkingDirectory = AppContext.BaseDirectory }); } catch { }
         }
     }
 }
