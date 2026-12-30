@@ -71,7 +71,7 @@ namespace SimConnect3
         {
             public string Name = "", Need = "", Note = "", Action = "", Devices = "", Info = "";   // (Info: text en negre quan Run torna "")
             public string _unused = "";   // (Devices: "DETECTED DEVICES:" i la llista)
-            public bool Italic;
+            public bool Italic, Notice;   // (Notice: només un avís amb OK, sense Skip ni casella)
             public Func<bool> IsDone = () => false;
             public Func<Task<string?>> Run = () => Task.FromResult<string?>(null);   // (null = bé; si no, el text de l'error)
             public Control Page = null!;
@@ -247,37 +247,24 @@ namespace SimConnect3
             });
 
             // 5. TBM 930 (només si hi ha l'MSFS 2020): el mod de les LVARs, que es baixa de flightsim.to
-            //    (Pere 2026-12-30, prova com a client nou) abans saltava al pas següent en obrir la web i el client es quedava
-            //    amb el zip sense saber on posar-lo. Ara obre també la carpeta Community i espera "Continue" (fet si hi és).
-            var c2020 = sims.FirstOrDefault(i => i.Label.StartsWith("MSFS 2020"));
-            if (c2020 != null)
-            {
-                bool tbmOpened = false;
-                Step tbm = null!;
-                tbm = new Step
+            //    (Pere 2026-12-30) només un avís: la guia no l'instal·la. Els detalls són a la targeta del Setup Wizard.
+            //    La majoria vola l'A320 i no li interessa: surt un cop i, amb OK, ja no surt més.
+            if (sims.Any(i => i.Label.StartsWith("MSFS 2020")))
+                _steps.Add(new Step
                 {
-                    Name = "TBM 930 LVARs", Need = "Only if you fly the TBM 930 in MSFS 2020", Action = "Open download page",
-                    Note = "A free add-on that adds the variables panelAIR App needs for the TBM 930 systems.",
-                    Info = "The download page is open in your browser and the MSFS 2020 Community folder is open on your main screen. Download the add-on, unzip it into that folder, then press Continue.",
+                    Name = "TBM 930 LVARs", Need = "Only if you fly the TBM 930 in MSFS 2020", Action = "OK", Notice = true,
+                    Note = "The TBM 930 in MSFS 2020 needs a free add-on. You'll find the details in ⚙ › SETUP WIZARD.",
                     IsDone = ConfigurationForm.Tbm930LvarsInstalled,
                     Run = () =>
                     {
-                        if (!tbmOpened)
+                        if (!AppSettings.Instance.GuideDismissed.Contains("TBM 930 LVARs"))
                         {
-                            try { Process.Start(new ProcessStartInfo { FileName = "https://flightsim.to/addon/57918/tbm930-lvars-for-bleed-inert-and-cabin-lights", UseShellExecute = true }); }
-                            catch { return Task.FromResult<string?>("The download page could not be opened."); }
-                            try { if (Directory.Exists(c2020.CommunityPath)) Process.Start(new ProcessStartInfo { FileName = c2020.CommunityPath, UseShellExecute = true }); }
-                            catch { }
-                            tbmOpened = true;
-                            tbm.Action = "Continue";
-                            return Task.FromResult<string?>("");
+                            AppSettings.Instance.GuideDismissed.Add("TBM 930 LVARs");
+                            AppSettings.Instance.Save();
                         }
-                        return Task.FromResult<string?>(ConfigurationForm.Tbm930LvarsInstalled() ? null
-                            : "The add-on is not in the MSFS 2020 Community folder yet. Unzip it there and press Continue, or press Skip.");
+                        return Task.FromResult<string?>(null);
                     }
-                };
-                _steps.Add(tbm);
-            }
+                });
 
             // 6. Pantalla: al seu lloc i al 200 %, a la configuració de pantalla de Windows (Pere 2026-12-30: el menú de
             //    Windows, no uns botons propis). Primer "Open Display Settings"; després "Continue" (fet si la 4K és al 200 %).
@@ -395,9 +382,11 @@ namespace SimConnect3
                 }
                 Next();
             };
-            buttons.Controls.Add(s.ActionBtn); buttons.Controls.Add(s.SkipBtn);
-            pg.Controls.Add(buttons);
+            buttons.Controls.Add(s.ActionBtn);
             s.Dismiss = new CheckBox { Text = "Don't show this step again", Font = new Font("Segoe UI", 10.5f), ForeColor = Ink, AutoSize = true, Margin = new Padding(0, 14, 0, 0) };
+            if (s.Notice) { pg.Controls.Add(buttons); return; }
+            buttons.Controls.Add(s.SkipBtn);
+            pg.Controls.Add(buttons);
             pg.Controls.Add(s.Dismiss);
             pg.Controls.Add(new Label { Text = "You can do any step later: ⚙ › SETUP WIZARD.", Font = new Font("Segoe UI", 9.5f, FontStyle.Italic), ForeColor = Grey, AutoSize = true, MaximumSize = new Size(RowW, 0), Margin = new Padding(0, 8, 0, 0) });
         }
@@ -430,7 +419,7 @@ namespace SimConnect3
         void ShowDone(bool restarting = false)
         {
             // (Pere 2026-12-30) "Everything is set up" només si de debò tot està fet: també compta el que no s'ha acabat
-            var left = _todo.Where(x => _skipped.Contains(x) || !x.IsDone()).ToList();
+            var left = _todo.Where(x => !x.Notice && (_skipped.Contains(x) || !x.IsDone())).ToList();
             _doneTitle.Text = left.Count == 0 ? "You're ready to fly" : "Almost ready";
             _doneBody.Text = left.Count == 0 ? "Everything is set up. Enjoy your flight!"
                 : "Not done yet: " + string.Join(", ", left.Select(x => x.Name)) + ". You can do them later: ⚙ › SETUP WIZARD.";
