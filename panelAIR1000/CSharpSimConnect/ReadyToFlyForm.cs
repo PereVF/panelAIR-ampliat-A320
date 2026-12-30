@@ -32,15 +32,22 @@ namespace SimConnect3
             // pulsAIR: mateixos PID que l'SFSmonitor (DeviceCommands.cs)
             (0x14CA, "pulsAIR Type-1"), (0x14CB, "pulsAIR Type-2"),
         };
+        /// <summary>Tots els rotAIR / pulsAIR connectats ("rotAIR Type-1 GC, 2 × pulsAIR Type-2 and ..."), o null si no n'hi ha cap.
+        /// (Pere 2026-12-30) abans només deia el primer que trobava.</summary>
         public static string? Connected()
         {
+            var found = new List<string>();
             try
             {
                 foreach (var (pid, name) in Models)
-                    if (DeviceList.Local.GetHidDevices(0x16D0, pid).Any()) return name;
+                {
+                    int n = DeviceList.Local.GetHidDevices(0x16D0, pid).Count();   // (1 entrada per aparell, comprovat amb 4 connectats)
+                    if (n > 0) found.Add(n > 1 ? $"{n} × {name}" : name);
+                }
             }
             catch { }
-            return null;
+            if (found.Count == 0) return null;
+            return found.Count == 1 ? found[0] : string.Join(", ", found.Take(found.Count - 1)) + " and " + found[^1];
         }
     }
 
@@ -83,6 +90,7 @@ namespace SimConnect3
         bool _busy;
         /// <summary>(Pere 2026-12-29) L'escala de la pantalla ha canviat: l'app ja s'ha tornat a obrir (Program.cs no l'obre).</summary>
         public bool Restarting { get; private set; }
+        readonly bool _resumed;
         Control? _choicePage, _donePage;
         Label _doneTitle = null!, _doneBody = null!, _doneRestart = null!;
         Button _doneClose = null!;
@@ -91,6 +99,13 @@ namespace SimConnect3
         {
             _app = app;
             _demo = demo;
+            // (Pere 2026-12-30) torna de l'eina de Windows del tàctil (l'app s'havia tancat): només falta tocar la pantalla
+            if (!demo && AppSettings.Instance.GuideResume)
+            {
+                _resumed = true;
+                AppSettings.Instance.GuideResume = false;
+                AppSettings.Instance.Save();
+            }
             AutoScaleDimensions = new SizeF(96f, 96f);
             AutoScaleMode = AutoScaleMode.Dpi;
             Text = "panelAIR";
@@ -201,12 +216,13 @@ namespace SimConnect3
                     }
                 });
 
-            // 4. Tàctil: l'eina de Windows "toca aquesta pantalla" (MultiDigiMon -touch). L'app s'amaga mentre dura, perquè
-            //    no tapi l'avís de Windows a la pantalla del panelAIR
+            // 4. Tàctil: l'eina de Windows "toca aquesta pantalla" (MultiDigiMon -touch). L'app es tanca (Pere 2026-12-30): res no
+            //    ha de tapar els missatges de Windows. En tornar-la a obrir, la guia continua aquí: només falta tocar la pantalla
             _steps.Add(new Step
             {
                 Name = "Touch screen", Need = "Required", Action = "Start",
-                Note = "Press Start. When a screen turns white, touch it if it is the panelAIR screen. On the other screens press Enter.",
+                Note = _resumed ? "Touch the panelAIR screen once to finish."
+                    : "panelAIR will close and Windows' touch setup will open. Follow the Windows instructions, then start panelAIR again.",
                 IsDone = () => AppSettings.Instance.TouchScreenConfigured,
                 Run = RunTouch
             });
@@ -372,7 +388,7 @@ namespace SimConnect3
             string? err;
             try { err = await s.Run(); } catch { err = "Something went wrong. Please try again."; }
             _busy = false;
-            if (IsDisposed) return;
+            if (IsDisposed || Restarting) return;
             s.ActionBtn.Text = text; s.ActionBtn.Enabled = s.SkipBtn.Enabled = true;
             if (err != null) { s.Error.Text = err; s.Error.Visible = true; return; }
             if (s.Name.StartsWith("Screen"))
@@ -404,23 +420,20 @@ namespace SimConnect3
         async Task<string?> RunTouch()
         {
             if (!TouchUsb.Connected()) return TouchUsb.NotConnected;
-            bool appVisible = _app != null && _app.Visible;
+            // (Pere 2026-12-30) com feia el Setup Wizard: l'app es tanca del tot perquè res no tapi els missatges de Windows a
+            // les pantalles; en tornar-la a obrir, la guia continua (GuideResume) i el tàctil queda fet amb el primer toc
             try
             {
-                Hide();
-                if (appVisible) _app!.Hide();
                 var p = Process.Start(new ProcessStartInfo { FileName = Path.Combine(Environment.SystemDirectory, "MultiDigiMon.exe"), Arguments = "-touch", UseShellExecute = true });
                 if (p == null) return "Windows' touch setup could not be opened.";
-                await Task.Run(() => p.WaitForExit());
             }
             catch { return "Windows' touch setup could not be opened."; }
-            finally
-            {
-                if (appVisible) _app!.Show();
-                Show(); Activate();
-            }
-            // (es dona per fet quan arriba el primer toc de veritat al panell: TouchDetector)
-            return AppSettings.Instance.TouchScreenConfigured ? null : "Now touch the panelAIR screen once to finish.";
+            AppSettings.Instance.GuideResume = true;
+            AppSettings.Instance.Save();
+            Restarting = true;   // (Program.cs no obre l'app)
+            if (_app == null) Close(); else Application.Exit();
+            await Task.CompletedTask;
+            return null;
         }
     }
 }

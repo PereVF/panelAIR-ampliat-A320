@@ -14,6 +14,8 @@ namespace SimConnect3
         public bool FirstConfigShown { get; set; } = false;
         /// <summary>(Pere 2026-12-29) La guia pas a pas ja ha sortit un cop en DEMO (amb la pantalla 4K i sense llicència).</summary>
         public bool DemoGuideShown { get; set; } = false;
+        /// <summary>(Pere 2026-12-30) El pas del tàctil ha tancat l'app per obrir l'eina de Windows: en tornar-la a obrir, la guia hi continua.</summary>
+        public bool GuideResume { get; set; } = false;
         public bool TouchScreenConfigured { get; set; } = false;
         public string SfsMonitorPath { get; set; } = @"C:\Program Files\SFSmonitor\SFSmonitor.exe";
         public bool SfsMonitorAutoLaunch { get; set; } = true;
@@ -101,6 +103,7 @@ namespace SimConnect3
             WelcomeCompleted = false;
             FirstConfigShown = false;
             DemoGuideShown = false;
+            GuideResume = false;
             TouchScreenConfigured = false;
             SfsMonitorPath = @"C:\Program Files\SFSmonitor\SFSmonitor.exe";
             SfsMonitorAutoLaunch = true;

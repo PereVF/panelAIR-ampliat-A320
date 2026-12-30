@@ -88,7 +88,7 @@
                 }
                 // (Pere 2026-12-29) ha triat la DEMO amb la pantalla 4K: també li cal el tàctil, la pantalla i els gestos.
                 // La guia pas a pas surt el primer cop (no a cada DEMO); el dia que posi un codi, hi surt el que falti.
-                else if (!AppSettings.Instance.DemoGuideShown)
+                else if (!AppSettings.Instance.DemoGuideShown || AppSettings.Instance.GuideResume)   // (GuideResume: torna del pas del tàctil)
                 {
                     AppSettings.Instance.DemoGuideShown = true;
                     AppSettings.Instance.Save();
@@ -100,7 +100,7 @@
             }
             // el primer cop en mode complet: la guia pas a pas (només els passos que falten). En DEMO no es marca, perquè
             // surti el dia que hi hagi la pantalla i la llicència.
-            if (!frmMain.IsDemoMode && !a320Full && !AppSettings.Instance.FirstConfigShown)
+            if (!frmMain.IsDemoMode && !a320Full && (!AppSettings.Instance.FirstConfigShown || AppSettings.Instance.GuideResume))
             {
                 AppSettings.Instance.FirstConfigShown = true;
                 AppSettings.Instance.Save();
