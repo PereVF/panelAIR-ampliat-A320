@@ -552,7 +552,10 @@ namespace SimConnect3
             }
             f.StartPosition = FormStartPosition.Manual;
             f.TopMost = true;
-            f.Shown += (s, e) => CenterOnWindow(f, Screen.PrimaryScreen!.WorkingArea);
+            // (Pere 2026-12-30) a la pantalla panelAIR (la 4K), si hi és; si no, a la principal
+            void center() => CenterOnWindow(f, (SimConnect3.DisplaySetup.Panel4K() ?? Screen.PrimaryScreen!).WorkingArea);
+            f.Shown += (s, e) => center();
+            f.DpiChanged += (s, e) => f.BeginInvoke(new Action(center));   // (en passar a la 4K canvia de mida)
             // (Pere 2026-12-30) l'SFSmonitor s'obre alhora i no l'ha de tapar mai, ni un moment: mentre l'avís és obert, es
             // torna a posar a sobre de tot cada 300 ms (sense prendre el focus)
             var keepTop = new System.Windows.Forms.Timer { Interval = 300 };
