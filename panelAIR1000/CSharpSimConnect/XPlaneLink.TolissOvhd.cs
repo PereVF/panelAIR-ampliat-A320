@@ -477,7 +477,7 @@ namespace SimConnect3
         // ── registre d'ordres (diagnosi, toliss_cmd_log.txt): què canvia al ToLiss en els 2 s després de cada ordre de l'app ──
         sealed class TlLogEntry { public DateTime T; public string Id = "", Cmd = ""; public readonly Dictionary<string, (double from, double to)> Ch = new(); }
         readonly List<TlLogEntry> _tolLog = new();
-        void TolLogStart(string id, string cmd) { lock (_values) _tolLog.Add(new TlLogEntry { T = DateTime.Now, Id = id, Cmd = cmd }); }
+        void TolLogStart(string id, string cmd) { if (!Diag.On) return; lock (_values) _tolLog.Add(new TlLogEntry { T = DateTime.Now, Id = id, Cmd = cmd }); }
         void TolLogFlush()
         {
             if (_tolLog.Count == 0) return;

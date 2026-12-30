@@ -567,7 +567,7 @@ namespace SimConnect3
             try
             {
                 var gone = await SubscribeValidAsync(ws, ct);
-                if (gone.Count > 0)
+                if (gone.Count > 0 && Diag.On)
                     try { System.IO.File.AppendAllText("ff_missing.txt", $"\r\n{DateTime.Now:HH:mm:ss}  {gone.Count} a la llista de l'API però ja no existeixen (no subscrits)\r\n" + string.Join("\r\n", gone)); } catch { }
                 // (Pere 2026-12-26) FCU, EFIS, RMP i ATC per UDP (RREF, ~41 ms) en lloc del WebSocket (~175 ms): un cop comprovat
                 // que existeixen (la subscripció de dalt treu els que no), es deixen de rebre pel WebSocket. Si X-Plane no respon
@@ -742,6 +742,7 @@ namespace SimConnect3
         /// <summary>(diagnosi) datarefs i commands del FF que no s'han trobat (p.ex. publish.txt sense carregar).</summary>
         void FfLogMissing(HashSet<string> reads, HashSet<string> cmds)
         {
+            if (!Diag.On) return;
             try
             {
                 var miss = reads.Where(n => !_drIds.ContainsKey(n)).Concat(cmds.Where(c => !_cmdIds.ContainsKey(c)).Select(c => "cmd " + c)).ToList();

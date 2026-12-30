@@ -216,7 +216,7 @@ namespace SimConnect3
         {
             if (_xp != null && _xp.A320Loaded) return;
             _fxOvhd = v;
-            // PROVISIONAL (per comprovar amb el Pere): cada canvi d'estat d'un interruptor o rotatiu s'apunta al registre,
+            // (diagnosi, només amb Diag.On) cada canvi d'estat d'un interruptor o rotatiu s'apunta al registre,
             // per confirmar el sentit dels valors (palanques, polsadors enfonsats, tapes) movent-los a la cabina 3D
             int k = 0;
             var ic = System.Globalization.CultureInfo.InvariantCulture;
@@ -232,7 +232,7 @@ namespace SimConnect3
                 if (_fxOvhdLog.TryGetValue(name, out double o) && Math.Abs(o - x) < 0.001) return;
                 bool first = !_fxOvhdLog.ContainsKey(name);
                 _fxOvhdLog[name] = x;
-                if (!first) try { System.IO.File.AppendAllText("panelAIR_App_crash.txt", $"\r\n[FENIX OVHD {DateTime.Now:HH:mm:ss}] {name} = {x.ToString(ic)}"); } catch { }
+                if (!first && Diag.On) try { System.IO.File.AppendAllText("panelAIR_App_crash.txt", $"\r\n[FENIX OVHD {DateTime.Now:HH:mm:ss}] {name} = {x.ToString(ic)}"); } catch { }
             }
             ApplyFenixOvhd();
         }
@@ -269,7 +269,7 @@ namespace SimConnect3
         /// </summary>
         private void WriteFenixOvhdState(double[] v)
         {
-            if ((DateTime.Now - _fxOvhdStateT).TotalSeconds < 1) return;
+            if (!Diag.On || (DateTime.Now - _fxOvhdStateT).TotalSeconds < 1) return;
             _fxOvhdStateT = DateTime.Now;
             var ic = System.Globalization.CultureInfo.InvariantCulture;
             var sb = new System.Text.StringBuilder($"{DateTime.Now:HH:mm:ss}  id  kind  var=S  U  L  cover" + Environment.NewLine);

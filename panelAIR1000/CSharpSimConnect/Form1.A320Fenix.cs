@@ -899,7 +899,7 @@ namespace SimConnect3
             if (_fxSpdBrkRaw is not double old || Math.Abs(old - sbr) > 0.001)
             {
                 _fxSpdBrkRaw = sbr;
-                try { System.IO.File.AppendAllText("panelAIR_App_crash.txt", $"\r\n[FENIX SPEEDBRAKE {DateTime.Now:HH:mm:ss}] {FenixSpeedBrake} = {sbr.ToString(System.Globalization.CultureInfo.InvariantCulture)}"); } catch { }
+                if (Diag.On) try { System.IO.File.AppendAllText("panelAIR_App_crash.txt", $"\r\n[FENIX SPEEDBRAKE {DateTime.Now:HH:mm:ss}] {FenixSpeedBrake} = {sbr.ToString(System.Globalization.CultureInfo.InvariantCulture)}"); } catch { }
             }
             // FLAPS (provisional): les dues candidates s'apunten al registre quan canvien
             for (int fi = 0; fi < FenixFlapsCand.Length; fi++)
@@ -908,7 +908,7 @@ namespace SimConnect3
                 if (_fxFlapsRaw[fi] is not double fo || Math.Abs(fo - fv) > 0.001)
                 {
                     _fxFlapsRaw[fi] = fv;
-                    try { System.IO.File.AppendAllText("panelAIR_App_crash.txt", $"\r\n[FENIX FLAPS {DateTime.Now:HH:mm:ss}] {FenixFlapsCand[fi]} = {fv.ToString(System.Globalization.CultureInfo.InvariantCulture)}"); } catch { }
+                    if (Diag.On) try { System.IO.File.AppendAllText("panelAIR_App_crash.txt", $"\r\n[FENIX FLAPS {DateTime.Now:HH:mm:ss}] {FenixFlapsCand[fi]} = {fv.ToString(System.Globalization.CultureInfo.InvariantCulture)}"); } catch { }
                 }
                 if (fi == 0) _fxFlaps = (int)Math.Round(Math.Clamp(fv, 0, 4));
             }
@@ -924,7 +924,7 @@ namespace SimConnect3
             if (rraw != _fxRudRaw)
             {
                 _fxRudRaw = rraw;
-                try { System.IO.File.AppendAllText("panelAIR_App_crash.txt", $"\r\n[FENIX RUDTRIM {DateTime.Now:HH:mm:ss}] val dec pwr dashed = {rraw} -> \"{_fxRud}\""); } catch { }
+                if (Diag.On) try { System.IO.File.AppendAllText("panelAIR_App_crash.txt", $"\r\n[FENIX RUDTRIM {DateTime.Now:HH:mm:ss}] val dec pwr dashed = {rraw} -> \"{_fxRud}\""); } catch { }
             }
             // GRAVITY GEAR: al 2020 les voltes són a S_HYD_GRAVITY_GEAR_EXTEND_ROTATION; al 2024, a S_HYD_GRAVITY_GEAR_EXTEND mateixa
             bool gravOut = v[k++] > 0.5; double gravRot = v[k++];
@@ -935,7 +935,7 @@ namespace SimConnect3
             if (xraw != _fxXpdrRaw)
             {
                 _fxXpdrRaw = xraw;
-                try { System.IO.File.AppendAllText("panelAIR_App_crash.txt", $"\r\n[FENIX XPDR {DateTime.Now:HH:mm:ss}] fail power = {xraw}"); } catch { }
+                if (Diag.On) try { System.IO.File.AppendAllText("panelAIR_App_crash.txt", $"\r\n[FENIX XPDR {DateTime.Now:HH:mm:ss}] fail power = {xraw}"); } catch { }
             }
             ApplyFenixState();
         }

@@ -643,7 +643,7 @@ namespace SimConnect3
             var names = new List<string>();
             foreach (var s in specs) if (!r.Idx.ContainsKey(s)) { r.Idx[s] = names.Count; names.Add(s); }
             r.Names = names.ToArray();
-            try { System.IO.File.WriteAllLines($"ini_names_{id}.txt", names); } catch { }   // (diagnosi)
+            if (Diag.On) try { System.IO.File.WriteAllLines($"ini_names_{id}.txt", names); } catch { }   // (diagnosi)
             if (names.Count > size)
             {
                 try { System.IO.File.AppendAllText("panelAIR_App_crash.txt", $"\r\n[A320 v2] massa variables ({names.Count} > {size}) a la lectura {id}"); } catch { }
@@ -714,7 +714,7 @@ namespace SimConnect3
             if (_xp != null && _xp.A320Loaded) return true;
             try
             {
-                if (r.V == null) System.IO.File.AppendAllText("panelAIR_App_crash.txt", $"\r\n[A320 v2 {DateTime.Now:HH:mm:ss}] primera lectura {data.dwRequestID} ({r.Names.Length} variables), v2 = {IsA320Ini()}, panell = {_a320Overhead != null}");
+                if (r.V == null && Diag.On) System.IO.File.AppendAllText("panelAIR_App_crash.txt", $"\r\n[A320 v2 {DateTime.Now:HH:mm:ss}] primera lectura {data.dwRequestID} ({r.Names.Length} variables), v2 = {IsA320Ini()}, panell = {_a320Overhead != null}");
                 r.V = r == _iniFast ? ((IniFastStruct)data.dwData[0]).v : r == _iniOv ? ((IniOvStruct)data.dwData[0]).v : ((IniMainStruct)data.dwData[0]).v;
                 if (r == _iniFast) { if (IsA320Ini()) ApplyIniFast(); }
                 else ApplyIniState();
@@ -1094,7 +1094,7 @@ namespace SimConnect3
         {
             if (simconnect == null) return;
             IniRefreshSoon();
-            if (!cmd.StartsWith("DELTA:")) try { System.IO.File.AppendAllText("ini_cmd_log.txt", $"{DateTime.Now:HH:mm:ss.f} {id} {cmd}\r\n"); } catch { }   // (diagnosi; sense la roda del trim)
+            if (Diag.On && !cmd.StartsWith("DELTA:")) try { System.IO.File.AppendAllText("ini_cmd_log.txt", $"{DateTime.Now:HH:mm:ss.f} {id} {cmd}\r\n"); } catch { }   // (diagnosi; sense la roda del trim)
             foreach (var c in IniCmds)
                 if (c.id == id && c.cmd == cmd)
                 {
@@ -1322,7 +1322,7 @@ namespace SimConnect3
             foreach (var kv in _fxSlots) if (kv.Value == want && kv.Key != win) other = kv.Key;
             if (other != IntPtr.Zero) _fxSlots[other] = cur;
             _fxSlots[win] = want;
-            try { System.IO.File.AppendAllText("panelAIR_App_crash.txt", $"\r\n[A320 v2 {DateTime.Now:HH:mm:ss}] MCDU {unit}: pop-out canviada de costat"); } catch { }
+            if (Diag.On) try { System.IO.File.AppendAllText("panelAIR_App_crash.txt", $"\r\n[A320 v2 {DateTime.Now:HH:mm:ss}] MCDU {unit}: pop-out canviada de costat"); } catch { }
             IniPlaceMcdus();
         }
 
@@ -1620,13 +1620,13 @@ namespace SimConnect3
             }
         }
 
-        // ── diagnosi (treure abans de distribuir): ini_state.txt cada segon i ovhd_render.flag → ini_ovhd.png ──
+        // ── diagnosi (només amb Diag.On): ini_state.txt cada segon i ovhd_render.flag → ini_ovhd.png ──
         private DateTime _iniStateT;
         private System.Windows.Forms.Timer? _iniDiagT;
         /// <summary>(diagnosi) ini_cmd.flag: línies "ID ORDRE" que s'envien com si es toqués l'app.</summary>
         private void StartIniDiag()
         {
-            if (_iniDiagT != null) return;
+            if (!Diag.On || _iniDiagT != null) return;
             _iniDiagT = new System.Windows.Forms.Timer { Interval = 300 };
             _iniDiagT.Tick += (_, _) =>
             {
@@ -1646,7 +1646,7 @@ namespace SimConnect3
         }
         private void WriteIniState()
         {
-            if ((DateTime.Now - _iniStateT).TotalSeconds < 1) return;
+            if (!Diag.On || (DateTime.Now - _iniStateT).TotalSeconds < 1) return;
             _iniStateT = DateTime.Now;
             var ic = System.Globalization.CultureInfo.InvariantCulture;
             var sb = new System.Text.StringBuilder($"{DateTime.Now:HH:mm:ss}" + Environment.NewLine);

@@ -490,7 +490,7 @@ namespace SimConnect3
 
         private void FbLogStart(string id, string cmd)
         {
-            if (_fbOvhd is not double[] v) return;
+            if (!Diag.On || _fbOvhd is not double[] v) return;
             _fbLog.Add(new FbLogEntry { T = DateTime.Now, Id = id, Cmd = cmd, Snap = (double[])v.Clone() });
         }
         private void FbLogTrack(double[] v)
@@ -647,7 +647,7 @@ namespace SimConnect3
         /// <summary>Foto de l'estat (fbw_ovhd_state.txt, com a molt un cop per segon): cada variable llegida i l'estat de l'app.</summary>
         private void WriteFbwOvhdState(double[] v)
         {
-            if ((DateTime.Now - _fbOvhdStateT).TotalSeconds < 1) return;
+            if (!Diag.On || (DateTime.Now - _fbOvhdStateT).TotalSeconds < 1) return;
             _fbOvhdStateT = DateTime.Now;
             var ic = System.Globalization.CultureInfo.InvariantCulture;
             var sb = new System.Text.StringBuilder($"{DateTime.Now:HH:mm:ss}" + Environment.NewLine);

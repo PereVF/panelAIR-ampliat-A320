@@ -1376,7 +1376,7 @@ namespace SimConnect3
                 if (!_acpDiag.TryGetValue(name, out var old) || old != raw)
                 {
                     _acpDiag[name] = raw;
-                    try { System.IO.File.AppendAllText("panelAIR_App_crash.txt", $"\r\n[TOLISS ACP {DateTime.Now:HH:mm:ss}] {name} = {raw}"); } catch { }
+                    if (Diag.On) try { System.IO.File.AppendAllText("panelAIR_App_crash.txt", $"\r\n[TOLISS ACP {DateTime.Now:HH:mm:ss}] {name} = {raw}"); } catch { }
                 }
                 // llum de les tecles de transmissió: ACP{n}Lights[i] = 1 a la tecla triada (vist al registre: 0 VHF1, 1 VHF2,
                 // 2 VHF3, 3 HF1, 4 HF2, 5 INT, 6 CAB; la PA encara no se sap)

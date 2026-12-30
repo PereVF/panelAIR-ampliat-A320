@@ -2206,10 +2206,10 @@ namespace SimConnect3
                 this.Text = "panelAIR App — DEMO";
                 // (Pere 2026-12-23) capçalera pròpia a la mida que toca a qualsevol DPI (Form1.DemoWindow.cs)
                 InitDemoChrome();
-                // Diagnòstic temporal: la finestra demo surt trencada en algun entorn concret
+                // (diagnosi, només amb Diag.On) la finestra demo surt trencada en algun entorn concret
                 // (monitor únic, no 4K) — registrem els valors reals calculats per saber si el
                 // problema és una mida/posició incorrecta abans de seguir endevinant a cegues.
-                try
+                if (Diag.On) try
                 {
                     System.IO.File.AppendAllText("panelAIR_App_crash.txt",
                         $"\r\n[DEMO DEBUG] AllScreens={Screen.AllScreens.Length} PrimaryScreen={(Screen.PrimaryScreen == null ? "NULL" : "OK")} " +
@@ -2219,7 +2219,7 @@ namespace SimConnect3
                 catch { }
                 this.Shown += (s, e) =>
                 {
-                    try
+                    if (Diag.On) try
                     {
                         System.IO.File.AppendAllText("panelAIR_App_crash.txt",
                             $"\r\n[DEMO DEBUG Shown] ThisBounds={this.Bounds} WindowState={this.WindowState} pbMainSize={pbMain.Size}");
@@ -4830,7 +4830,7 @@ namespace SimConnect3
             // Registrem els valors reals d'aquest càlcul de "forats" per confirmar si és aquí on
             // es trenca, sense seguir endevinant a cegues.
             // (2026-12-23: només els 20 primers; abans s'escrivia al disc a cada canvi de mida i el feia anar a batzegades)
-            if (_demoPaintDebugCount++ < 20)
+            if (Diag.On && _demoPaintDebugCount++ < 20)
             try
             {
                 System.IO.File.AppendAllText("panelAIR_App_crash.txt",
@@ -5180,7 +5180,7 @@ namespace SimConnect3
                 _mainOverlayCard.Visible = true;
                 _mainOverlayCard.BringToFront();
             };
-            // (diagnosi ToLiss, TREURE abans de distribuir) tol_cmd.flag: línies "ID ORDRE" que s'envien com si es toqués l'overhead;
+            // (diagnosi ToLiss, només amb Diag.On) tol_cmd.flag: línies "ID ORDRE" que s'envien com si es toqués l'overhead;
             // ovhd_render.flag: dibuix de l'overhead amb l'estat del ToLiss (toliss_ovhd.png)
             var tolDiag = new System.Windows.Forms.Timer { Interval = 300 };
             tolDiag.Tick += (_, _) =>
@@ -5197,7 +5197,7 @@ namespace SimConnect3
                 }
                 catch { }
             };
-            tolDiag.Start();
+            if (Diag.On) tolDiag.Start();
             _xp.PwgChanged += p => { _xpPwg = p; UpdateOvhdVariant(); };   // (ToLiss P&W: ENG amb DUAL COOLING)
             _xp.A320Changed += on => { if (!on) _xpDisp.Clear(); };
             _xp.A320Changed += on => { if (!on) _xpTrim = null; };
