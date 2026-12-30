@@ -4870,7 +4870,7 @@ namespace SimConnect3
                     else if (noLicence && !noScreen) paras.Add((new DemoText(("To activate your licence: ", R), ("⚙ › LICENCE", B), (".", R)), 16));
                     paras.Add((new DemoText(("You have 10 minutes to explore the app. This demo runs in a resizable window — resize it or move it to any monitor you like.", R)), 6));
                     // (Pere 2026-12-24) el mode complet només demana dues coses: la pantalla i una llicència, G1000 o A320
-                    paras.Add((new DemoText(("The full version needs your ", I), ("panelAIR", I | B), (" 4K touchscreen and a G1000 or A320 licence.", I)), 22));
+                    paras.Add((new DemoText(("The full version needs your ", I), ("panelAIR", I | B), (" 4K touchscreen and a ", I), ("G1000 licence", I | B), (" or ", I), ("A320 licence", I | B), (", or both.", I)), 22));
                     using var welcomeForm = BuildDemoDialog("panelAIR App — DEMO", paras.ToArray());
                     // (Pere 2026-12-29/30) botó per posar el codi; sense la pantalla no surt (el codi no faria res: ⚙ › LICENCE per als casos rars)
                     if (noLicence && !renew && !noScreen && welcomeForm.Controls.Find("demoButtons", true).FirstOrDefault() is Control demoButtons)
