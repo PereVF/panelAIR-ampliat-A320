@@ -298,7 +298,8 @@ namespace SimConnect3
             screen = new Step
             {
                 Name = "Screen position", Need = "Recommended", Action = "Open Display Settings",
-                Note = "Windows Display Settings will open on your main screen. Select the panelAIR screen (press Identify if you're not sure which one it is), drag it to where it sits next to your main screen and set its Scale to 200 %.",
+                // (Pere 2026-12-30) text curt: només les dues coses a fer
+                Note = "In Windows Display Settings:\n•  Drag the panelAIR screen to where it really is next to your main screen.\n•  Set its Scale to 200 %.",
                 Info = "Windows Display Settings is open on your main screen. When you're done, press Continue.",
                 IsDone = ScreenDone,
                 Result = "The panelAIR screen is set to 200 %.",
@@ -409,11 +410,14 @@ namespace SimConnect3
                 Next();
             };
             buttons.Controls.Add(s.ActionBtn);
-            // (Pere 2026-12-30) la casella al costat de Skip: només compta en fer Skip
-            s.Dismiss = new CheckBox { Text = "Don't show this step again", Font = new Font("Segoe UI", 10.5f), ForeColor = Ink, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(4, 0, 0, 0) };
+            // (Pere 2026-12-30) Skip i la casella, un conjunt: la casella just a sota de Skip (només compta en fer Skip)
+            s.Dismiss = new CheckBox { Text = "Don't show this step again", Font = new Font("Segoe UI", 9.5f), ForeColor = Ink, AutoSize = true, Margin = new Padding(2, 6, 0, 0) };
             if (s.Notice) { pg.Controls.Add(buttons); return; }
-            buttons.Controls.Add(s.SkipBtn);
-            buttons.Controls.Add(s.Dismiss);
+            var skipSet = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Margin = new Padding(0) };
+            s.SkipBtn.Margin = new Padding(0);
+            skipSet.Controls.Add(s.SkipBtn);
+            skipSet.Controls.Add(s.Dismiss);
+            buttons.Controls.Add(skipSet);
             pg.Controls.Add(buttons);
             pg.Controls.Add(new Label { Text = "You can do any step later: ⚙ › SETUP WIZARD.", Font = new Font("Segoe UI", 9.5f, FontStyle.Italic), ForeColor = Grey, AutoSize = true, MaximumSize = new Size(RowW, 0), Margin = new Padding(0, 8, 0, 0) });
         }
