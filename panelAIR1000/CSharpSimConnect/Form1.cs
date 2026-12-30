@@ -2969,6 +2969,7 @@ namespace SimConnect3
                 // L'SFS Link sí (Pere 2026-12-25): sense ell la DEMO no pot fer res amb l'MSFS
                 // (Pere 2026-12-29) la guia del primer cop (ReadyToFlyForm.cs) ja ha sortit abans d'obrir l'app (Program.cs);
                 // si s'hi ha saltat el SFS Link, no es torna a demanar ara mateix. El Setup Wizard es queda a l'AUX.
+                WarnTouchUsbMissing();
                 if (GuideShown) return;
                 StartSfsLinkCheck();   // (Form1.SfsLink.cs)
             };

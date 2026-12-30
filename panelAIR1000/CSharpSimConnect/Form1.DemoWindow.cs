@@ -458,6 +458,22 @@ namespace SimConnect3
             form.Show(this);
         }
 
+        /// <summary>(Pere 2026-12-30) En obrir l'app: si hi ha la pantalla panelAIR (vídeo) però no el seu tàctil (cable USB), ho diu.
+        /// Sense la pantalla (DEMO sense pantalla) no diu res.</summary>
+        internal void WarnTouchUsbMissing()
+        {
+            bool screen = !IsDemoMode || DemoNoLicence;
+            if (!screen || SimConnect3.TouchUsb.Connected()) return;
+            const FontStyle R = FontStyle.Regular, B = FontStyle.Bold;
+            using var f = BuildDemoDialog("panelAIR",
+                (new DemoText(("The touch part of your ", R), ("panelAIR screen", B), (" was not detected.", R)), 12),
+                (new DemoText(("Check that the screen's USB cable is connected to this PC.", R)), 22));
+            f.StartPosition = FormStartPosition.Manual;
+            f.TopMost = true;
+            f.Shown += (s, e) => CenterOnWindow(f, Screen.PrimaryScreen!.WorkingArea);
+            f.ShowDialog(this);
+        }
+
         /// <summary>Posa una finestra al mig d'una altra (o de la pantalla on és), sense sortir de la pantalla.</summary>
         internal static void CenterOnWindow(Form f, Rectangle over)
         {
