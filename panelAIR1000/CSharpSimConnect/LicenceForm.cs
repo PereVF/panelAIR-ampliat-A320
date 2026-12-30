@@ -63,7 +63,7 @@ namespace SimConnect3
             flow.Controls.Add(_note);
 
             // (Pere 2026-12-30) els 14 dies sense internet ja no es diuen aquí: són a les preguntes freqüents de la web
-            flow.Controls.Add(Body("Each code works on one PC at a time. Activating it on another PC moves it there (the other PC stops using it).", top: 14));
+            flow.Controls.Add(Body("Each code works on one PC at a time. Activating it on a new PC moves it there, and the previous PC stops using it.", top: 14));
             var shop = new LinkLabel { Text = "Buy licences: " + Licence.ShopUrl, AutoSize = true, Font = new Font("Segoe UI", 11f), LinkColor = Orange, Margin = new Padding(0, 0, 0, 4) };
             shop.LinkClicked += (s, e) => { try { Process.Start(new ProcessStartInfo { FileName = Licence.ShopUrl, UseShellExecute = true }); } catch { } };
             flow.Controls.Add(shop);
