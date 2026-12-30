@@ -86,32 +86,27 @@
                     frmMain.DemoChoiceShown = false;
                     panelAIR1000.Licence.Demo = false;
                 }
-                // (Pere 2026-12-29) ha triat la DEMO amb la pantalla 4K: també li cal el tàctil, la pantalla i els gestos.
-                // La guia pas a pas surt el primer cop (no a cada DEMO); el dia que posi un codi, hi surt el que falti.
-                else if (!AppSettings.Instance.DemoGuideShown || AppSettings.Instance.GuideResume)   // (GuideResume: torna del pas del tàctil)
-                {
-                    AppSettings.Instance.DemoGuideShown = true;
-                    AppSettings.Instance.Save();
-                    frmMain.GuideShown = true;
-                    using var demoGuide = new ReadyToFlyForm(null);
-                    demoGuide.ShowDialog();
-                    if (demoGuide.Restarting) { if (demoGuide.LaunchTouchTool) ReadyToFlyForm.StartTouchTool(); return; }
-                }
+                // (Pere 2026-12-29) ha triat la DEMO amb la pantalla 4K: també li cal la guia (tàctil, pantalla, gestos...)
+                else if (!RunGuide()) return;
             }
-            // el primer cop en mode complet: la guia pas a pas (només els passos que falten). En DEMO no es marca, perquè
-            // surti el dia que hi hagi la pantalla i la llicència.
-            if (!frmMain.IsDemoMode && !a320Full && (!AppSettings.Instance.FirstConfigShown || AppSettings.Instance.GuideResume))
-            {
-                AppSettings.Instance.FirstConfigShown = true;
-                AppSettings.Instance.Save();
-                frmMain.GuideShown = true;
-                using var guide = new ReadyToFlyForm(null);
-                guide.ShowDialog();
-                // (l'escala de la pantalla ha canviat: ja s'ha obert l'app de nou; o el tàctil: l'eina de Windows s'obre ara, sense res de l'app)
-                if (guide.Restarting) { if (guide.LaunchTouchTool) ReadyToFlyForm.StartTouchTool(); return; }
-            }
+            // (Pere 2026-12-30) la guia surt a cada arrencada mentre hi hagi algun pas per fer que no s'hagi marcat amb
+            // "Don't show this step again" (abans només el primer cop). Si no n'hi ha cap, no surt res.
+            // (també si s'acaba de posar el codi a la tria)
+            if (!frmMain.IsDemoMode && !a320Full && !RunGuide()) return;
 
             Application.Run(new frmMain());
+        }
+
+        /// <summary>La guia pas a pas (ReadyToFlyForm), si hi ha algun pas per fer. Retorna false si l'app no s'ha d'obrir
+        /// (el pas del tàctil la tanca per obrir l'eina de Windows; el client la torna a obrir després).</summary>
+        static bool RunGuide()
+        {
+            using var guide = new ReadyToFlyForm(null);
+            if (!guide.HasSteps) return true;
+            frmMain.GuideShown = true;
+            guide.ShowDialog();
+            if (guide.Restarting) { if (guide.LaunchTouchTool) ReadyToFlyForm.StartTouchTool(); return false; }
+            return true;
         }
     }
 }

@@ -247,6 +247,8 @@ namespace SimConnect3
                 int y = Math.Min(Math.Max(f.Top, wa.Top), Math.Max(wa.Top, wa.Bottom - f.Height));
                 if (x != f.Left || y != f.Top) f.Location = new Point(x, y);
             };
+            // (Pere 2026-12-30) l'escala de la pantalla ha canviat (guia, pas "Screen position"): torna al mig
+            f.DpiChanged += (s, e) => f.BeginInvoke(new Action(center));
         }
 
         void OnChanged() { if (IsHandleCreated && !IsDisposed) BeginInvoke(new Action(Fill)); }

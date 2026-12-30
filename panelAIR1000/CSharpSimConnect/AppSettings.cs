@@ -54,6 +54,8 @@ namespace SimConnect3
         public bool A320FfDdrmi { get; set; } = true;
         /// <summary>SFS Link: avisos amagats amb "Don't show this message again" (carpeta Community | versió del paquet, SfsLinkUpdate.cs).</summary>
         public System.Collections.Generic.List<string> SfsLinkDismissed { get; set; } = new();
+        /// <summary>(Pere 2026-12-30) Passos de la guia amb "Don't show this step again" marcat en fer Skip: ja no hi surten.</summary>
+        public System.Collections.Generic.List<string> GuideDismissed { get; set; } = new();
 
         private static readonly string SettingsDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "panelAIR");
@@ -104,6 +106,7 @@ namespace SimConnect3
             FirstConfigShown = false;
             DemoGuideShown = false;
             GuideResume = false;
+            GuideDismissed = new();
             TouchScreenConfigured = false;
             SfsMonitorPath = @"C:\Program Files\SFSmonitor\SFSmonitor.exe";
             SfsMonitorAutoLaunch = true;

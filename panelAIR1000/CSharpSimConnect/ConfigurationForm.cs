@@ -542,7 +542,7 @@ namespace SimConnect3
         }
 
         /// <summary>Pas 6 fet: a la carpeta Community d'algun MSFS 2020 hi ha el mod del TBM 930 (carpeta amb "tbm930" al nom).</summary>
-        private static bool Tbm930LvarsInstalled()
+        internal static bool Tbm930LvarsInstalled()
         {
             try
             {
