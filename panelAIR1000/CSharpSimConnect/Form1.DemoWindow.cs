@@ -30,7 +30,7 @@ namespace SimConnect3
             this.MaximizeBox = true;
             this.MinimizeBox = true;
             this.BackColor = Color.FromArgb(32, 35, 40);   // (la vora per canviar la mida)
-            _demoBar = new DemoTitleBar(this) { Dock = DockStyle.Top, Text = "panelAIR — DEMO" };
+            _demoBar = new DemoTitleBar(this) { Dock = DockStyle.Top, Text = "panelAIR App — DEMO" };
             this.Controls.Add(_demoBar);
             _demoBar.SendToBack();   // (s'acomoda abans que pbMain, que omple la resta)
             ApplyDemoChromeMetrics();
@@ -488,7 +488,7 @@ namespace SimConnect3
                 MaximizeBox = false,
                 MinimizeBox = false,
                 ShowInTaskbar = false,
-                Text = "panelAIR",
+                Text = "panelAIR App",
                 BackColor = Color.White,
                 StartPosition = FormStartPosition.Manual,
                 AutoSize = true,
@@ -541,7 +541,7 @@ namespace SimConnect3
             bool screen = !IsDemoMode || DemoNoLicence;
             if (!screen || SimConnect3.TouchUsb.Connected()) return;
             const FontStyle R = FontStyle.Regular, B = FontStyle.Bold;
-            using var f = BuildDemoDialog("panelAIR",
+            using var f = BuildDemoDialog("panelAIR App",
                 (new DemoText(("The touch part of your ", R), ("panelAIR screen", B), (" was not detected.", R)), 12),
                 (new DemoText(("Check that the screen's USB cable is connected to this PC.", R)), 18));
             // (Pere 2026-12-30) el dibuix de les connexions, abans del botó OK

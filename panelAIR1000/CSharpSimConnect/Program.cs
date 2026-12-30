@@ -95,7 +95,7 @@
                     frmMain.GuideShown = true;
                     using var demoGuide = new ReadyToFlyForm(null);
                     demoGuide.ShowDialog();
-                    if (demoGuide.Restarting) return;
+                    if (demoGuide.Restarting) { if (demoGuide.LaunchTouchTool) ReadyToFlyForm.StartTouchTool(); return; }
                 }
             }
             // el primer cop en mode complet: la guia pas a pas (només els passos que falten). En DEMO no es marca, perquè
@@ -107,7 +107,8 @@
                 frmMain.GuideShown = true;
                 using var guide = new ReadyToFlyForm(null);
                 guide.ShowDialog();
-                if (guide.Restarting) return;   // (l'escala de la pantalla ha canviat: ja s'ha obert l'app de nou)
+                // (l'escala de la pantalla ha canviat: ja s'ha obert l'app de nou; o el tàctil: l'eina de Windows s'obre ara, sense res de l'app)
+                if (guide.Restarting) { if (guide.LaunchTouchTool) ReadyToFlyForm.StartTouchTool(); return; }
             }
 
             Application.Run(new frmMain());

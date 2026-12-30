@@ -2203,7 +2203,7 @@ namespace SimConnect3
                 this.Size = new Size(targetW, targetH);
                 this.Location = new Point(wa.X + (wa.Width - targetW) / 2, wa.Y + (wa.Height - targetH) / 2);
                 pbMain.Dock = DockStyle.Fill;
-                this.Text = "panelAIR — DEMO";
+                this.Text = "panelAIR App — DEMO";
                 // (Pere 2026-12-23) capçalera pròpia a la mida que toca a qualsevol DPI (Form1.DemoWindow.cs)
                 InitDemoChrome();
                 // Diagnòstic temporal: la finestra demo surt trencada en algun entorn concret
@@ -4908,7 +4908,7 @@ namespace SimConnect3
                                 // (Pere 2026-12-23) mateix quadre que la benvinguda (BuildDemoDialog), al mig de la pantalla
                                 // principal i per davant (s'obre el navegador alhora)
                                 {
-                                    using var endedForm = BuildDemoDialog("panelAIR — DEMO ended",
+                                    using var endedForm = BuildDemoDialog("panelAIR App — DEMO ended",
                                         (new DemoText(("Thanks for trying ", FontStyle.Regular), ("panelAIR", FontStyle.Bold), (" panel!", FontStyle.Regular)), 12),
                                         (new DemoText(("We've opened our shop page so you can get the real thing.", FontStyle.Regular)), 22));
                                     endedForm.StartPosition = FormStartPosition.Manual;
@@ -5113,7 +5113,7 @@ namespace SimConnect3
                 simReconnectTimer.Start();
             }
 
-            this.Text = "panelAIR";
+            this.Text = "panelAIR App";
 
             if (enableHidReading)
             {
@@ -5173,7 +5173,7 @@ namespace SimConnect3
             _xp.FfPublishNeedsAdmin += files =>
             {
                 _mainOverlayMsgLbl.Text =
-                    "FlightFactor A320: panelAIR needs to add some lines to the aircraft's publish.txt file, but the X-Plane folder " +
+                    "FlightFactor A320: panelAIR App needs to add some lines to the aircraft's publish.txt file, but the X-Plane folder " +
                     "is protected.\n\nPress 'Update' and accept the Windows permission prompt.";
                 _mainOverlayPrimaryBtn.Text = "Update";
                 _mainOverlayOnPrimaryClick = () => { if (CopyFilesAsAdmin(files)) ShowFfRestartNotice(); };
@@ -6609,7 +6609,7 @@ namespace SimConnect3
                 FormBorderStyle = FormBorderStyle.FixedDialog,
                 MaximizeBox = false,
                 MinimizeBox = false,
-                Text = "panelAIR",
+                Text = "panelAIR App",
                 Size = new Size(1440, 200),
                 BackColor = Color.White,
                 StartPosition = FormStartPosition.Manual
@@ -6686,7 +6686,7 @@ namespace SimConnect3
                 MaximizeBox = false,
                 MinimizeBox = false,
                 ControlBox = false,
-                Text = "panelAIR",
+                Text = "panelAIR App",
                 Size = new Size(1500, 420),
                 BackColor = Color.White,
                 StartPosition = FormStartPosition.Manual
@@ -6706,7 +6706,7 @@ namespace SimConnect3
 
             var msgLbl = new Label
             {
-                Text = "panelAIR automatically adapts to any aircraft equipped with G1000, the TBM 930, or the FlyByWire A320neo. Choose one of those to get started.",
+                Text = "panelAIR App automatically adapts to any aircraft equipped with G1000, the TBM 930, or the FlyByWire A320neo. Choose one of those to get started.",
                 Font = new Font("Segoe UI", 16f),
                 ForeColor = Color.FromArgb(102, 114, 127),
                 TextAlign = ContentAlignment.MiddleCenter,
@@ -6900,7 +6900,7 @@ namespace SimConnect3
         private void ShowFfRestartNotice()
         {
             _mainOverlayMsgLbl.Text =
-                "FlightFactor A320: panelAIR has updated the aircraft's publish.txt file.\n\n" +
+                "FlightFactor A320: panelAIR App has updated the aircraft's publish.txt file.\n\n" +
                 "Please restart X-Plane when convenient to complete the setup of all FlightFactor panel functions.";
             _mainOverlayPrimaryBtn.Text = "OK";
             _mainOverlayOnPrimaryClick = null;
@@ -8315,7 +8315,7 @@ namespace SimConnect3
             if (_sfsMissingForm != null && !_sfsMissingForm.IsDisposed) return;
             _sfsMissingForm = new Form
             {
-                Text = "panelAIR - WARNING",
+                Text = "panelAIR App - WARNING",
                 FormBorderStyle = FormBorderStyle.FixedDialog,
                 MaximizeBox = false, MinimizeBox = false,
                 StartPosition = FormStartPosition.Manual,

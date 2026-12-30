@@ -28,7 +28,7 @@ namespace SimConnect3
             _pkg = pkg; _items = items;
             AutoScaleDimensions = new SizeF(96f, 96f);
             AutoScaleMode = AutoScaleMode.Dpi;
-            Text = "panelAIR";
+            Text = "panelAIR App";
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;

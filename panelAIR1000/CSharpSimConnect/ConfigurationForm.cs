@@ -57,7 +57,7 @@ namespace SimConnect3
             // si el DPI fos sempre el 100% — decisió explícita de Pere en comptes d'intentar seguir
             // el DPI real (que ja ha fallat dues vegades amb aquest formulari).
             AutoScaleMode = AutoScaleMode.None;
-            Text = "panelAIR Setup Wizard";
+            Text = "panelAIR App Setup Wizard";
             Size = new Size(3840, 1375);
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.Sizable;
@@ -193,7 +193,7 @@ namespace SimConnect3
                     _resetAwaitingConfirm = false;
                     AppSettings.Instance.ResetToDefaults();
                     RefreshFromSettings();
-                    _resetOverlayMsgLbl.Text = "Setup reset. Restart panelAIR to see the first-run experience again.";
+                    _resetOverlayMsgLbl.Text = "Setup reset. Restart panelAIR App to see the first-run experience again.";
                     _resetOverlaySecondaryBtn.Visible = false;
                     _resetOverlayPrimaryBtn.Text = "OK";
                     _resetOverlayPrimaryBtn.Location = new Point((_resetOverlayCard.Width - _resetOverlayPrimaryBtn.Width) / 2, S(220));
@@ -698,7 +698,7 @@ namespace SimConnect3
         private Panel BuildTouchCard()
         {
             var card = MakeCard(2, Need.Required, "Touch Screen Setup",
-                "Set this monitor as the touch screen used by panelAIR.", out var content);
+                "Set this monitor as the touch screen used by panelAIR App.", out var content);
 
             _touchButton = new Button
             {
@@ -715,7 +715,7 @@ namespace SimConnect3
 
             var noteLbl = new Label
             {
-                Text = "This will close panelAIR so you can configure the touch screen in Windows. Start panelAIR again afterward.",
+                Text = "This will close panelAIR App so you can configure the touch screen in Windows. Start panelAIR App again afterward.",
                 ForeColor = Color.FromArgb(102, 114, 127),
                 Font = new Font("Segoe UI", 19f, GraphicsUnit.Pixel),
                 Location = new Point(0, 104),
@@ -736,7 +736,7 @@ namespace SimConnect3
             _touchButton.Click += async (s, e) =>
             {
                 bool ok = await ShowConfirmDialogAsync(
-                    "panelAIR will now close. You'll see a Windows configuration menu on the main Windows screen. Configure your touch screen, then start panelAIR again.",
+                    "panelAIR App will now close. You'll see a Windows configuration menu on the main Windows screen. Configure your touch screen, then start panelAIR App again.",
                     "Continue", "Cancel");
                 if (!ok) return;
 
@@ -755,7 +755,7 @@ namespace SimConnect3
         private Panel BuildSfsMonitorCard()
         {
             var card = MakeCard(3, Need.OnlyIfRotair, "SFSmonitor",
-                "panelAIR can automatically launch SFSmonitor, which talks to your rotAIR hardware.",
+                "panelAIR App can automatically launch SFSmonitor, which talks to your rotAIR hardware.",
                 out var content);
 
             // --- Pregunta inicial: només es mostra si encara no hi ha una ruta vàlida coneguda ---
@@ -889,7 +889,7 @@ namespace SimConnect3
 
             var switchSub = new Label
             {
-                Text = "Turn this on only if you want panelAIR to launch SFSmonitor.",
+                Text = "Turn this on only if you want panelAIR App to launch SFSmonitor.",
                 ForeColor = Color.FromArgb(102, 114, 127),
                 Font = new Font("Segoe UI", 19f, GraphicsUnit.Pixel),
                 Location = new Point(0, 262),
@@ -1001,7 +1001,7 @@ namespace SimConnect3
 
             var introLbl = new Label
             {
-                Text = "panelAIR will install the latest version of SFS Link into your Microsoft Flight Simulator Community folders. You will be asked to confirm before each folder is modified. If you already have SFS Link installed on your own and want to run this installation, please remove it manually first.",
+                Text = "panelAIR App will install the latest version of SFS Link into your Microsoft Flight Simulator Community folders. You will be asked to confirm before each folder is modified. If you already have SFS Link installed on your own and want to run this installation, please remove it manually first.",
                 Font = new Font("Segoe UI", 24f, GraphicsUnit.Pixel),
                 ForeColor = Color.FromArgb(102, 114, 127),
                 Location = new Point(0, 0),

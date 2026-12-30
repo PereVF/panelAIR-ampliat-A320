@@ -40,7 +40,7 @@ namespace SimConnect3
         {
             AutoScaleDimensions = new SizeF(96f, 96f);
             AutoScaleMode = AutoScaleMode.Dpi;
-            Text = "panelAIR licences";
+            Text = "panelAIR App licences";
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
@@ -54,7 +54,7 @@ namespace SimConnect3
 
             var flow = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Fill };
             flow.Controls.Add(new Label { Text = "LICENCES", Font = new Font("Segoe UI", 11f, FontStyle.Bold), ForeColor = Orange, AutoSize = true, Margin = new Padding(0, 0, 0, 6) });
-            flow.Controls.Add(new Label { Text = "panelAIR licences", Font = new Font("Segoe UI", 22f, FontStyle.Bold), ForeColor = Ink, AutoSize = true, Margin = new Padding(0, 0, 0, 8) });
+            flow.Controls.Add(new Label { Text = "panelAIR App licences", Font = new Font("Segoe UI", 22f, FontStyle.Bold), ForeColor = Ink, AutoSize = true, Margin = new Padding(0, 0, 0, 8) });
             flow.Controls.Add(Body("Each licence has its own code, sent to the e-mail address of your order. Press Enter code next to the licence."));
 
             foreach (var n in Licence.Names) flow.Controls.Add(BuildRow(n));
@@ -200,7 +200,7 @@ namespace SimConnect3
             if (_renew != null && !_renew.IsDisposed) return;
             var f = new Form
             {
-                AutoScaleDimensions = new SizeF(96f, 96f), AutoScaleMode = AutoScaleMode.Dpi, Text = "panelAIR licence",
+                AutoScaleDimensions = new SizeF(96f, 96f), AutoScaleMode = AutoScaleMode.Dpi, Text = "panelAIR App licence",
                 FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, ShowInTaskbar = false,
                 BackColor = Color.White, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(36, 28, 36, 28), TopMost = true, Owner = owner,
             };
@@ -209,7 +209,7 @@ namespace SimConnect3
             flow.Controls.Add(new Label { Text = "LICENCE", Font = new Font("Segoe UI", 11f, FontStyle.Bold), ForeColor = Orange, AutoSize = true, Margin = new Padding(0, 0, 0, 6) });
             flow.Controls.Add(new Label { Text = "Connect this PC to the internet", Font = new Font("Segoe UI", 22f, FontStyle.Bold), ForeColor = Ink, AutoSize = true, Margin = new Padding(0, 0, 0, 10) });
             string when = by.ToString("d MMMM yyyy, HH:mm", System.Globalization.CultureInfo.InvariantCulture);
-            flow.Controls.Add(Body($"Your panelAIR licence has not been renewed online for more than {Licence.WarnDays} days. Connect this PC to the internet before {when}: it renews by itself."));
+            flow.Controls.Add(Body($"Your panelAIR App licence has not been renewed online for more than {Licence.WarnDays} days. Connect this PC to the internet before {when}: it renews by itself."));
             flow.Controls.Add(Body("If not, the licence stops working on that day. It works again as soon as the PC connects."));
             var ok = new Button { Text = "OK", Size = new Size(140, 40), FlatStyle = FlatStyle.Flat, BackColor = Orange, ForeColor = Color.White, Font = new Font("Segoe UI", 11f, FontStyle.Bold) };
             ok.FlatAppearance.BorderSize = 0;

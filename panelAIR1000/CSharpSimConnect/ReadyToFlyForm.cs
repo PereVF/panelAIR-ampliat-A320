@@ -108,7 +108,7 @@ namespace SimConnect3
             }
             AutoScaleDimensions = new SizeF(96f, 96f);
             AutoScaleMode = AutoScaleMode.Dpi;
-            Text = "panelAIR";
+            Text = "panelAIR App";
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false; MinimizeBox = false;
             ShowInTaskbar = app == null;   // (abans d'obrir l'app, Program.cs: a la barra de tasques)
@@ -149,7 +149,7 @@ namespace SimConnect3
             _steps.Add(new Step
             {
                 Name = "Windows edge gestures", Need = "Recommended", Action = "Turn them off",
-                Note = "Swiping from the screen edge opens Windows menus. panelAIR turns this off, so your fingers only move the panel.",
+                Note = "Swiping from the screen edge opens Windows menus. panelAIR App turns this off, so your fingers only move the panel.",
                 IsDone = () => EdgeSwipeConfig.IsDisabled() == true,
                 Run = async () =>
                 {
@@ -222,7 +222,7 @@ namespace SimConnect3
             {
                 Name = "Touch screen", Need = "Required", Action = "Start",
                 Note = _resumed ? "Touch the panelAIR screen once to finish."
-                    : "panelAIR will close and Windows' touch setup will open. Follow the Windows instructions, then start panelAIR again.",
+                    : "panelAIR App will close and Windows' touch setup will open. Follow the Windows instructions, then start panelAIR App again.",
                 IsDone = () => AppSettings.Instance.TouchScreenConfigured,
                 Run = RunTouch
             });
@@ -279,7 +279,7 @@ namespace SimConnect3
             var pg = NewPage();
             _choicePage = pg;
             pg.Controls.Add(Small("PANELAIR", Orange));
-            pg.Controls.Add(Title("Welcome to panelAIR"));
+            pg.Controls.Add(Title("Welcome to panelAIR App"));
             pg.Controls.Add(Body("How do you want to start?", bottom: 24));
 
             var demo = Big("Try DEMO (10 minutes)", primary: false, w: RowW);
@@ -348,7 +348,7 @@ namespace SimConnect3
             pg.Controls.Add(_doneTitle);
             _doneBody = Body("Everything is set up. Enjoy your flight!");
             pg.Controls.Add(_doneBody);
-            _doneRestart = Body("The panelAIR screen has changed. panelAIR will restart now.", bottom: 0);
+            _doneRestart = Body("The panelAIR screen has changed. panelAIR App will restart now.", bottom: 0);
             pg.Controls.Add(_doneRestart);
             _doneClose = Big("Close", primary: true, w: 160);
             _doneClose.Click += (s, e) => Close();
@@ -421,19 +421,27 @@ namespace SimConnect3
         {
             if (!TouchUsb.Connected()) return TouchUsb.NotConnected;
             // (Pere 2026-12-30) com feia el Setup Wizard: l'app es tanca del tot perquè res no tapi els missatges de Windows a
-            // les pantalles; en tornar-la a obrir, la guia continua (GuideResume) i el tàctil queda fet amb el primer toc
-            try
-            {
-                var p = Process.Start(new ProcessStartInfo { FileName = Path.Combine(Environment.SystemDirectory, "MultiDigiMon.exe"), Arguments = "-touch", UseShellExecute = true });
-                if (p == null) return "Windows' touch setup could not be opened.";
-            }
-            catch { return "Windows' touch setup could not be opened."; }
+            // les pantalles; en tornar-la a obrir, la guia continua (GuideResume) i el tàctil queda fet amb el primer toc.
+            // Primer es tanca la guia i després (Program.cs, StartTouchTool) s'obre l'eina de Windows: si s'obria abans, la
+            // guia es quedava a sobre ("Working…") tapant-la.
             AppSettings.Instance.GuideResume = true;
             AppSettings.Instance.Save();
+            LaunchTouchTool = true;
             Restarting = true;   // (Program.cs no obre l'app)
-            if (_app == null) Close(); else Application.Exit();
+            Hide();
+            if (_app == null) Close(); else { StartTouchTool(); Application.Exit(); }
             await Task.CompletedTask;
             return null;
+        }
+
+        /// <summary>La guia s'ha tancat per obrir l'eina de Windows del tàctil (Program.cs la crida quan ja no es veu res de l'app).</summary>
+        public bool LaunchTouchTool { get; private set; }
+
+        /// <summary>Obre l'eina de Windows "toca aquesta pantalla" (MultiDigiMon -touch), sense esperar-la.</summary>
+        public static void StartTouchTool()
+        {
+            try { Process.Start(new ProcessStartInfo { FileName = Path.Combine(Environment.SystemDirectory, "MultiDigiMon.exe"), Arguments = "-touch", UseShellExecute = true }); }
+            catch { }
         }
     }
 }

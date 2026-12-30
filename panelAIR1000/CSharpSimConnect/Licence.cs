@@ -395,7 +395,7 @@ BQIDAQAB
                     catch { fail = "The licence server gave an unexpected answer. Try again later."; }
                 }
             }
-            catch { fail = "No connection with simflightservices.com. Check the internet connection (and that the firewall or antivirus lets panelAIR connect) and try again."; }
+            catch { fail = "No connection with simflightservices.com. Check the internet connection (and that the firewall or antivirus lets panelAIR App connect) and try again."; }
 
             List<CodeState>? list = null;
             string oldMail = _store.Email;
