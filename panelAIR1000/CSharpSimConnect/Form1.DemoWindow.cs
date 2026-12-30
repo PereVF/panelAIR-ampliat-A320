@@ -553,7 +553,21 @@ namespace SimConnect3
             f.StartPosition = FormStartPosition.Manual;
             f.TopMost = true;
             f.Shown += (s, e) => CenterOnWindow(f, Screen.PrimaryScreen!.WorkingArea);
+            // (Pere 2026-12-30) l'SFSmonitor s'obre alhora i no l'ha de tapar mai, ni un moment: mentre l'avís és obert, es
+            // torna a posar a sobre de tot cada 300 ms (sense prendre el focus)
+            var keepTop = new System.Windows.Forms.Timer { Interval = 300 };
+            keepTop.Tick += (s, e) => { if (f.IsHandleCreated && f.Visible) TopWin.Raise(f.Handle); };
+            f.Shown += (s, e) => keepTop.Start();
+            f.FormClosed += (s, e) => { keepTop.Stop(); keepTop.Dispose(); };
             f.ShowDialog(this);
+        }
+
+        static class TopWin
+        {
+            [System.Runtime.InteropServices.DllImport("user32.dll")]
+            static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+            // HWND_TOPMOST; SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE
+            internal static void Raise(IntPtr h) => SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
         }
 
         /// <summary>Posa una finestra al mig d'una altra (o de la pantalla on és), sense sortir de la pantalla.</summary>
