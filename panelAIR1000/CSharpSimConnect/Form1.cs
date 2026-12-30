@@ -4916,8 +4916,8 @@ namespace SimConnect3
                                     endedForm.ShowDialog(this);
                                 }
 
-                                // les pop-out del G1000 / G3000 col·locades tornen al cockpit virtual (Kill no passa per FormClosing)
-                                try { CloseGaScreens(); } catch { }
+                                // les pop-out col·locades (G1000 / G3000 i A320, MSFS o X-Plane) es tanquen com en tancar l'app (Kill no passa per FormClosing) (Pere 2026-12-30)
+                                try { CloseXPlaneScreens(); } catch { }
                                 Process.GetCurrentProcess().Kill();
                             }
                             else
