@@ -307,8 +307,15 @@ namespace SimConnect3
             int cards = 0;
             foreach (Control c in _cardsRow.Controls) cards += c.Width + c.Margin.Horizontal;
             int frame = Width - ClientSize.Width;
-            int needW = frame + 32 + cards + 32;
+            int frameH = Height - ClientSize.Height;
+            // (Pere 2026-12-30) mida de disseny del contingut (a la 4K, k = 1): les 6 targetes en fila i l'alçada d'ara
+            _designClient = new Size(32 + cards + 32, ClientSize.Height);
+            int needW = frame + _designClient.Width;
             float k = Math.Min(1f, Math.Min(wa.Width / (float)needW, wa.Height / (float)Height));
+            // (Pere 2026-12-30) fora de la pantalla 4K de panelAIR (p. ex. en DEMO al monitor de sempre) no s'obre a tota
+            // l'amplada: com una foto reduïda, a uns 3/4 de la pantalla. Després es pot fer més gran o més petita i tot s'hi adapta.
+            bool on4K = scr.Bounds.Width == 3840 && scr.Bounds.Height == 2160;
+            if (!on4K) k = Math.Min(k, Math.Min(wa.Width * 0.75f / needW, (wa.Height * 0.85f - frameH) / _designClient.Height));
             if (k < 1f) k *= 0.99f;   // (marge per als arrodoniments de cada targeta)
             if (k < 0.999f) FitScale(k);
             // (amb les mides ja escalades: els arrodoniments de cada targeta feien sortir una barra de desplaçament)
@@ -317,7 +324,49 @@ namespace SimConnect3
             Width = Math.Min(wa.Width, frame + _cardsRow.Left + cards + _cardsRow.Left);
             // al mig de la pantalla on és l'app (com feia CenterScreen a la 4K)
             Location = new Point(wa.X + (wa.Width - Width) / 2, wa.Y + Math.Max(0, (wa.Height - Height) / 2));
+            _loaded = true;
         }
+
+        private Size _designClient;
+        private bool _loaded, _rescaling;
+        private FormWindowState _lastState = FormWindowState.Normal;
+
+        /// <summary>(Pere 2026-12-30) Quan es canvia la mida de la finestra (vores, maximitzar, restaurar), tot s'hi torna a
+        /// escalar en la mateixa proporció, en lloc de retallar el text de les targetes.</summary>
+        private void RescaleToWindow()
+        {
+            if (!_loaded || _rescaling || WindowState == FormWindowState.Minimized || _designClient.Width <= 0) return;
+            _rescaling = true;
+            try
+            {
+                var cs = ClientSize;
+                float k = Math.Min(cs.Width / (float)_designClient.Width, cs.Height / (float)_designClient.Height) * 0.99f;
+                k = Math.Max(0.2f, Math.Min(1f, k));
+                if (Math.Abs(k - _k) < 0.005f) return;
+                FitScale(k);
+                // finestra normal: s'ajusta a la proporció del contingut (com una foto); maximitzada, es queda com està
+                if (WindowState == FormWindowState.Normal)
+                {
+                    int cards = 0;
+                    foreach (Control c in _cardsRow.Controls) cards += c.Width + c.Margin.Horizontal;
+                    ClientSize = new Size(_cardsRow.Left + cards + _cardsRow.Left + 6, (int)Math.Round(_designClient.Height * _k));   // (+6: arrodoniments, si no surt una barra de desplaçament)
+                }
+            }
+            finally { _rescaling = false; }
+        }
+
+        protected override void OnResizeEnd(EventArgs e) { base.OnResizeEnd(e); RescaleToWindow(); }
+
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            // (maximitzar i restaurar no passen per OnResizeEnd)
+            if (WindowState != _lastState) { _lastState = WindowState; RescaleToWindow(); }
+        }
+
+        private List<(Control c, Rectangle b, Font f, Size max, Size min, Padding m, Padding p)>? _orig;
+        private Size _origClient;
+        private Font? _origFont;
 
         /// <summary>Encongeix tota la finestra (mides, posicions, marges i lletres) en la proporció k.</summary>
         private void FitScale(float k)
@@ -326,15 +375,22 @@ namespace SimConnect3
             int Sc(int v) => v == 0 ? 0 : Math.Max(1, (int)Math.Round(v * k));
             Size Sz(Size s) => new(Sc(s.Width), Sc(s.Height));
             Padding Pd(Padding p) => new(Sc(p.Left), Sc(p.Top), Sc(p.Right), Sc(p.Bottom));
-            Font Fn(Font f) => new(f.FontFamily, Math.Max(8f, f.Size * k), f.Style, f.Unit);
+            Font Fn(Font f) => new(f.FontFamily, Math.Max(6f, f.Size * k), f.Style, f.Unit);
 
             // primer s'apunta tot tal com és (de pare a fill), després es canvia la finestra i s'hi torna a posar tot a escala:
-            // així els controls ancorats no es mouen pel seu compte
-            var orig = new List<(Control c, Rectangle b, Font f, Size max, Size min, Padding m, Padding p)>();
-            void rec(Control parent) { foreach (Control c in parent.Controls) { orig.Add((c, c.Bounds, c.Font, c.MaximumSize, c.MinimumSize, c.Margin, c.Padding)); rec(c); } }
-            rec(this);
-            var client = ClientSize;
-            var formFont = Font;
+            // així els controls ancorats no es mouen pel seu compte. (2026-12-30) Només el primer cop, a mida de la 4K: cada
+            // escala nova (en canviar la mida de la finestra) parteix d'aquí, no de l'anterior.
+            if (_orig == null)
+            {
+                _orig = new List<(Control c, Rectangle b, Font f, Size max, Size min, Padding m, Padding p)>();
+                void rec(Control parent) { foreach (Control c in parent.Controls) { _orig.Add((c, c.Bounds, c.Font, c.MaximumSize, c.MinimumSize, c.Margin, c.Padding)); rec(c); } }
+                rec(this);
+                _origClient = ClientSize;
+                _origFont = Font;
+            }
+            var orig = _orig;
+            var client = _origClient;
+            var formFont = _origFont!;
 
             SuspendLayout();
             Font = Fn(formFont);
