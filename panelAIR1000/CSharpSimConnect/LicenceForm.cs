@@ -177,6 +177,11 @@ namespace SimConnect3
             AcceptButton = null;
             Fill();
             _note.ForeColor = Green;
+            string lic = got?.Licence ?? r.Name;
+            // (Pere 2026-12-30) DEMO perquè no hi ha la pantalla 4K: el codi queda guardat, però encara no fa res
+            if (frmMain.IsDemoMode && !frmMain.DemoNoLicence)
+                _note.Text = $"✔ {lic} licence saved on this PC. It will work when your panelAIR screen is connected.";
+            else
             _note.Text = (got != null && got.Licence != r.Name
                 ? $"✔ That was a {got.Licence} code: {got.Licence} ({What(got.Licence)}) is now active on this PC."
                 : $"✔ {r.Name} ({What(r.Name)}) is now active on this PC.")

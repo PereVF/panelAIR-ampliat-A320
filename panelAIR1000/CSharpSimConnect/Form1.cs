@@ -4867,13 +4867,13 @@ namespace SimConnect3
                     why.Add((").", R));
                     paras.Add((new DemoText(why.ToArray()), noLicence ? 6 : 16));
                     if (renew) paras.Add((new DemoText(("Connect this PC to the internet: the full version opens again by itself.", B)), 16));
-                    else if (noLicence) paras.Add((new DemoText(("To activate your licence: ", R), ("⚙ › LICENCE", B), (".", R)), 16));
+                    else if (noLicence && !noScreen) paras.Add((new DemoText(("To activate your licence: ", R), ("⚙ › LICENCE", B), (".", R)), 16));
                     paras.Add((new DemoText(("You have 10 minutes to explore the app. This demo runs in a resizable window — resize it or move it to any monitor you like.", R)), 6));
                     // (Pere 2026-12-24) el mode complet només demana dues coses: la pantalla i una llicència, G1000 o A320
                     paras.Add((new DemoText(("The full version needs your ", I), ("panelAIR", I | B), (" 4K touchscreen and a G1000 or A320 licence.", I)), 22));
                     using var welcomeForm = BuildDemoDialog("panelAIR App — DEMO", paras.ToArray());
-                    // (Pere 2026-12-29) qui ja té el codi (encara sense la pantalla) no l'ha d'anar a buscar a ⚙ › LICENCE
-                    if (noLicence && !renew && welcomeForm.Controls.Find("demoButtons", true).FirstOrDefault() is Control demoButtons)
+                    // (Pere 2026-12-29/30) botó per posar el codi; sense la pantalla no surt (el codi no faria res: ⚙ › LICENCE per als casos rars)
+                    if (noLicence && !renew && !noScreen && welcomeForm.Controls.Find("demoButtons", true).FirstOrDefault() is Control demoButtons)
                     {
                         var haveCode = new Button { Text = "I have a licence code", AutoSize = true, MinimumSize = new Size(0, 44), Padding = new Padding(12, 0, 12, 0), FlatStyle = FlatStyle.Flat, ForeColor = Color.FromArgb(22, 32, 42), Font = new Font("Segoe UI", 11f), Margin = Padding.Empty };
                         haveCode.Click += (hs, he) => { welcomeForm.Hide(); OpenLicenceForm(); if (!_leavingDemo && !welcomeForm.IsDisposed) welcomeForm.Close(); };
