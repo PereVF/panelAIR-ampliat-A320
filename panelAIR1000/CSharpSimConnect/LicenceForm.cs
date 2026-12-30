@@ -71,7 +71,7 @@ namespace SimConnect3
             privacy.LinkClicked += (s, e) => { try { Process.Start(new ProcessStartInfo { FileName = Licence.PrivacyUrl, UseShellExecute = true }); } catch { } };
             flow.Controls.Add(privacy);
 
-            var close = new Button { Text = "Close", Size = new Size(140, 40), FlatStyle = FlatStyle.Flat, ForeColor = Ink, Font = new Font("Segoe UI", 11f) };
+            var close = _close = new Button { Text = "Close", Size = new Size(140, 40), FlatStyle = FlatStyle.Flat, ForeColor = Ink, Font = new Font("Segoe UI", 11f) };
             close.Click += (s, e) => { DialogResult = Licence.Any ? DialogResult.OK : DialogResult.Cancel; Close(); };
             flow.Controls.Add(close);
 
@@ -187,8 +187,12 @@ namespace SimConnect3
                 ? $"✔ That was {(got.Licence.StartsWith("A") ? "an" : "a")} {got.Licence} code: the {got.Licence} licence is now active on this PC."
                 : $"✔ {r.Name} licence is now active on this PC.";
             _note.Visible = true;
+            // (Pere 2026-12-30) sense llicència fins ara: en tancar, l'app s'obre en versió completa. El botó diu "Start".
+            if (frmMain.DemoNoLicence && Licence.Any) _close.Text = "Start";
             ResumeLayout(true);
         }
+
+        Button _close = null!;
 
         static void Say(Row r, string text, Color c) { r.Msg.ForeColor = c; r.Msg.Text = text; }
 
