@@ -187,6 +187,48 @@
     </ItemGroup>
   </Target>
 
+  <!-- (Pere 2026-12-30) Codi protegit per al zip: "dotnet publish ... -p:Obfuscate=true" passa l'Obfuscar (eina local,
+       dotnet-tools.json: "dotnet tool restore") per panelAIR_App.dll abans d'empaquetar-la. Canvia els noms dels mètodes
+       i dels camps i amaga els textos. NO canvia els noms dels tipus (formularis i recursos), de les propietats (JSON:
+       settings.json, llicències, peticions a la web) ni dels valors dels enums. Sense .pdb (no ha de portar els noms).
+       Mapping.txt (noms vells -> nous, per llegir un error d'un client) queda a obj\...\obfuscar\out\. -->
+  <PropertyGroup Condition="'$(Obfuscate)'=='true'">
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+  <Target Name="ObfuscateIntermediate" AfterTargets="CoreCompile" Condition="'$(Obfuscate)'=='true'"
+          Inputs="@(IntermediateAssembly)" Outputs="$(IntermediateOutputPath)obfuscar.stamp">
+    <PropertyGroup>
+      <_ObfDir>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)obfuscar\</_ObfDir>
+      <_ObfIn>@(IntermediateAssembly->'%(FullPath)')</_ObfIn>
+    </PropertyGroup>
+    <ItemGroup>
+      <_ObfRefDir Include="@(ReferencePath->'%(RootDir)%(Directory)')" />
+    </ItemGroup>
+    <RemoveDuplicates Inputs="@(_ObfRefDir)">
+      <Output TaskParameter="Filtered" ItemName="_ObfRefDirU" />
+    </RemoveDuplicates>
+    <RemoveDir Directories="$(_ObfDir)out" />
+    <WriteLinesToFile File="$(_ObfDir)obfuscar.xml" Overwrite="true" Lines="&lt;?xml version='1.0'?&gt;;&lt;Obfuscator&gt;;
+  &lt;Var name=&quot;InPath&quot; value=&quot;$(MSBuildProjectDirectory)\$(IntermediateOutputPath)&quot; /&gt;;
+  &lt;Var name=&quot;OutPath&quot; value=&quot;$(_ObfDir)out&quot; /&gt;;
+  &lt;Var name=&quot;KeepPublicApi&quot; value=&quot;false&quot; /&gt;;
+  &lt;Var name=&quot;HidePrivateApi&quot; value=&quot;true&quot; /&gt;;
+  &lt;Var name=&quot;RenameProperties&quot; value=&quot;false&quot; /&gt;;
+  &lt;Var name=&quot;RenameEvents&quot; value=&quot;true&quot; /&gt;;
+  &lt;Var name=&quot;RenameFields&quot; value=&quot;true&quot; /&gt;;
+  &lt;Var name=&quot;HideStrings&quot; value=&quot;true&quot; /&gt;;
+  &lt;Var name=&quot;ReuseNames&quot; value=&quot;true&quot; /&gt;;
+  &lt;Var name=&quot;SuppressIldasm&quot; value=&quot;true&quot; /&gt;;
+  @(_ObfRefDirU->'&lt;AssemblySearchPath path=&quot;%(Identity)&quot; /&gt;');
+  &lt;Module file=&quot;$(_ObfIn)&quot;&gt;;
+    &lt;SkipType rx=&quot;.*&quot; /&gt;;
+    &lt;SkipType rx=&quot;.*(A320MsfsEvent|CLIENT_DATA_ID|DEFINITIONS|FbK|FxK|KnobFace|KnobStyle|Need|POINTER_INPUT_TYPE|PedScrewKind|REQUESTS|SIMCONNECT_EVENTS|SIMCONNECT_GROUPS|SfsLinkState|Side|TbmKind|TlK|ToggleStyle)$&quot; skipFields=&quot;true&quot; /&gt;;
+  &lt;/Module&gt;;&lt;/Obfuscator&gt;" />
+    <Exec Command="dotnet tool restore &amp;&amp; dotnet tool run obfuscar.console &quot;$(_ObfDir)obfuscar.xml&quot;" WorkingDirectory="$(MSBuildProjectDirectory)" />
+    <Copy SourceFiles="$(_ObfDir)out\$(TargetFileName)" DestinationFiles="$(_ObfIn)" />
+    <Touch Files="$(IntermediateOutputPath)obfuscar.stamp" AlwaysCreate="true" />
+  </Target>
+
   <Target Name="RenameExeOnPublish" AfterTargets="Publish">
     <PropertyGroup>
       <_PublishedExe>$(PublishDir)$(AssemblyName).exe</_PublishedExe>
