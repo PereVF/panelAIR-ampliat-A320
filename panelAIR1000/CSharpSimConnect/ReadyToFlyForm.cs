@@ -11,6 +11,18 @@ using HidSharp;
 namespace SimConnect3
 {
     /// <summary>Mòduls rotAIR / pulsAIR connectats (VID 0x16D0): el nom del primer que es troba, o null.</summary>
+    /// <summary>(Pere 2026-12-30) El cable USB del tàctil de la pantalla panelAIR (xip VID 0x0457 / PID 0x0819). No és un xip
+    /// només nostre: serveix per avisar que el cable no hi és, no per saber si la pantalla és de panelAIR.</summary>
+    internal static class TouchUsb
+    {
+        public const string NotConnected = "The panelAIR screen's USB cable is not connected. Connect it and press Start again.";
+        public static bool Connected()
+        {
+            try { return DeviceList.Local.GetHidDevices(0x0457, 0x0819).Any(); }
+            catch { return true; }   // (si no es pot mirar, no es molesta)
+        }
+    }
+
     internal static class RotairHw
     {
         static readonly (int pid, string name)[] Models =
@@ -327,7 +339,9 @@ namespace SimConnect3
         void ShowPage()
         {
             if (Current is not Step s) { ShowDone(); return; }
-            s.Error.Text = ""; s.Error.Visible = false;
+            // (Pere 2026-12-30) al pas del tàctil, si el cable USB no hi és, ja es diu abans de prémer Start
+            bool noUsb = s.Name == "Touch screen" && !TouchUsb.Connected();
+            s.Error.Text = noUsb ? TouchUsb.NotConnected : ""; s.Error.Visible = noUsb;
             Go(s.Page, s.ActionBtn, null);
         }
 
@@ -385,6 +399,7 @@ namespace SimConnect3
 
         async Task<string?> RunTouch()
         {
+            if (!TouchUsb.Connected()) return TouchUsb.NotConnected;
             bool appVisible = _app != null && _app.Visible;
             try
             {
