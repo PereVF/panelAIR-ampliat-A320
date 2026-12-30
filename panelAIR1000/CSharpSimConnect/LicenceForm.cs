@@ -182,10 +182,10 @@ namespace SimConnect3
             if (frmMain.IsDemoMode && !frmMain.DemoNoLicence)
                 _note.Text = $"✔ {lic} licence saved on this PC. It will work when your panelAIR screen is connected.";
             else
-            _note.Text = (got != null && got.Licence != r.Name
-                ? $"✔ That was a {got.Licence} code: {got.Licence} ({What(got.Licence)}) is now active on this PC."
-                : $"✔ {r.Name} ({What(r.Name)}) is now active on this PC.")
-                + " If it was active on another PC, it stops working there.";
+            // (Pere 2026-12-30) curt, com les marques pro: la norma d'un PC ja la diu la frase gris de sota
+            _note.Text = got != null && got.Licence != r.Name
+                ? $"✔ That was {(got.Licence.StartsWith("A") ? "an" : "a")} {got.Licence} code: the {got.Licence} licence is now active on this PC."
+                : $"✔ {r.Name} licence is now active on this PC.";
             _note.Visible = true;
             ResumeLayout(true);
         }
