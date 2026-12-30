@@ -73,6 +73,7 @@ namespace SimConnect3
 
         readonly List<Step> _steps = new();
         readonly List<Step> _skipped = new();
+        readonly List<string> _restartSims = new();   // simuladors oberts mentre s'hi instal·lava l'SFS Link
         readonly FlowLayoutPanel _page;
         readonly Form? _app;
         readonly bool _demo;   // (Pere 2026-12-29) en DEMO perquè falta la llicència: primer, DEMO o versió completa
@@ -164,6 +165,8 @@ namespace SimConnect3
                                     : ex is UnauthorizedAccessException ? "Windows didn't allow writing to the Community folder."
                                     : "It could not be installed. Please try again.";
                             }
+                            // (Pere 2026-12-30) el simulador obert no veu el link nou fins que es reinicia: es diu a la pàgina final
+                            if (it.SimRunning && !_restartSims.Contains(it.Name)) _restartSims.Add(it.Name);
                         }
                         return null;
                     }
@@ -350,6 +353,7 @@ namespace SimConnect3
             _doneTitle.Text = _skipped.Count == 0 ? "You're ready to fly" : "Almost ready";
             _doneBody.Text = _skipped.Count == 0 ? "Everything is set up. Enjoy your flight!"
                 : "Skipped: " + string.Join(", ", _skipped.Select(x => x.Name)) + ". You can do them later from the Setup Wizard (AUX screen).";
+            if (_restartSims.Count > 0) _doneBody.Text += "\n\nRestart " + string.Join(" and ", _restartSims) + " to use SFS Link.";
             _doneRestart.Visible = restarting;
             _doneClose.Visible = !restarting;
             Go(_donePage!, restarting ? null : _doneClose, restarting ? null : _doneClose);
