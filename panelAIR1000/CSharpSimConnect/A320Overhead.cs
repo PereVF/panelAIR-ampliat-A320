@@ -10023,9 +10023,12 @@ void DrawZoomButtons(Graphics g, Rectangle clip)
                     }
                     _rmp1Mod = Rmp("MIP_RMP1_MOD", SideL0, SideL1, "PED_RMP1", _rmp1Shown);
                     _rmp2Mod = Rmp("MIP_RMP2_MOD", SideR0, SideR1, "PED_RMP2", _rmp2Shown);
-                    // (per defecte, petits: entre la vora de dalt de la planxa i l'ENG MASTER; amb F12 es fan grans)
-                    float gap = th.Width * 0.05f, ry = 338 * k, rh = Math.Max(40f, _engDefault.Y - gap - ry);
-                    _pbDefault = new RectangleF(_sbDefault.X, ry, 0, rh);
+                    // (Pere 2026-12-30) per defecte, una fila JUST A SOTA del PFD + ND (abans queien a sobre del PFD):
+                    // la vora de baix del PFD/ND és 772; els posem a sota, alineats a l'esquerra amb el PFD, de la mida que
+                    // en Pere havia calibrat (≈ 0,36 de l'alçada del TH) perquè la fila acabi sota la vora dreta de l'ND.
+                    // Es mouen i es redimensionen amb F12; aquests valors només valen quan encara no hi ha cap Box desat.
+                    float gap = th.Width * 0.05f, ry = 792f * k, rh = Math.Max(40f, th.Height * 0.36f), rx = 30f * k;
+                    _pbDefault = new RectangleF(rx, ry, 0, rh);
                     _rmp1Default = new RectangleF(_pbDefault.X + rh * _pbMod.Aspect + gap, ry, 0, rh);
                     _rmp2Default = new RectangleF(_rmp1Default.X + rh * _rmp1Mod.Aspect + gap, ry, 0, rh);
                     _pbMod.Box = _pbBox ?? _pbDefault;

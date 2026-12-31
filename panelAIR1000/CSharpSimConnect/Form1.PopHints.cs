@@ -4,7 +4,7 @@ namespace SimConnect3
 {
     /// <summary>
     /// (Pere 2026-12-13) Instruccions de pop-out dins dels forats buits dels 5 A320 (dibuix: A320PopHints.cs): quina finestra
-    /// falta i com treure-la. Números fixos: 1 PFD, 2 MFD, 3 UPPER ECAM, 4 LOWER ECAM, 5 STBY; a l'A320neo v2 (que no té
+    /// falta i com treure-la. Números fixos: 1 PFD, 2 ND, 3 UPPER ECAM, 4 LOWER ECAM, 5 STBY; a l'A320neo v2 (que no té
     /// pop-out de l'STBY) 5 i 6 són les MCDU, escrites dins de la seva pantalla: només es veuen quan la MCDU és a la vista.
     /// La primera que falta, en verd; les altres, en gris. Si un clic no ha fet cap finestra, la verda no avança.
     /// </summary>
@@ -15,7 +15,7 @@ namespace SimConnect3
         private string? _popKey;                          // avió de les instruccions
         private DateTime _popSince = DateTime.MinValue;   // des de quan som en aquest avió
 
-        private static readonly string[] PopNames = { "PFD", "MFD", "UPPER ECAM", "LOWER ECAM", "STBY", "LEFT MCDU", "RIGHT MCDU" };
+        private static readonly string[] PopNames = { "PFD", "ND", "UPPER ECAM", "LOWER ECAM", "STBY", "LEFT MCDU", "RIGHT MCDU" };   // (Pere 2026-12-31) 2 = ND (Navigation Display), no MFD: a l'A320 la pantalla és la ND
         private static readonly int[] PopOrder = { 0, 1, 2, 3, 4 }, PopOrderIni = { 0, 1, 2, 3, 5, 6 };
 
         // (Pere 2026-12-14) pop-out sempre darrere de l'app: cada segon i de seguida que una altra finestra agafa el focus

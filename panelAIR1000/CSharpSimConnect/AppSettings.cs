@@ -27,6 +27,8 @@ namespace SimConnect3
         public float[]? A320FlapsBox { get; set; }
         /// <summary>(X-Plane C172) on tenia el client les pop-out del PFD i del MFD abans que l'app les agafés [x, y, w, h] × 2, en píxels de pantalla; null = no se sap.</summary>
         public int[]? XpC172Popouts { get; set; }
+        /// <summary>(FlightFactor A320) on tenia el client les pop-out de les 4 pantalles + l'ISIS abans que l'app les agafés [x, y, w, h] × 5, en píxels de pantalla; null = no se sap.</summary>
+        public int[]? FfPopouts { get; set; }
         /// <summary>A320: es mostra el mòdul SPEED BRAKE (botó SPD BRK) al panell principal. Per defecte no.</summary>
         public bool A320SpeedBrakeVisible { get; set; } = false;
         /// <summary>A320: rectangle del mòdul SPEED BRAKE al panell principal [x, y, w, h]; null = per defecte.</summary>

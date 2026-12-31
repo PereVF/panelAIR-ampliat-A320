@@ -87,7 +87,7 @@ public sealed partial class A320OverheadControl
     bool PopHinted(int glass) => glass < _popHint.Length && _popHint[glass]?.Hint != null;
 
     /// <summary>
-    /// Instruccions de pop-out: 0-4 els vidres del panell principal (PFD, MFD, ECAM superior, ECAM inferior, STBY), 5 i 6 les
+    /// Instruccions de pop-out: 0-4 els vidres del panell principal (PFD, ND, ECAM superior, ECAM inferior, STBY), 5 i 6 les
     /// pantalles de la MCDU esquerra i dreta (pedestal i mòdul MCDU). null = cap. Es crida cada segon: només dibuixa el que
     /// canvia, i així també hi arriben el pedestal i el mòdul MCDU acabats d'obrir.
     /// </summary>

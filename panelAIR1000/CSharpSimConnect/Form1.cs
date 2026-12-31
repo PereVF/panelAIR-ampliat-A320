@@ -5163,8 +5163,8 @@ namespace SimConnect3
             _xp.A320Changed += on => { if (on) _a320HolesKey = ""; else UpdateHoleBlocker(null, ""); };   // (capa que es menja els tocs als forats)
             _xp.XpRunningChanged += on => RefreshFsConn();   // (FS CONNECTION: X-Plane 12)
             InitXpC172();   // (Pere 2026-12-17) C172 G1000 d'X-Plane, codi separat de l'MSFS (Form1.XpC172.cs)
-            // (FF) l'app ha completat el publish.txt de l'avió: el FF només el llegeix en engegar X-Plane
-            _xp.FfDataLost += () => { if (_ffDataLostShown) return; _ffDataLostShown = true; ShowFfDataLostNotice(); };
+            // (Pere 2026-12-31) L'avís "el FF ha deixat de publicar / reinicia X-Plane" s'ha tret: no és feina nostra
+            // explicar al client com funciona el FlightFactor; això és cosa del FF i/o d'X-Plane.
             _xp.FfPublishAdded += () =>
             {
                 ShowFfRestartNotice();
@@ -6000,6 +6000,7 @@ namespace SimConnect3
                         ir = PopoutRect(hr, 0);
                         ir.Inflate((int)Math.Round(ir.Width * XpIsisInflate), (int)Math.Round(ir.Height * XpIsisInflate));
                     }
+                    if (ff) FfRemember(4, ih);   // (abans de moure-la al forat: on la tenia el client)
                     XPlaneWindows.Place(ih, ir, this.Handle);
                 }
             }
@@ -6028,7 +6029,10 @@ namespace SimConnect3
                     // (Pere 2026-12-09) FF: X-Plane hi manté la proporció quadrada; la finestra va dins el forat (alçada
                     // sencera, res retallat) i el forat s'estreny a la seva amplada (als costats, el vidre negre de l'app)
                     if ((ff ? _a320Overhead?.GlassFitScreenRect(glass) : SimWindowRect(glass)) is Rectangle wr)
+                    {
+                        if (ff) FfRemember(glass, h);   // (abans de moure-la al forat: on la tenia el client)
                         XPlaneWindows.Place(h, wr, this.Handle);
+                    }
                 }
                 catch { }
             }
@@ -6164,11 +6168,74 @@ namespace SimConnect3
                     var h = XPlaneWindows.Find(title, MsfsProcesses);
                     if (h != IntPtr.Zero) XPlaneWindows.Close(h);
                 }
-            if (_xp == null || !_xp.A320Loaded || _xp.IsFf) return;   // (FF: sense ordre per tancar-les; queden on són)
+            if (_xp != null && _xp.A320Loaded && _xp.IsFf)
+            {
+                // (Pere 2026-12-31) FF: no es tanquen (no té ordre per reobrir-les), però es tornen a un lloc VISIBLE amb el
+                // marc, perquè X-Plane no en recordi la posició del forat (amagada, sobre la 4K darrere l'app) i el cop
+                // següent el client les torni a veure i les pugui tornar a treure. (Patró del C172, Form1.XpC172.cs.)
+                foreach (var (glass, title, _) in FfScreens)
+                    if (title != null) { var h = XPlaneWindows.Find(title); if (h != IntPtr.Zero) XPlaneWindows.Restore(h, FfHome(glass)); }
+                var ih = XPlaneWindows.Find(FfIsisTitle);
+                if (ih != IntPtr.Zero) XPlaneWindows.Restore(ih, FfHome(4));
+                return;
+            }
+            if (_xp == null || !_xp.A320Loaded) return;
             foreach (var (_, title, cmd) in XpScreens)
                 if (title != null && XPlaneWindows.Find(title) != IntPtr.Zero) _xp.SendCommandAndWait(cmd, "PUSH");
             // (Pere 2026-12-23) també l'ISIS (STBY), que es quedava oberta: AirbusFBW/PopUpISI la tanca (comprovat)
             if (XPlaneWindows.Find(XpIsisTitle) != IntPtr.Zero) _xp.SendCommandAndWait("XP_POPUP_ISI", "PUSH");
+        }
+
+        // ── (FF) pop-out: recordar on les tenia el client i tornar-les-hi visibles en alliberar-les (com el C172) ──
+        private readonly IntPtr[] _ffSeen = new IntPtr[5];   // 0-3 pantalles, 4 ISIS
+
+        /// <summary>Primer cop que es veu la finestra (abans de moure-la al forat): si no és sobre l'app, aquesta és la posició del client.</summary>
+        private void FfRemember(int i, IntPtr h)
+        {
+            if (i < 0 || i > 4 || h == IntPtr.Zero || _ffSeen[i] == h) return;
+            _ffSeen[i] = h;
+            if (XpClientScreen(h) is not Rectangle rc) return;
+            if (rc.Width < 100 || rc.Height < 100 || rc.IntersectsWith(this.Bounds)) return;   // (ja era a l'app: és la nostra)
+            var s = AppSettings.Instance;
+            var a = s.FfPopouts is { Length: 20 } old ? (int[])old.Clone() : new int[20];
+            a[i * 4] = rc.X; a[i * 4 + 1] = rc.Y; a[i * 4 + 2] = rc.Width; a[i * 4 + 3] = rc.Height;
+            if (s.FfPopouts is { Length: 20 } cur && cur.SequenceEqual(a)) return;
+            s.FfPopouts = a;
+            try { s.Save(); } catch { }
+        }
+
+        /// <summary>On ha d'anar la pop-out en alliberar-la: on la tenia el client o, si no se sap, en una graella DINS de la finestra d'X-Plane (si hi torna a dins del sim, visible al canvas).</summary>
+        private Rectangle FfHome(int i)
+        {
+            if (i < 0 || i > 4) i = 0;
+            if (AppSettings.Instance.FfPopouts is { Length: 20 } a && a[i * 4 + 2] > 0 && a[i * 4 + 3] > 0)
+            {
+                var r = new Rectangle(a[i * 4], a[i * 4 + 1], a[i * 4 + 2], a[i * 4 + 3]);
+                // (dins d'algun monitor I dins de la finestra d'X-Plane, perquè la pantalla no quedi fora del canvas del sim)
+                if (System.Windows.Forms.Screen.AllScreens.Any(sc => sc.WorkingArea.IntersectsWith(r)) && (XpWindowBounds() is not Rectangle xb || xb.IntersectsWith(r))) return r;
+            }
+            // Per defecte: una graella DINS de la finestra d'X-Plane (no la meitat esquerra del monitor, on l'usuari té altres coses).
+            Rectangle area = XpWindowBounds() ?? FallbackHomeArea();
+            int w = Math.Min(430, Math.Max(220, area.Width / 4)), hgt = Math.Min(430, Math.Max(200, area.Height / 4));
+            int col = i % 3, row = i / 3;   // graella 3×2, perquè no quedin totes una sobre l'altra
+            return new Rectangle(area.X + 30 + col * (w + 20), area.Y + 50 + row * (hgt + 20), w, hgt);
+        }
+
+        /// <summary>Rectangle de la finestra principal d'X-Plane (coordenades de pantalla), o null si no s'hi troba.</summary>
+        private static Rectangle? XpWindowBounds()
+        {
+            var h = XPlaneWindows.Find("X-Plane");
+            if (h != IntPtr.Zero && XpGetWindowRect(h, out var r) && r.R > r.L && r.B > r.T)
+                return new Rectangle(r.L, r.T, r.R - r.L, r.B - r.T);
+            return null;
+        }
+
+        /// <summary>Àrea de reserva (un monitor que no sigui el de l'app) si no es troba la finestra d'X-Plane.</summary>
+        private Rectangle FallbackHomeArea()
+        {
+            var app = System.Windows.Forms.Screen.FromControl(this);
+            var mon = System.Windows.Forms.Screen.AllScreens.FirstOrDefault(sc => !sc.Equals(app)) ?? app;
+            return mon.WorkingArea;
         }
 
         private void ApplyA320Region()
@@ -6883,20 +6950,6 @@ namespace SimConnect3
         }
 
         /// <summary>(FF) Avís: el publish.txt de l'avió s'ha completat; el FF el llegeix en engegar X-Plane.</summary>
-        /// <summary>(Pere 2026-12-11) El FF ha deixat de publicar les seves dades (vol nou sense reiniciar X-Plane).</summary>
-        private bool _ffDataLostShown;
-        private void ShowFfDataLostNotice()
-        {
-            _mainOverlayMsgLbl.Text =
-                "FlightFactor A320: X-Plane is no longer providing part of the aircraft data (lights, FCU, MCDU). " +
-                "This happens after starting a new flight without restarting X-Plane.\n\n" +
-                "Please restart X-Plane to restore all FlightFactor panel functions.";
-            _mainOverlayPrimaryBtn.Text = "OK";
-            _mainOverlayOnPrimaryClick = null;
-            _mainOverlayCard.Visible = true;
-            _mainOverlayCard.BringToFront();
-        }
-
         private void ShowFfRestartNotice()
         {
             _mainOverlayMsgLbl.Text =

@@ -1762,6 +1762,22 @@ namespace SimConnect3
         }
 
         /// <summary>
+        /// (Pere 2026-12-31, FF) Allibera una pop-out col·locada: li torna el marc que l'app li havia tret per encaixar-la al
+        /// forat i la porta a una posició visible (<paramref name="home"/>). Així el client la veu i X-Plane en recorda una
+        /// posició bona (no la del forat, sobre la 4K darrere l'app, que la deixava amagada). No la tanca: el FF no té cap
+        /// ordre per tornar-la a obrir.
+        /// </summary>
+        public static void Restore(IntPtr h, System.Drawing.Rectangle home)
+        {
+            if (h == IntPtr.Zero || !Responds(h)) return;
+            long style = GetWindowLongPtr(h, GWL_STYLE).ToInt64();
+            if ((style & WS_FRAME) != WS_FRAME) SetWindowLongPtr(h, GWL_STYLE, new IntPtr(style | WS_FRAME));
+            s_placed.Remove(h); s_stripped.Remove(h); s_reframed.Remove(h); s_touch.Remove(h);   // (ja no està col·locada)
+            SetWindowPos(h, IntPtr.Zero, home.X, home.Y, home.Width, home.Height,
+                         0x0004 | 0x0020 | SWP_NOACTIVATE);   // NOZORDER | FRAMECHANGED | NOACTIVATE
+        }
+
+        /// <summary>
         /// Treu el marc a la finestra i la posa exactament a <paramref name="screen"/>, just darrere de <paramref name="behind"/>.
         /// Només toca la finestra si no hi és ja (es pot cridar sovint).
         /// </summary>
